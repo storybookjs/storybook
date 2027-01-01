@@ -94,8 +94,8 @@ export interface DocgenSubcomponent {
  */
 export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined> & {
   /**
-   * What the result was read from. With it, the dev server reuses the payload until one of the
-   * files changes. Leave it out when the list may be incomplete: the component is then extracted on
+   * What the result was read from. With it, the dev server reuses the payload until one of these
+   * changes. Leave it out when the list may be incomplete: the component is then extracted on
    * every request. A provider that adds to a downstream payload adds its own files to this list.
    */
   dependencies?: DocgenDependencies;
@@ -103,9 +103,9 @@ export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined> & {
 
 export interface DocgenDependencies {
   /**
-   * Absolute paths of the local files, without those in `node_modules`. Results of one call can
-   * share one list. A path that is not on disk, such as that of an import that found no file, keeps
-   * the payload from being reused.
+   * Absolute paths of the local files, and of folders in which a created or deleted file matters.
+   * Files in `node_modules` can be left out. Results of one call can share one list. A path that is
+   * not on disk keeps the payload from being reused.
    */
   files: readonly string[];
 }

@@ -167,19 +167,22 @@ it(
   }
 );
 
+const buttonFiles = ['Button.stories.tsx', 'Button.tsx', 'tsconfig.json', 'types.ts'];
+
 it(
-  'reports the files a payload was read from, and where an import that finds no file looked',
+  'reports the files a payload was read from, and their folders up to the tsconfig',
   { timeout: 30_000 },
   async () => {
-    const { file, dependencies } = docgenOfButton(
+    const { dependencies } = docgenOfButton(
       {
-        'types.ts': "import './theme.css';\nexport type { Size } from './size';",
-        'theme.css': '',
-        'size.ts': size,
+        'types.ts': "export type Size = import('./sizes/ui/size').Size;",
+        'sizes/ui/size.ts': size,
         'globals.d.ts': dedent`
+          /// <reference path="./vendor.d.ts" />
           import type { Theme } from './theme';
           declare global { type AppTheme = Theme; }
         `,
+        'vendor.d.ts': 'declare const VERSION: string;',
         'theme.ts': "export type Theme = 'light' | 'dark';",
         'index.ts': "export { Button } from './Button';",
         'Button.stories.tsx': dedent`
@@ -191,27 +194,29 @@ it(
       },
       './types'
     );
-    const read = [
-      'Button.stories.tsx',
-      'Button.tsx',
-      'globals.d.ts',
-      'index.ts',
-      'theme.css',
-      'theme.ts',
-      'tsconfig.json',
-      'types.ts',
-    ];
-    expect(await dependencies()).toEqual([...read, 'size.ts'].sort());
 
-    rmSync(file('size.ts'));
-    expect(await dependencies()).toEqual([...read, 'size'].sort());
+    expect(await dependencies()).toEqual(
+      [
+        ...buttonFiles,
+        'globals.d.ts',
+        'index.ts',
+        'sizes/ui/size.ts',
+        'theme.ts',
+        'vendor.d.ts',
+        '',
+        'sizes',
+        'sizes/ui',
+      ].sort()
+    );
   }
 );
 
 it.each([
-  ['an alias of a file that is not there yet', '@app/size.types', ['@app/size.types']],
+  ['a relative path to a file that is not there yet', '../ui/size', ['../ui', '..']],
+  ['an alias of a file that is not there yet', '@app/size.types', ['@app/size.types', '@app']],
+  ['a component that only a wildcard declares', '@app/Icon.vue', ['@app/Icon.vue', '@app']],
   ['a style sheet behind an alias', '@app/reset.css', []],
-  ['a style sheet of an installed package', 'acme-ui/reset', []],
+  ['a file of an installed package', 'acme-ui/reset', []],
   ['a module of Node.js', 'node:fs', []],
 ])(
   'reports where an import looked when it is %s',
@@ -220,13 +225,12 @@ it.each([
     const { dependencies } = docgenOfButton(
       {
         'types.ts': `import '${specifier}';\nexport type Size = number;`,
+        'shims.d.ts': "declare module '*.vue';",
         'node_modules/acme-ui/package.json': '{"name":"acme-ui"}',
       },
       './types'
     );
 
-    expect(await dependencies()).toEqual(
-      ['Button.stories.tsx', 'Button.tsx', 'tsconfig.json', 'types.ts', ...expected].sort()
-    );
+    expect(await dependencies()).toEqual([...buttonFiles, 'shims.d.ts', '', ...expected].sort());
   }
 );

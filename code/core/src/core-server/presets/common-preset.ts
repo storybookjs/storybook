@@ -38,10 +38,7 @@ import {
   subscribeDocgenToModuleGraphChanges,
 } from '../../shared/open-service/services/docgen/server.ts';
 import { createDocgenWorkerClient } from '../../shared/open-service/services/docgen/worker/docgen-worker-client.ts';
-import {
-  onBuilderFileChange,
-  registerModuleGraphService,
-} from '../../shared/open-service/services/module-graph/server.ts';
+import { registerModuleGraphService } from '../../shared/open-service/services/module-graph/server.ts';
 import {
   registerReviewService,
   subscribeReviewToModuleGraphChanges,
@@ -487,14 +484,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
         docgenProvider: (inputs) => docgenProvider(inputs),
       });
       devServerSubscriptions.push(() => {
-        const docgenCache = createDocgenCache(docgenWorker.extract);
-        docgenProvider = docgenCache.provider;
-        // A created tsconfig or declaration file can change the types of files that do not change.
-        onBuilderFileChange(({ path }) => {
-          if (/\.d\.[cm]?ts$|[jt]sconfig[^/]*\.json$/.test(path)) {
-            docgenCache.clear();
-          }
-        });
+        docgenProvider = createDocgenCache(docgenWorker.extract);
         subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
           getIndex,

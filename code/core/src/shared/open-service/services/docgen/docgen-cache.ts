@@ -1,4 +1,6 @@
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
+
+import { logger } from 'storybook/internal/node-logger';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import type { DocgenPayload, DocgenProvider, DocgenResult } from './types.ts';
@@ -19,58 +21,44 @@ interface CachedDocgen {
 
 // Keeps the full payloads of `provider`, so that a component which did not change needs no docgen
 // worker. Every call compares the files a payload was read from with the disk.
-export function createDocgenCache(provider: DocgenProvider): {
-  provider: DocgenProvider;
-  clear: () => void;
-} {
+export function createDocgenCache(provider: DocgenProvider): DocgenProvider {
   const cache = new Map<string, CachedDocgen>();
-  let clears = 0;
 
-  return {
-    clear() {
-      clears++;
-      cache.clear();
-    },
-    async provider(inputs) {
-      const stampOf = createStampReader();
-      const results = inputs.map(({ entry, detail }) => {
-        // A basic payload is cheap to read and goes to every browser tab, so it stays basic.
-        const cached = detail === 'basic' ? undefined : cache.get(getComponentIdFromEntry(entry));
-        return cached?.entry === JSON.stringify(entry) &&
-          Array.from(cached.stamps).every(([file, key]) => stampOf(file)?.key === key)
-          ? cached.result
-          : undefined;
-      });
-      const missing = inputs.filter((_, index) => !results[index]);
-      if (missing.length === 0) {
-        return results as DocgenResult[];
+  return async (inputs) => {
+    const stampOf = createStampReader();
+    const results = inputs.map(({ entry, detail }) => {
+      // A basic payload is cheap to read and goes to every browser tab, so it stays basic.
+      const cached = detail === 'basic' ? undefined : cache.get(getComponentIdFromEntry(entry));
+      return cached?.entry === JSON.stringify(entry) &&
+        Array.from(cached.stamps).every(([file, key]) => stampOf(file)?.key === key)
+        ? cached.result
+        : undefined;
+    });
+    const missing = inputs.filter((_, index) => !results[index]);
+    if (missing.length === 0) {
+      return results as DocgenResult[];
+    }
+
+    const startedAt = Date.now();
+    const extracted = await provider(missing);
+
+    const stampsOf = createStampsReader(startedAt - TIMESTAMP_GRANULARITY_MS);
+    missing.forEach(({ entry, detail }, index) => {
+      if (detail === 'basic') {
+        return;
       }
+      const result = extracted[index];
+      const stamps = isComplete(result) ? stampsOf(result.dependencies?.files) : undefined;
+      const id = getComponentIdFromEntry(entry);
+      if (stamps) {
+        cache.set(id, { entry: JSON.stringify(entry), result, stamps });
+      } else {
+        cache.delete(id);
+      }
+    });
 
-      const startedAt = Date.now();
-      const clearsAtStart = clears;
-      const extracted = await provider(missing);
-
-      const stampsOf = createStampsReader(startedAt - TIMESTAMP_GRANULARITY_MS);
-      missing.forEach(({ entry, detail }, index) => {
-        if (detail === 'basic') {
-          return;
-        }
-        const result = extracted[index];
-        const stamps =
-          clears === clearsAtStart && isComplete(result)
-            ? stampsOf(result.dependencies?.files)
-            : undefined;
-        const id = getComponentIdFromEntry(entry);
-        if (stamps) {
-          cache.set(id, { entry: JSON.stringify(entry), result, stamps });
-        } else {
-          cache.delete(id);
-        }
-      });
-
-      const extractedResults = extracted.values();
-      return results.map((result) => result ?? extractedResults.next().value!);
-    },
+    const extractedResults = extracted.values();
+    return results.map((result) => result ?? extractedResults.next().value!);
   };
 }
 
@@ -95,10 +83,17 @@ const createStampReader = () => {
   };
 };
 
-const readStamp = (file: string): FileStamp | undefined => {
+// A folder is compared by the names in it: a save that replaces a file changes its times too.
+const readStamp = (path: string): FileStamp | undefined => {
   try {
-    const { mtimeMs, ctimeMs, size } = statSync(file);
-    return { key: `${mtimeMs}:${ctimeMs}:${size}`, changedAt: ctimeMs };
+    const stats = statSync(path);
+    const { mtimeMs, ctimeMs, size } = stats;
+    return {
+      key: stats.isDirectory()
+        ? readdirSync(path).sort().join('\0')
+        : `${mtimeMs}:${ctimeMs}:${size}`,
+      changedAt: ctimeMs,
+    };
   } catch {
     return undefined;
   }
@@ -113,6 +108,7 @@ const createStampsReader = (readAt: number) => {
     for (const file of files) {
       const stamp = stampOf(file);
       if (!stamp || stamp.changedAt >= readAt) {
+        logger.debug(`Docgen is extracted again: ${file} ${stamp ? 'just changed' : 'is missing'}`);
         return undefined;
       }
       stamps.set(file, stamp.key);

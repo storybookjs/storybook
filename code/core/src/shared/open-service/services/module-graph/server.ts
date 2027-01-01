@@ -4,7 +4,7 @@ import type { Presets } from 'storybook/internal/types';
 
 import { registerService } from '../../server.ts';
 import { moduleGraphServiceDef, type ChangeDetectionReadinessResult } from './definition.ts';
-import type { ChangeDetectionAdapter, FileChangeEvent } from './engine/adapters/types.ts';
+import type { ChangeDetectionAdapter } from './engine/adapters/types.ts';
 import { ModuleGraphEngine, type ModuleGraphEngineOptions } from './engine/module-graph-engine.ts';
 import { errorToErrorLike, lookupStoriesForFiles } from './types.ts';
 
@@ -53,11 +53,6 @@ export function resolveChangeDetectionAdapter(
   }
   adapterResolved = true;
   adapterDeferred.resolve(adapter);
-}
-
-// Calls `handler` for every file change the preview builder reports, in the graph or not.
-export function onBuilderFileChange(handler: (event: FileChangeEvent) => void): void {
-  void adapterDeferred.promise.then((adapter) => adapter?.onFileChange(handler));
 }
 
 export function resetChangeDetectionAdapterForTests(): void {

@@ -86,6 +86,7 @@ it(
     const [{ dependencies }] = await provider([{ entry: entry('Chip') }]);
 
     expect(dependencies?.files.map((file) => relative(root, file)).sort()).toEqual([
+      '',
       'Chip.stories.ts',
       'Chip.svelte',
       'Icon.svelte',

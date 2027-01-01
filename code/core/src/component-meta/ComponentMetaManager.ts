@@ -521,11 +521,9 @@ export class ComponentMetaManager<
     return project;
   }
 
-  /** The tsconfigs of the loaded projects, or `undefined` when none is loaded, as after a recycle. */
-  projectFiles(): string[] | undefined {
-    return this.configProjects.size > 0 || this.inferredProject
-      ? [...this.configProjects.keys()]
-      : undefined;
+  /** The tsconfigs that were loaded, also the ones whose project was recycled since. */
+  getTsconfigs(): string[] {
+    return [...this.configMtimes.keys()];
   }
 
   // A request compares each tsconfig with the disk, like the files it reads, so an edited or
@@ -584,6 +582,7 @@ export class ComponentMetaManager<
     } else if ((type === 'changed' || type === 'deleted') && this.configProjects.has(configPath)) {
       if (type === 'deleted') {
         this.rootTsConfigs.delete(configPath);
+        this.configMtimes.delete(configPath);
       }
       const project = this.configProjects.get(configPath);
       this.configProjects.delete(configPath);

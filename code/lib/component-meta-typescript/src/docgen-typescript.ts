@@ -63,6 +63,7 @@ export const DOCGEN_NODE_GUARDS = [
   'isIdentifier',
   'isImportDeclaration',
   'isImportSpecifier',
+  'isImportTypeNode',
   'isIndexedAccessTypeNode',
   'isInterfaceDeclaration',
   'isIntersectionTypeNode',

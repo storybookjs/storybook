@@ -11,18 +11,19 @@ import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts
 /**
  * List `entryFiles` and the files they import or re-export, directly or through each other.
  *
- * Only `import … from` and `export … from` are followed, so files reached through `import()`
- * types, `import x = require()`, triple-slash references or ambient declarations are left out.
+ * `import … from`, `export … from`, `import()` types and `/// <reference path>` are followed, so
+ * files reached through `import x = require()` or ambient declarations are left out.
  *
  * `node_modules` is the boundary: a dependency's sources do not change under a running dev server.
  */
 export const importClosure = (
   typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
+  program: RefreshedProgram,
   entryFiles: readonly ts.SourceFile[],
   /** Files to leave out, with what only they import. */
   known?: ReadonlySet<string>
 ): string[] => {
+  const checker = program.getTypeChecker();
   const closure = new Set<string>();
   const queue = [...entryFiles];
   while (queue.length > 0) {
@@ -34,18 +35,39 @@ export const importClosure = (
     for (const specifier of moduleSpecifiers(typescript, file)) {
       queue.push(...importedFiles(typescript, checker, specifier));
     }
+    for (const { fileName } of file.referencedFiles) {
+      const referenced = program.getSourceFile(resolve(dirname(file.fileName), fileName));
+      if (referenced) {
+        queue.push(referenced);
+      }
+    }
   }
   return [...closure];
 };
 
-// The specifiers of the `import … from` and `export … from` statements of a file.
-const moduleSpecifiers = (typescript: DocgenTypeScript, file: ts.SourceFile): ts.Expression[] =>
-  file.statements.flatMap((statement) =>
+// The specifiers of the `import … from` and `export … from` statements and the `import()` types of a
+// file.
+const moduleSpecifiers = (
+  typescript: DocgenTypeScript,
+  file: ts.SourceFile
+): ts.StringLiteral[] => {
+  const specifiers: ts.Expression[] = file.statements.flatMap((statement) =>
     (typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)) &&
     statement.moduleSpecifier
       ? [statement.moduleSpecifier]
       : []
   );
+  const collectImportTypes = (node: ts.Node): void => {
+    if (typescript.isImportTypeNode(node) && typescript.isLiteralTypeNode(node.argument)) {
+      specifiers.push(node.argument.literal as ts.Expression);
+    }
+    typescript.forEachChild(node, collectImportTypes);
+  };
+  if (/\bimport\s*\(/.test(file.text)) {
+    collectImportTypes(file);
+  }
+  return specifiers.filter((specifier) => typescript.isStringLiteral(specifier));
+};
 
 // The files an import found. A wildcard such as `declare module '*.vue'` answers an import whose
 // file is missing, so it counts as finding none.
@@ -148,7 +170,7 @@ export const refreshImports = (
     }
     const closure = importClosure(
       typescript,
-      program.getTypeChecker(),
+      program,
       entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
       comparedForProject
     );
@@ -180,9 +202,9 @@ const failedSpecifiers = (
   checker: DocgenTypeChecker,
   file: ts.SourceFile
 ) =>
-  moduleSpecifiers(typescript, file)
-    .filter((specifier) => typescript.isStringLiteral(specifier))
-    .filter((specifier) => importedFiles(typescript, checker, specifier).length === 0);
+  moduleSpecifiers(typescript, file).filter(
+    (specifier) => importedFiles(typescript, checker, specifier).length === 0
+  );
 
 // The imports of `closure` that found no file.
 const failedImports = (
@@ -208,18 +230,23 @@ const failedImports = (
     );
 };
 
-// A relative path is on disk when it names a file that TypeScript does not read, such as a style
-// sheet. Any other import that is no installed package, asset or declared module may be an alias.
+// The folder in which a relative import looks. An import that is no installed package, asset or
+// declared module may be an alias, whose folder is not known: it gives a path that is not on disk.
 const missingFile = (
   specifier: string,
   importer: string,
   declared: boolean
 ): string | undefined => {
   const name = specifier.replace(/\?.*$/, '');
-  const looksOutside =
-    !name.startsWith('.') &&
-    (declared || isBuiltin(name) || isAsset(name) || isInstalled(name, dirname(importer)));
-  return looksOutside ? undefined : resolve(dirname(importer), name);
+  const path = resolve(dirname(importer), name);
+  if (name.startsWith('.')) {
+    return dirname(path);
+  }
+  // A wildcard such as `declare module '*.vue'` declares a component whose file is missing too.
+  const isDeclared = declared && !/\.(?:[cm]?tsx?|vue|svelte)$/.test(name);
+  return isDeclared || isBuiltin(name) || isAsset(name) || isInstalled(name, dirname(importer))
+    ? undefined
+    : path;
 };
 
 // Only known ones: `@app/size.types` can name a TypeScript file.

@@ -451,7 +451,7 @@ it(
       const [{ dependencies }] = await provider([{ entry }]);
 
       expect(dependencies?.files.map((file) => relative(dir, file)).sort()).toEqual(
-        Object.keys(files).sort()
+        ['', ...Object.keys(files)].sort()
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,8 +42,7 @@ const edit = (file: string, text: string) => {
 
 const setup = (extract = (input: DocgenProviderInput) => resultFor(input)) => {
   const extracted = vi.fn<DocgenProvider>(async (inputs) => inputs.map(extract));
-  const cache = createDocgenCache(extracted);
-  return { ...cache, extracted };
+  return { provider: createDocgenCache(extracted), extracted };
 };
 
 beforeEach(() => {
@@ -51,6 +50,7 @@ beforeEach(() => {
   vol.reset();
   vol.fromJSON({ [BUTTON]: 'button', [TYPES]: 'types' });
   vi.mocked(statSync).mockImplementation(vol.statSync.bind(vol) as typeof statSync);
+  vi.mocked(readdirSync).mockImplementation(vol.readdirSync.bind(vol) as typeof readdirSync);
   vi.advanceTimersByTime(5000);
   return () => vi.useRealTimers();
 });
@@ -140,13 +140,18 @@ describe('createDocgenCache', () => {
     expect(extracted).toHaveBeenCalledTimes(2);
   });
 
-  it('does not keep a result that was being extracted when the cache was cleared', async () => {
-    const { provider, clear, extracted } = setup();
-    const running = provider([inputFor('Button')]);
-    clear();
-    await running;
+  it('compares a folder by the files in it', async () => {
+    const { provider, extracted } = setup((input) => resultFor(input, ['/repo']));
     await provider([inputFor('Button')]);
 
+    vol.writeFileSync('/repo/types.ts.tmp', 'types, saved by replacing the file');
+    vol.renameSync('/repo/types.ts.tmp', TYPES);
+    vi.advanceTimersByTime(5000);
+    await provider([inputFor('Button')]);
+    expect(extracted).toHaveBeenCalledTimes(1);
+
+    edit('/repo/globals.d.ts', 'declare const VERSION: string;');
+    await provider([inputFor('Button')]);
     expect(extracted).toHaveBeenCalledTimes(2);
   });
 

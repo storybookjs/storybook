@@ -47,7 +47,7 @@
     "@types/kill-port": "^2.0.3",
     "@types/node": "^22.19.1",
     "commander": "^14.0.3",
-    "happy-dom": "^19.0.2",
+    "happy-dom": "^21.0.4",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
     "jiti": "^2.7.0",
@@ -61,7 +61,7 @@
     "std-env": "^4.3.0",
     "typescript": "catalog:",
     "vite": "^7.3.8",
-    "vitest": "5.0.5"
+    "vitest": "5.1.2"
   },
   "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a",
   "engines": {

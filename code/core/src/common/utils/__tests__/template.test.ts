@@ -89,6 +89,18 @@ describe('interpolation of environment variables', () => {
     );
   });
 
+  it('writes every dollar pattern in a value verbatim', () => {
+    vol.fromNestedJSON({
+      [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-head.html`]:
+        '<meta content="%STORYBOOK_SECRET%">',
+      config: {},
+    });
+
+    expect(getPreviewHeadTemplate('./config', { STORYBOOK_SECRET: "a$$b$&c$`d$'e" })).toEqual(
+      '<meta content="a$$b$&c$`d$\'e">'
+    );
+  });
+
   it('replaces every occurrence of a placeholder', () => {
     vol.fromNestedJSON({
       [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-head.html`]:

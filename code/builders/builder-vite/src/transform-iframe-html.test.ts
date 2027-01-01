@@ -8,13 +8,13 @@ import { transformIframeHtml } from './transform-iframe-html.ts';
 
 const template = readFileSync(new URL('../input/iframe.html', import.meta.url), 'utf-8');
 
-const createOptions = (security?: SecurityConfig) =>
+const createOptions = (security?: SecurityConfig, extra: Record<string, unknown> = {}) =>
   ({
     configType: 'PRODUCTION',
     configDir: '/project/.storybook',
     presets: {
       apply: async (extension: string) =>
-        ({ security, stories: ['../src/**/*.stories.tsx'] })[extension],
+        ({ security, stories: ['../src/**/*.stories.tsx'], ...extra })[extension],
     },
   }) as unknown as Options;
 
@@ -26,6 +26,17 @@ describe('transformIframeHtml', () => {
     );
 
     expect(html).toContain('window["INSECURE_IFRAME_MESSAGING"] = true;');
+  });
+
+  it('writes a preview-head snippet containing dollar patterns into the final HTML verbatim', async () => {
+    const snippet = '<meta content="a$$b$&c$`d$\'e">';
+
+    const html = await transformIframeHtml(
+      template,
+      createOptions(undefined, { previewHead: snippet })
+    );
+
+    expect(html).toContain(snippet);
   });
 
   it('leaves the preview unflagged by default', async () => {

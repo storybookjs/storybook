@@ -32,7 +32,7 @@ export const Markdown = {
     \`\`\`
     
     \`\`\`
-    code block with with no language
+    code block with no language
     const a = fn({
       b: 2,
     });
@@ -56,6 +56,9 @@ export const Markdown = {
     Mixed: [regular text and \`code text\` together](https://storybook.js.org/).
 
     For comparison, regular \`inline-code\` outside a link.
+
+    Inline code can be \`wrapped over
+    two lines\` and stays inline.
 
     { brackets, valid MD but invalid MDX - works here }
 

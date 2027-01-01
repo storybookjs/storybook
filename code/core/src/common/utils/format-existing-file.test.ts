@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { formatExistingFile } from './formatter.ts';
+import { formatExistingFile, formatFileContent } from './formatter.ts';
 
 let root: string;
 
@@ -78,9 +78,42 @@ describe('formatExistingFile', () => {
     );
   });
 
+  it('keeps the tabs an .editorconfig asks for when the Prettier config does not set them', async () => {
+    const file = createProject({
+      '.prettierrc': '{ "singleQuote": true }',
+      '.editorconfig': 'root = true\n[*]\nindent_style = tab\n',
+    });
+    const tabbed = "export default {\n\taddons: ['a','b'],\n};\n";
+
+    await expect(formatExistingFile(file, tabbed)).resolves.toBe(
+      "export default {\n\taddons: ['a', 'b'],\n};\n"
+    );
+  });
+
   it('leaves the edit alone when the project only has an .editorconfig', async () => {
     const file = createProject({ '.editorconfig': 'root = true\n[*]\nindent_size = 2\n' });
 
     await expect(formatExistingFile(file, edited)).resolves.toBe(edited);
+  });
+});
+
+describe('formatFileContent', () => {
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('prefers the Prettier of the project over the one next to Storybook', async () => {
+    const file = createProject({ '.prettierrc': '{}' });
+    const stub = join(root, 'node_modules', 'project-prettier');
+    mkdirSync(stub);
+    writeFileSync(join(stub, 'package.json'), '{ "name": "prettier", "main": "index.cjs" }');
+    writeFileSync(
+      join(stub, 'index.cjs'),
+      "module.exports = { resolveConfig: async () => ({ semi: false }), format: async (code) => 'project:' + code };\n"
+    );
+    rmSync(join(root, 'node_modules', 'prettier'));
+    symlinkSync(stub, join(root, 'node_modules', 'prettier'));
+
+    await expect(formatFileContent(file, edited)).resolves.toBe(`project:${edited}`);
   });
 });

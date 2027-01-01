@@ -1,6 +1,6 @@
 //* @vitest-environment happy-dom */
 import { describe, expect, expectTypeOf, test, vi } from 'vitest';
-import { testType } from 'type-plus';
+import { testType } from 'type-plus/testing';
 
 import { getCoreAnnotations, hasCoreAnnotations } from './core-annotations.ts';
 import * as legacyDefault from './__testfixtures__/legacy-preview-default.ts';
@@ -50,6 +50,15 @@ test('addon parameters are inferred', () => {
       },
     },
   });
+});
+
+test('a story keeps the tags that the story it extends removes from the meta', () => {
+  const taggedMeta = preview.meta({ tags: ['autodocs'], render: () => 'hello' });
+  const Parent = taggedMeta.story({ tags: ['!autodocs'] });
+  const Child = Parent.extend({ tags: ['child'] });
+
+  expect(Child.composed.tags).not.toContain('autodocs');
+  expect(Child.composed.tags).toContain('child');
 });
 
 describe('legacy preview annotation namespaces', () => {

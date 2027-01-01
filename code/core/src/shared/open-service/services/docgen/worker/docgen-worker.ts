@@ -4,7 +4,7 @@
  * Spawned once by {@link ./docgen-worker-client.ts} and kept alive for the dev server's lifetime so
  * the TypeScript program(s) each provider builds stay warm across requests. On `init` it imports
  * every {@link DocgenProviderDescriptor}'s module and folds them into a single provider chain; on
- * `extract` it runs that chain for one component and posts the resulting payload back. Running here
+ * `extract` it runs that chain for the components of the request and posts their results back. Running here
  * keeps the synchronous, CPU-bound TypeScript work off the main event loop so it never starves the
  * Vite dev server during first render.
  */
@@ -13,15 +13,18 @@ import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
+import { settleList } from '../../../../../common/utils/provider-list.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
   DocgenMiddleware,
   DocgenProvider,
   DocgenProviderDescriptor,
+  DocgenResult,
   DocgenWorkerModule,
 } from '../types.ts';
 import type {
+  DocgenWorkerExtractRequest,
+  DocgenWorkerExtractResult,
   DocgenWorkerInitRequest,
   DocgenWorkerRequest,
   DocgenWorkerResponse,
@@ -36,7 +39,8 @@ if (!parentPort) {
 const port = parentPort;
 
 /** Identity provider that seeds the chain; the bottom of the stack has no docgen to contribute. */
-const seedProvider: DocgenProvider = async () => undefined;
+const seedProvider: DocgenProvider = async (inputs) =>
+  inputs.map(() => ({ status: 'fulfilled', value: undefined }));
 
 /** Resolved once per worker on `init`; every `extract` awaits it. */
 let providerPromise: Promise<DocgenProvider> | undefined;
@@ -73,19 +77,38 @@ async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): P
   }
 }
 
-async function handleExtract(id: number, entry: IndexEntry): Promise<void> {
+const toResponseResult = (result: DocgenResult): DocgenWorkerExtractResult =>
+  result.status === 'fulfilled'
+    ? { payload: result.value }
+    : { error: errorToErrorLike(result.reason) };
+
+// A payload that cannot cross to the main thread, such as one with a function in it, is the error
+// of its own input.
+const orCloneError = (result: DocgenWorkerExtractResult): DocgenWorkerExtractResult => {
   try {
+    structuredClone(result);
+    return result;
+  } catch (error) {
+    return { error: errorToErrorLike(error) };
+  }
+};
+
+// One message is one call of the provider chain, for all the components it asks for.
+async function handleExtract({ id, inputs }: DocgenWorkerExtractRequest): Promise<void> {
+  const settled = await settleList(inputs, async (all) => {
     if (!providerPromise) {
       throw new Error('docgen worker received an extract request before init');
     }
-    const provider = await providerPromise;
-    const payload = await provider({ entry });
-    port.postMessage({ type: 'extract', id, payload } satisfies DocgenWorkerResponse);
-  } catch (error) {
+    return (await providerPromise)(all);
+  });
+  const results = settled.map(toResponseResult);
+  try {
+    port.postMessage({ type: 'extract', id, results } satisfies DocgenWorkerResponse);
+  } catch {
     port.postMessage({
       type: 'extract',
       id,
-      error: errorToErrorLike(error),
+      results: results.map(orCloneError),
     } satisfies DocgenWorkerResponse);
   }
 }
@@ -96,7 +119,7 @@ port.on('message', (msg: DocgenWorkerRequest) => {
       void handleInit(msg);
       return;
     case 'extract':
-      void handleExtract(msg.id, msg.entry);
+      void handleExtract(msg);
       return;
     default: {
       const _exhaustive: never = msg;

@@ -21,7 +21,6 @@
     "@storybook/angular": "file:../../../code/frameworks/angular",
     "@storybook/builder-vite": "file:../../../code/builders/builder-vite",
     "@storybook/builder-webpack5": "file:../../../code/builders/builder-webpack5",
-    "@storybook/codemod": "file:../../../code/lib/codemod",
     "@storybook/core-webpack": "file:../../../code/lib/core-webpack",
     "@storybook/ember": "file:../../../code/frameworks/ember",
     "@storybook/html": "file:../../../code/renderers/html",
@@ -63,6 +62,7 @@
     "typescript": "^5.2.2",
     "vite": "^5.1.1"
   },
+  "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a",
   "nx": {
     "includedScripts": []
   }

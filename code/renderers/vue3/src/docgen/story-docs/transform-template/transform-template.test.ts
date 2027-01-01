@@ -10,6 +10,7 @@ import type { DocgenPayload } from 'storybook/open-service';
 
 import { buildStoryDocsPayload } from '../build-story-docs.ts';
 import type { ClassifiedArg } from '../classify-args/classify-args.ts';
+import { expectTemplatesStripToSnippets } from '../story-template.test-helpers.ts';
 import { transformTemplate } from './transform-template.ts';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -87,6 +88,7 @@ ${storySource}
   if (!payload) {
     throw new Error('Expected a story docs payload for the test story file');
   }
+  expectTemplatesStripToSnippets(payload);
   return payload;
 }
 
@@ -237,7 +239,11 @@ export const Primary = {
       </script>
 
       <template>
-        <div class="wrap"><!-- keep --><MyButton disabled label="Hi" data-x="a &amp; b" /></div>
+        <div class="wrap"><!-- keep --><MyButton
+          disabled
+          label="Hi"
+          data-x="a &amp; b"
+        /></div>
       </template>"
     `);
   });
@@ -722,7 +728,12 @@ export const Primary = {
       </script>
 
       <template>
-        <div :style="{ '--w': '52px', width: false ? '52px' : '176px' }"><UpdateStatusItem :isCollapsed="false" :release="release" :status="status" :updateProgressInfo="null" /></div>
+        <div :style="{ '--w': '52px', width: false ? '52px' : '176px' }"><UpdateStatusItem
+          :isCollapsed="false"
+          :release="release"
+          :status="status"
+          :updateProgressInfo="null"
+        /></div>
       </template>"
     `);
   });
@@ -1782,7 +1793,13 @@ const ref2 = {};
 </script>
 
 <template>
-  <MyComponent :aria-label="ariaLabel" :ariaLabel="ariaLabel2" :default="_default" v-model:model-value="modelValue" :ref="ref2" />
+  <MyComponent
+    :aria-label="ariaLabel"
+    :ariaLabel="ariaLabel2"
+    :default="_default"
+    v-model:model-value="modelValue"
+    :ref="ref2"
+  />
 </template>`);
   });
 

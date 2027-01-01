@@ -595,23 +595,41 @@ describe('how a member is typed', () => {
 });
 
 describe('JSDoc', () => {
-  it('carries the class description and its tags', () => {
+  it('leaves out a line comment above the JSDoc block', () => {
     const component = componentIn(`
-      import { Component } from '@angular/core';
+      import { Component, Input } from '@angular/core';
 
-      /**
-       * Renders a colored status chip.
-       *
-       * @see https://example.com/design/chips
-       */
       @Component({ selector: 'sb-chip', template: '' })
-      export class ChipComponent {}
+      export class ChipComponent {
+        // Content
+
+        /** The chip text. */
+        @Input() text = '';
+      }
     `);
 
-    expect(component.rawdescription).toBe('Renders a colored status chip.');
-    expect(component.description).toBe('Renders a colored status chip.');
-    expect(component.jsdoctags).toEqual([
-      { tagName: { text: 'see', escapedText: 'see' }, comment: 'https://example.com/design/chips' },
+    expect(byName(component.inputsClass, 'text').rawdescription).toBe('The chip text.');
+  });
+
+  it("starts a tag comment after the tag's own arguments", () => {
+    const component = componentIn(`
+      import { Component, Input } from '@angular/core';
+
+      @Component({ selector: 'sb-chip', template: '' })
+      export class ChipComponent {
+        /**
+         * @template T the item type
+         * @augments Base the parent
+         * @param {string} value the value
+         */
+        @Input() text = '';
+      }
+    `);
+
+    expect(byName(component.inputsClass, 'text').jsdoctags?.map((tag) => tag.comment)).toEqual([
+      'the item type',
+      'the parent',
+      'the value',
     ]);
   });
 

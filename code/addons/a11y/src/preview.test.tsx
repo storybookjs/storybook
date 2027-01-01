@@ -3,28 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StoryContext } from 'storybook/internal/csf';
 
+import { waitForAnimations } from 'storybook/preview-api';
+
 import { run } from './a11yRunner.ts';
 import { afterEach } from './preview.tsx';
 import { getIsVitestRunning, getIsVitestStandaloneRun } from './utils.ts';
 
-const mocks = vi.hoisted(() => {
-  return {
-    getIsVitestRunning: vi.fn(),
-    getIsVitestStandaloneRun: vi.fn(),
-  };
-});
-
+vi.mock(import('storybook/preview-api'), { spy: true });
 vi.mock(import('./a11yRunner.ts'));
-vi.mock(import('./utils.ts'), async (importOriginal) => {
-  const mod = await importOriginal(); // type is inferred
-  return {
-    ...mod,
-    getIsVitestRunning: mocks.getIsVitestRunning,
-    getIsVitestStandaloneRun: mocks.getIsVitestStandaloneRun,
-  };
-});
+vi.mock(import('./utils.ts'), { spy: true });
 
-const mockedRun = vi.mocked(run);
+const mockedRun = vi.mocked(run, { partial: true });
 
 const violations = [
   {
@@ -77,6 +66,7 @@ const violations = [
 describe('afterEach', () => {
   beforeEach(() => {
     vi.mocked(getIsVitestRunning).mockReturnValue(false);
+    vi.mocked(waitForAnimations).mockResolvedValue(undefined);
     vi.mocked(getIsVitestStandaloneRun).mockReturnValue(true);
   });
 
@@ -95,6 +85,7 @@ describe('afterEach', () => {
       globals: {
         a11y: {},
       },
+      abortSignal: new AbortController().signal,
       ...overrides,
     }) as any;
 
@@ -108,7 +99,10 @@ describe('afterEach', () => {
 
     await expect(() => afterEach(context)).rejects.toThrow();
 
-    expect(mockedRun).toHaveBeenCalledWith(context.parameters.a11y, context.id);
+    expect(mockedRun).toHaveBeenCalledWith(
+      { ...context.parameters.a11y, options: { resultTypes: ['violations', 'incomplete'] } },
+      context.id
+    );
 
     expect(context.reporting.addReport).toHaveBeenCalledWith({
       type: 'a11y',
@@ -125,7 +119,7 @@ describe('afterEach', () => {
     };
 
     mockedRun.mockResolvedValue(result as any);
-    mocks.getIsVitestStandaloneRun.mockReturnValue(false);
+    vi.mocked(getIsVitestStandaloneRun).mockReturnValue(false);
 
     await afterEach(context);
 
@@ -152,7 +146,7 @@ describe('afterEach', () => {
     };
 
     mockedRun.mockResolvedValue(result as any);
-    mocks.getIsVitestStandaloneRun.mockReturnValue(false);
+    vi.mocked(getIsVitestStandaloneRun).mockReturnValue(false);
 
     await afterEach(context);
 
@@ -175,7 +169,10 @@ describe('afterEach', () => {
 
     await afterEach(context);
 
-    expect(mockedRun).toHaveBeenCalledWith(context.parameters.a11y, context.id);
+    expect(mockedRun).toHaveBeenCalledWith(
+      { ...context.parameters.a11y, options: { resultTypes: ['violations', 'incomplete'] } },
+      context.id
+    );
     expect(context.reporting.addReport).toHaveBeenCalledWith({
       type: 'a11y',
       version: 1,
@@ -183,6 +180,52 @@ describe('afterEach', () => {
       status: 'passed',
     });
   });
+
+  it('applies standalone defaults without changing the input parameters', async () => {
+    const a11y = {
+      context: '#storybook-root',
+      config: { rules: [{ id: 'region', enabled: false }] },
+      options: { runOnly: ['button-name'] },
+    };
+    const original = structuredClone(a11y);
+    const context = createContext({ parameters: { a11y } });
+    mockedRun.mockResolvedValue({ violations: [] });
+
+    await afterEach(context);
+
+    expect(mockedRun).toHaveBeenCalledWith(
+      { ...a11y, options: { runOnly: ['button-name'], resultTypes: ['violations', 'incomplete'] } },
+      context.id
+    );
+    expect(a11y).toEqual(original);
+  });
+
+  it.each([undefined, {}, { options: { resultTypes: undefined } }])(
+    'applies standalone defaults when resultTypes is omitted: %j',
+    async (a11y) => {
+      const context = createContext({ parameters: { a11y } });
+      mockedRun.mockResolvedValue({ violations: [] });
+
+      await afterEach(context);
+
+      expect(mockedRun).toHaveBeenCalledWith(
+        { options: { resultTypes: ['violations', 'incomplete'] } },
+        context.id
+      );
+    }
+  );
+
+  it.each([{ resultTypes: ['passes'] }, { resultTypes: [] }])(
+    'preserves explicit standalone resultTypes: $resultTypes',
+    async ({ resultTypes }) => {
+      const context = createContext({ parameters: { a11y: { options: { resultTypes } } } });
+      mockedRun.mockResolvedValue({ violations: [] });
+
+      await afterEach(context);
+
+      expect(mockedRun).toHaveBeenCalledWith(context.parameters.a11y, context.id);
+    }
+  );
 
   it('should not run accessibility checks when disable is true', async () => {
     const context = createContext({
@@ -235,8 +278,12 @@ describe('afterEach', () => {
     mockedRun.mockRejectedValue(error);
 
     await expect(() => afterEach(context)).rejects.toThrow();
+    expect(getIsVitestStandaloneRun).toHaveBeenCalledTimes(1);
 
-    expect(mockedRun).toHaveBeenCalledWith(context.parameters.a11y, context.id);
+    expect(mockedRun).toHaveBeenCalledWith(
+      { ...context.parameters.a11y, options: { resultTypes: ['violations', 'incomplete'] } },
+      context.id
+    );
     expect(context.reporting.addReport).toHaveBeenCalledWith({
       type: 'a11y',
       version: 1,
@@ -245,6 +292,50 @@ describe('afterEach', () => {
       },
       status: 'failed',
     });
+  });
+
+  it('should wait for animations to finish before running accessibility checks', async () => {
+    const context = createContext();
+    let finishAnimations = () => {};
+    vi.mocked(waitForAnimations).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishAnimations = resolve;
+      })
+    );
+    mockedRun.mockResolvedValue({ violations: [] } as any);
+
+    const finished = afterEach(context);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockedRun).not.toHaveBeenCalled();
+
+    finishAnimations();
+    await finished;
+
+    expect(waitForAnimations).toHaveBeenCalledWith(context.abortSignal);
+    expect(mockedRun).toHaveBeenCalledOnce();
+  });
+
+  it('should not run accessibility checks when the story is aborted while waiting for animations', async () => {
+    const abortController = new AbortController();
+    const context = createContext({ abortSignal: abortController.signal });
+    vi.mocked(waitForAnimations).mockImplementation(async () => abortController.abort());
+
+    await afterEach(context);
+
+    expect(mockedRun).not.toHaveBeenCalled();
+    expect(context.reporting.addReport).not.toHaveBeenCalled();
+  });
+
+  it('should run accessibility checks without waiting for animations in Vitest browser mode', async () => {
+    vi.stubGlobal('__vitest_browser__', true);
+    const context = createContext();
+    mockedRun.mockResolvedValue({ violations: [] } as any);
+
+    await afterEach(context);
+
+    expect(waitForAnimations).not.toHaveBeenCalled();
+    expect(mockedRun).toHaveBeenCalledOnce();
   });
 
   it('should not run in docs mode', async () => {

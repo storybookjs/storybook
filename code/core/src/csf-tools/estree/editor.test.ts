@@ -1161,6 +1161,12 @@ describe('insertAfterImports', () => {
     expect(editor.toString()).toBe(`import a from 'a'\n;[1, 2].forEach(a);\nfoo()`);
   });
 
+  it('does not end the statement before a line that starts with a comment', () => {
+    const editor = new SourceEditor(`import a from 'a'\n// foo\nfoo()`);
+    insertAfterImports(editor, `const b = 2`);
+    expect(editor.toString()).toBe(`import a from 'a'\nconst b = 2\n// foo\nfoo()`);
+  });
+
   it('inserts as the first statement without imports', () => {
     expect(insert(`'use client';\nfoo();`)).toBe(`'use client';\nconst b = 2;\nfoo();`);
   });
@@ -1236,6 +1242,21 @@ describe('appendStatement', () => {
     appendStatement(editor, 'f() // done;');
     appendStatement(editor, '(a.b).c = 1;');
     expect(editor.toString()).toBe('const a = 1;\nf() // done;\n;(a.b).c = 1;\n');
+  });
+
+  it.each([
+    ['a block comment', '/** b */ const b = 2', 'export default a\n/** b */ const b = 2\n'],
+    ['a line comment', '// b\nconst b = 2', 'export default a\n\n// b\nconst b = 2\n'],
+  ])('adds no semicolon before a statement led by %s', (_case, statement, output) => {
+    const editor = new SourceEditor('export default a\n');
+    appendStatement(editor, statement);
+    expect(editor.toString()).toBe(output);
+  });
+
+  it('separates a statement that would continue the one before it after a comment of its own', () => {
+    const editor = new SourceEditor('export default a\n');
+    appendStatement(editor, '/* c */ (a.b).c = 1;');
+    expect(editor.toString()).toBe('export default a\n;/* c */ (a.b).c = 1;\n');
   });
 
   it('sets an appended statement apart once a later commit makes it span lines', () => {

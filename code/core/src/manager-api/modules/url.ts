@@ -5,11 +5,9 @@ import {
   STORY_ARGS_UPDATED,
   UPDATE_QUERY_PARAMS,
 } from 'storybook/internal/core-events';
-import { buildArgsParam, queryFromLocation } from 'storybook/internal/router';
 import type { NavigateOptions } from 'storybook/internal/router';
+import { buildArgsParam, queryFromLocation } from 'storybook/internal/router';
 import type { API_Layout, API_UI, API_ViewMode, Args } from 'storybook/internal/types';
-
-import { global } from '@storybook/global';
 
 import { dequal as deepEqual } from 'dequal';
 import { omit } from 'es-toolkit/object';
@@ -44,9 +42,11 @@ const parseSerializedParam = (param: string) =>
     param
       .split(';')
       .map((pair) => pair.split(':'))
+      // Drop pairs without a key or without a `:` separator. An empty value (`key:`) is valid: it is
+      // how an empty string arg or global is serialized, so it must be kept.
+      .filter(([key, value]) => key && value !== undefined)
       // Encoding values ensures we don't break already encoded args/globals but also don't encode our own special characters like ; and :.
       .map(([key, value]) => [key, encodeURIComponent(value)])
-      .filter(([key, value]) => key && value)
   );
 
 const mergeSerializedParams = (params: string, extraParams: string) => {
@@ -65,7 +65,16 @@ const resolveIframeUrl = (baseUrl: string, { absolute }: { absolute: boolean }):
 // URL query params the manager consumes for layout/navigation. Everything else is a custom param
 // passed through to the preview iframe. Listing the boundary once keeps customQueryParams derived
 // identically at init (initialUrlSupport) and on every navigation (root.tsx), so they can't diverge.
-const LAYOUT_QUERY_PARAM_KEYS = ['full', 'panel', 'nav', 'shortcuts', 'addonPanel', 'tabs', 'path'];
+const LAYOUT_QUERY_PARAM_KEYS = [
+  'full',
+  'panel',
+  'nav',
+  'shortcuts',
+  'addonPanel',
+  'tabs',
+  'toolbar',
+  'path',
+];
 
 /** Single source of truth for the custom (non-layout) query params derived from the URL. */
 export const getCustomQueryParams = (
@@ -79,6 +88,7 @@ export const getCustomQueryParams = (
 //     - full: 0/1 -- show fullscreen
 //     - panel: bottom/right/0 -- set addons panel position (or hide)
 //     - nav: 0/1 -- show or hide the story list
+//     - toolbar: 0/1 -- show or hide the toolbar
 //
 //   We also support legacy URLs from storybook <5
 let prevParams: QueryParams;
@@ -86,7 +96,7 @@ const initialUrlSupport = ({
   state: { location, path, viewMode, storyId: storyIdFromUrl },
   singleStory,
 }: ModuleArgs) => {
-  const { full, panel, nav, shortcuts, addonPanel } = queryFromLocation(location);
+  const { full, panel, nav, shortcuts, addonPanel, toolbar } = queryFromLocation(location);
 
   let navSize;
   let bottomPanelHeight;
@@ -122,6 +132,7 @@ const initialUrlSupport = ({
     bottomPanelHeight,
     rightPanelWidth,
     panelPosition: ['right', 'bottom'].includes(panel) ? panel : undefined,
+    showToolbar: parseBoolean(toolbar),
   };
   const ui: Partial<API_UI> = {
     enableShortcuts: parseBoolean(shortcuts),
@@ -166,7 +177,8 @@ export interface SubAPI {
    *   current story, inheritArgs defaults to true.
    * @param {boolean} [options.inheritGlobals] - Inherit globals from the current URL. Defaults to
    *   true.
-   * @param {QueryParams} [options.queryParams] - Query params to add to the URL.
+   * @param {QueryParams} [options.queryParams] - Query params to add to the URL. Layout params
+   *   apply to `managerHref` only.
    * @param {string} [options.refId] - ID of the ref to get the URL for (for composed Storybooks)
    * @param {string} [options.viewMode] - The view mode to use, defaults to 'story'.
    * @param {boolean} [options.embed] - Append `embed=true` so the preview broadcasts
@@ -267,11 +279,11 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
       }
 
       const pathname = location.pathname || '/';
-      const originAddress = global.window.location.origin + pathname;
-      const networkAddress = global.STORYBOOK_NETWORK_ADDRESS ?? originAddress;
+      const originAddress = globalThis.window.location.origin + pathname;
+      const networkAddress = globalThis.STORYBOOK_NETWORK_ADDRESS ?? originAddress;
       const managerBase =
         base === 'origin' ? originAddress : base === 'network' ? networkAddress : pathname;
-      const previewBaseUrl = base ? managerBase : global.document?.baseURI || originAddress;
+      const previewBaseUrl = base ? managerBase : globalThis.document?.baseURI || originAddress;
       const previewBase = refId
         ? refs[refId].url + '/iframe.html'
         : resolveIframeUrl(previewBaseUrl, { absolute: Boolean(base) });
@@ -285,7 +297,13 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
         ? mergeSerializedParams(customQueryParams?.globals ?? '', globals)
         : globals;
       const managerQueryParams = omit(otherParams, ['embed', 'freeze']);
-      const previewQueryParams = omit(otherParams, ['id', 'viewMode', 'embed', 'freeze']);
+      const previewQueryParams = omit(otherParams, [
+        ...LAYOUT_QUERY_PARAM_KEYS,
+        'id',
+        'viewMode',
+        'embed',
+        'freeze',
+      ]);
 
       let customManagerParams = stringify(managerQueryParams, {
         nesting: true,
@@ -377,11 +395,11 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
 
   let handleOrId: any;
   provider.channel?.on(STORY_ARGS_UPDATED, () => {
-    if ('requestIdleCallback' in global.window) {
+    if ('requestIdleCallback' in globalThis.window) {
       if (handleOrId) {
-        global.window.cancelIdleCallback(handleOrId);
+        globalThis.window.cancelIdleCallback(handleOrId);
       }
-      handleOrId = global.window.requestIdleCallback(updateArgsParam, { timeout: 1000 });
+      handleOrId = globalThis.window.requestIdleCallback(updateArgsParam, { timeout: 1000 });
     } else {
       if (handleOrId) {
         clearTimeout(handleOrId);

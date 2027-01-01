@@ -13,15 +13,11 @@ We publish releases on two channels. You can install a specific channel via npm 
 
 - **Stable channel** (`latest`): Installs the latest stable release.
 
-```bash
-npm create storybook@latest
-```
+<CodeSnippets path="create-command.md" variant="new-users" copyEvent="CreateCommandCopy" />
 
 - **Pre-release channel** (`next`): Installs the latest [pre-release](#pre-release).
 
-```bash
-npm create storybook@next
-```
+<CodeSnippets path="create-command-prerelease.md" copyEvent="CreateCommandCopy" />
 
 ## Supported Versions
 
@@ -39,7 +35,7 @@ For example, if the latest version is `10.2.1`:
 - We will backport **High or Critical** security fixes to the latest minor of `9.x.x` and `8.x.x`
 - Versions `7.x.x` and older will not receive security patches
 
-For compatibility with other libraries and tools in the JavaScript ecosystem, please refer to the [compatibility tracker](https://github.com/storybookjs/storybook/issues/23279).
+For the minimum versions of the frameworks, builders, and tools that Storybook works with, see the [project requirements](../get-started/install.mdx#project-requirements). A major release can raise these minimums. The [migration guide](./migration-guide.mdx) covers those changes.
 
 ## Release Cycle
 

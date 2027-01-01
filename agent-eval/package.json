@@ -1,6 +1,5 @@
 {
   "name": "agent-eval",
-  "version": "11.0.0-alpha.7",
   "private": true,
   "type": "module",
   "imports": {
@@ -21,8 +20,8 @@
     "playground": "agent-eval-playground --results-dir ./results --evals-dir ./evals",
     "playground:build": "next build --webpack",
     "playground:check-routes": "node ./scripts/check-playground-routes.mjs",
-    "results:analyze": "yarn gen:agentic-ref && node ./scripts/analyze-results.ts",
-    "results:compare": "yarn gen:agentic-ref && node ./scripts/compare-results.ts",
+    "results:analyze": "pnpm run gen:agentic-ref && node ./scripts/analyze-results.ts",
+    "results:compare": "pnpm run gen:agentic-ref && node ./scripts/compare-results.ts",
     "results:compare:setup": "node ./scripts/setup-compare-stats.ts",
     "results:download": "node ./scripts/download-ci-results.mjs",
     "results:export": "node ./scripts/export-results.ts",
@@ -38,27 +37,29 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.117.1",
-    "@tailwindcss/postcss": "^4.3.2",
-    "@types/node": "^22.19.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
     "@types/picomatch": "^4.0.3",
-    "@types/react": "^18.0.0",
+    "@types/react": "^18.3.33",
     "@types/react-dom": "^18.0.0",
     "@types/yargs": "^17.0.35",
     "@vercel/agent-eval": "1.2.0",
-    "@vercel/agent-eval-playground": "0.1.3",
-    "@vitejs/plugin-react-swc": "4.2.2",
-    "@vitest/coverage-v8": "^5.0.0",
+    "@vercel/agent-eval-playground": "^0.1.4",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "@vitest/coverage-v8": "5.0.5",
     "diff": "^8.0.4",
-    "memfs": "^4.68.0",
-    "next": "16.1.6",
+    "memfs": "^4.80.1",
+    "next": "^16.5.3",
     "picomatch": "^4.0.5",
-    "postcss": "^8.5.16",
-    "tailwindcss": "^4.3.2",
+    "playwright": "1.66.1",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.0",
+    "vite": "^7.0.4",
+    "vitest": "5.0.5",
     "yargs": "^17.7.3"
   },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
-  }
+  "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a"
 }

@@ -175,11 +175,12 @@ export const {
   SHARE_ISOLATE_MODE,
   AI_PROMPT_NUDGE,
   SIDEBAR_FILTER_CHANGED,
-} = events;
+}: Record<keyof typeof events, events> = events;
 
 export * from './data/argtypes-info.ts';
 export * from './data/request-response.ts';
 export * from './data/save-story.ts';
 export * from './data/whats-new.ts';
 export * from './data/phases.ts';
+export * from './data/preload.ts';
 export * from './data/open-in-editor.ts';

@@ -5,11 +5,10 @@ import { Loader } from 'storybook/internal/components';
 import { PREVIEW_BUILDER_PROGRESS, SET_CURRENT_STORY } from 'storybook/internal/core-events';
 import type { Addon_WrapperType } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
 import { Helmet } from 'react-helmet-async';
 import { Consumer, addons, type Combo } from 'storybook/manager-api';
 
+import { focusableUIElements } from '../../../manager-api/modules/layout.ts';
 import { useLandmark } from '../../hooks/useLandmark.ts';
 import { isReviewCollectionStoryRoute } from '../../../shared/review/routes.ts';
 import { ReviewToolbarHeader } from '../review/components/ReviewToolbarHeader.tsx';
@@ -100,7 +99,7 @@ const Preview = React.memo<PreviewProps>(function Preview(props) {
             tools={tools}
             toolsExtra={toolsExtra}
           />
-          <S.FrameWrap ref={mainRef} {...landmarkProps}>
+          <S.FrameWrap ref={mainRef} id={focusableUIElements.previewRegion} {...landmarkProps}>
             <h2 id="main-preview-heading" className="sb-sr-only">
               Main preview area
             </h2>
@@ -139,7 +138,7 @@ const Canvas: FC<{
 
         const [progress, setProgress] = useState(undefined);
         useEffect(() => {
-          if (global.CONFIG_TYPE === 'DEVELOPMENT') {
+          if (globalThis.CONFIG_TYPE === 'DEVELOPMENT') {
             try {
               const channel = addons.getChannel();
 

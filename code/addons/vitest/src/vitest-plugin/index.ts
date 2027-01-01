@@ -1,24 +1,28 @@
 import { fileURLToPath } from 'node:url';
 
 import type { Plugin } from 'vitest/config';
-import { mergeConfig } from 'vitest/config';
+import { defaultExclude, mergeConfig } from 'vitest/config';
 import type { ViteUserConfig } from 'vitest/config';
 import type {} from '@vitest/browser-playwright';
 
 import {
   DEFAULT_FILES_PATTERN,
   HandledError,
+  extractRenderer,
   getInterpretedFile,
   normalizeStories,
   optionalEnvToBoolean,
   resolvePathInStorybookCache,
   validateConfigurationFiles,
+  versions,
 } from 'storybook/internal/common';
 import {
+  type ProjectObservation,
   StoryIndexGenerator,
   Tag,
   experimental_loadStorybook,
   mapStaticDir,
+  observeProject,
 } from 'storybook/internal/core-server';
 import { componentTransform, readConfig, vitestTransform } from 'storybook/internal/csf-tools';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
@@ -40,6 +44,7 @@ import sirv from 'sirv';
 import { dedent } from 'ts-dedent';
 import type { PluginOption } from 'vite';
 
+import { version as addonVersion } from '../../package.json';
 // Shared plugins from builder-vite (relative import to prebundle without adding a package dependency)
 import { withoutVitePlugins } from '../../../../builders/builder-vite/src/utils/without-vite-plugins.ts';
 import {
@@ -51,6 +56,7 @@ import {
 import type { InternalOptions, UserOptions } from './types.ts';
 import { AgentTelemetryReporter } from './agent-telemetry-reporter.ts';
 import { isStorybookInternalFrame } from './stack-frames.ts';
+import { getIncompatibleStorybookMessage } from './version-check.ts';
 
 const WORKING_DIR = process.cwd();
 
@@ -143,7 +149,7 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
       order: 'pre',
       async handler(code, id) {
         if (!optionalEnvToBoolean(process.env.VITEST) || storybookComponentTestPaths.length === 0) {
-          return code;
+          return undefined;
         }
 
         const resolvedId = path.resolve(id);
@@ -156,10 +162,10 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
 
         // We only transform paths included in STORYBOOK_COMPONENT_PATHS
         if (!matches) {
-          return code;
+          return undefined;
         }
 
-        const result = await componentTransform({
+        return componentTransform({
           code,
           fileName: id,
           getComponentArgTypes: async ({ componentName, fileName }) =>
@@ -169,11 +175,34 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
               configDir,
             }),
         });
-
-        return result.code;
       },
     },
   };
+};
+
+// Returns the test excludes for the given story globs.
+//
+// Setting `test.exclude` replaces Vitest's default, so this starts from that default when the user
+// set none. Without it, Vitest collects stories inside `node_modules`.
+//
+// Vitest matches excludes against paths relative to its root, and `**` never matches a `..`
+// segment. So `**/node_modules/**` does not apply to story globs outside the root, such as
+// `../../packages/ui/**/*.stories.tsx` in a monorepo, and Vitest crawls every `node_modules` below
+// them. Each exclude that starts with `**/` is also added after the leading `../` segments of such
+// a glob, so it matches every directory below them, as it does inside the root. Globs on another
+// drive (Windows) are out of scope: their relative path is absolute, so they get no rebased excludes.
+const getTestExclude = (userExclude: string[] | undefined, includeStories: string[]) => {
+  const exclude = userExclude ?? defaultExclude;
+
+  const parentPrefixes = new Set(
+    includeStories.flatMap((story) => story.match(/^(?:\.\.\/)+/) ?? [])
+  );
+
+  const rebasedExclude = [...parentPrefixes].flatMap((prefix) =>
+    exclude.filter((pattern) => pattern.startsWith('**/')).map((pattern) => `${prefix}${pattern}`)
+  );
+
+  return [...exclude, ...rebasedExclude];
 };
 
 interface ApiPermissions {
@@ -198,6 +227,13 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   if (!optionalEnvToBoolean(process.env.VITEST)) {
     return [];
   }
+
+  // Fail early with a clear message instead of crashing on a missing internal API later on
+  const incompatible = getIncompatibleStorybookMessage(addonVersion, versions.storybook);
+  if (incompatible) {
+    throw new HandledError(incompatible);
+  }
+
   const finalOptions = {
     ...defaultOptions,
     ...options,
@@ -280,6 +316,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     plugins.push(mdxStubPlugin);
   }
 
+  let observation: Promise<ProjectObservation | undefined> | undefined;
   let agent: ReturnType<typeof detectAgent> | undefined;
   let withinAgenticSetupSession = false;
 
@@ -302,6 +339,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         .replace('<body>', `<body>${bodyHtmlSnippet ?? ''}`);
     },
     async config(nonMutableInputConfig, { mode }) {
+      // Awaited only by the test-run event and on close, so it never delays the tests.
+      observation = observeProject(finalOptions.configDir);
+
       if (isTelemetryModuleEnabled()) {
         agent = detectAgent();
         withinAgenticSetupSession = !!agent && (await isWithinInitialSession('ai-setup'));
@@ -358,6 +398,10 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         });
 
       finalOptions.includeStories = includeStories;
+
+      // The renderer, not a substring of the framework name: '@storybook/preact-vite' contains
+      // 'react', which used to add react-dom/test-utils to Preact projects (#36685/#36686).
+      const renderer = frameworkName ? await extractRenderer(frameworkName) : null;
 
       const projectId = oneWayHash(finalOptions.configDir);
 
@@ -419,11 +463,14 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
           include: [...includeStories, ...getComponentTestPaths()],
           exclude: [
-            ...(nonMutableInputConfig.test?.exclude ?? []),
+            ...getTestExclude(nonMutableInputConfig.test?.exclude, includeStories),
             join(relative(finalOptions.vitestRoot, process.cwd()), '**/*.mdx').replaceAll(sep, '/'),
           ],
 
           browser: {
+            // TODO(Storybook 12): Remove this fallback and use Vitest's default viewport.
+            viewport: testConfig?.browser?.viewport ?? { width: 1200, height: 900 },
+
             // if there is a test.browser config AND test.browser.screenshotFailures is not explicitly set, we set it to false
             ...(nonMutableInputConfig.test?.browser &&
             nonMutableInputConfig.test.browser.screenshotFailures === undefined
@@ -439,8 +486,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             commands: {
               async resetMousePosition(ctx) {
                 if (ctx.provider.name === 'playwright') {
-                  const frame = await ctx.frame();
-                  await frame.page().mouse.move(-1000, -1000);
+                  await ctx.page.mouse.move(-1000, -1000);
                 }
               },
             },
@@ -457,9 +503,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             // imported by the setup files; without pinning, its CJS-only deps (via
             // @testing-library/dom) reach the browser raw on hoisted node_modules layouts
             'storybook/test',
-            ...(frameworkName?.includes('react') || frameworkName?.includes('nextjs')
-              ? ['react-dom/test-utils']
-              : []),
+            ...(renderer === 'react' ? ['react-dom/test-utils'] : []),
           ],
           // Vitest only excludes these when coverage is enabled at startup. Storybook can enable
           // coverage later, and without this Vite would optimize them mid-run and reload the tests.
@@ -524,15 +568,22 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         }
       }
 
+      // Vitest can end the process before the observation writes, so closing waits for it.
+      context.vitest.onClose(async () => {
+        await observation;
+      });
+
       // NOTE: we start telemetry immediately but do not wait on it. Typically it should complete
       // before the tests do. If not we may miss the event, we are OK with that.
+      const { watch, coverage } = context.vitest.config;
       telemetry(
         'test-run',
-        {
+        async () => ({
           runner: 'vitest',
-          watch: context.vitest.config.watch,
-          coverage: !!context.vitest.config.coverage?.enabled,
-        },
+          watch,
+          coverage: !!coverage?.enabled,
+          projectObservation: await observation,
+        }),
         { configDir: finalOptions.configDir }
       );
 

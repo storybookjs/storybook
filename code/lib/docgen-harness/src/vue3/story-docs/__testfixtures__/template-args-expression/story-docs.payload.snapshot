@@ -23,10 +23,39 @@ const status = { state: 'available', version: '1.2.3' };
       overflow: 'hidden'
     }"
   >
-    <TemplateArgsExpression isCollapsed :release="release" :status="status" :updateProgressInfo="null" />
+    <TemplateArgsExpression
+      isCollapsed
+      :release="release"
+      :status="status"
+      :updateProgressInfo="null"
+    />
   </div>
 </template>",
       "summary": undefined,
+      "template": "<script lang="ts" setup>
+import TemplateArgsExpression from './TemplateArgsExpression.vue';
+
+const release = ⟦value release in="script"⟫{ tag: 'v1.2.3', name: 'Release 1.2.3' }⟧;
+
+const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2.3' }⟧;
+</script>
+
+<template>
+  <div
+    :style="{
+      '--sidebar-width-collapsed': '52px',
+      width: ⟦value isCollapsed in="attribute" quote="\""⟫true⟧ ? '52px' : '176px',
+      overflow: 'hidden'
+    }"
+  >
+    <TemplateArgsExpression⟦attr isCollapsed ~"\n      "⟫
+      isCollapsed⟧
+      :release="release"
+      :status="status"⟦attr updateProgressInfo ~"\n      "⟫
+      :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n      " ~"\n      "⟫⟧
+    />
+  </div>
+</template>",
     },
     "forms-template-args-expression--primary": {
       "description": undefined,
@@ -48,10 +77,39 @@ const status = { state: 'available', version: '1.2.3' };
       overflow: 'hidden'
     }"
   >
-    <TemplateArgsExpression :isCollapsed="false" :release="release" :status="status" :updateProgressInfo="null" />
+    <TemplateArgsExpression
+      :isCollapsed="false"
+      :release="release"
+      :status="status"
+      :updateProgressInfo="null"
+    />
   </div>
 </template>",
       "summary": undefined,
+      "template": "<script lang="ts" setup>
+import TemplateArgsExpression from './TemplateArgsExpression.vue';
+
+const release = ⟦value release in="script"⟫{ tag: 'v1.2.3', name: 'Release 1.2.3' }⟧;
+
+const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2.3' }⟧;
+</script>
+
+<template>
+  <div
+    :style="{
+      '--sidebar-width-collapsed': '52px',
+      width: ⟦value isCollapsed in="attribute" quote="\""⟫false⟧ ? '52px' : '176px',
+      overflow: 'hidden'
+    }"
+  >
+    <TemplateArgsExpression⟦attr isCollapsed ~"\n      "⟫
+      :isCollapsed="false"⟧
+      :release="release"
+      :status="status"⟦attr updateProgressInfo ~"\n      "⟫
+      :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n      " ~"\n      "⟫⟧
+    />
+  </div>
+</template>",
     },
   },
 }

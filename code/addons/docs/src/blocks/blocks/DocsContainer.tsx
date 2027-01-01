@@ -1,10 +1,9 @@
 import type { FC, PropsWithChildren } from 'react';
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect } from 'react';
 
 import type { Renderer } from 'storybook/internal/types';
 
-import type { ThemeVars } from 'storybook/theming';
-import { ensure as ensureTheme, ThemeProvider } from 'storybook/theming';
+import { type ThemeVars, ensure as ensureTheme, ThemeProvider } from 'storybook/theming/emotion';
 
 import { DocsPageWrapper } from '../components';
 import { TableOfContents } from '../components/TableOfContents';
@@ -26,7 +25,8 @@ export const DocsContainer: FC<PropsWithChildren<DocsContainerProps>> = ({
   theme,
   children,
 }) => {
-  const slugger = useMemo(() => createDocsSlugger(), []);
+  // A new slugger makes every heading on the page derive its anchor again, in page order.
+  const slugger = createDocsSlugger();
   let toc;
   // Language of docs prose (descriptions, ArgTypes description cells, free MDX prose).
   let lang;
@@ -58,7 +58,7 @@ export const DocsContainer: FC<PropsWithChildren<DocsContainerProps>> = ({
     } catch (err) {
       // pass
     }
-  });
+  }, []);
 
   return (
     <DocsSluggerContext.Provider value={slugger}>

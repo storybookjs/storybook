@@ -45,10 +45,19 @@ class ErrorBoundary extends Component<
   }
 }
 
+// Shared, because docs pages can each have their own renderer for the same element.
+let nextTreeKey = 0;
+
 export class DocsRenderer<TRenderer extends Renderer> {
   public render: DocsRenderFunction<TRenderer>;
 
   public unmount: (element: HTMLElement) => void;
+
+  // A new key remounts the docs page and every inline story on it.
+  private treeKey?: number;
+
+  // Every re-render of a docs page passes the same context instance.
+  private mountedContext?: DocsContextProps<TRenderer>;
 
   constructor() {
     this.render = async (
@@ -56,6 +65,12 @@ export class DocsRenderer<TRenderer extends Renderer> {
       docsParameter: Parameters,
       element: HTMLElement
     ): Promise<void> => {
+      if (this.mountedContext !== context) {
+        this.mountedContext = context;
+        this.treeKey = nextTreeKey++;
+      }
+      const key = this.treeKey;
+
       const components = {
         ...defaultComponents,
         ...docsParameter?.components,
@@ -66,9 +81,15 @@ export class DocsRenderer<TRenderer extends Renderer> {
       return new Promise((resolve, reject) => {
         import('@mdx-js/react')
           .then(({ MDXProvider }) =>
-            // We use a `key={}` here to reset the `hasError` state each time we render ErrorBoundary
             renderElement(
-              <ErrorBoundary showException={reject} key={Math.random()}>
+              <ErrorBoundary
+                showException={(err) => {
+                  // Render a new boundary next time, so it can recover from the error.
+                  this.treeKey = nextTreeKey++;
+                  reject(err);
+                }}
+                key={key}
+              >
                 <MDXProvider components={components}>
                   <TDocs context={context} docsParameter={docsParameter} />
                 </MDXProvider>

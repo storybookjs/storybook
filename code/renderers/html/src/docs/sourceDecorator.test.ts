@@ -101,6 +101,21 @@ describe('sourceDecorator', () => {
     expect(emitTransformCode).toHaveBeenCalledWith(source, context);
   });
 
+  it('should emit the same source again when a transform can change it', () => {
+    vi.mocked(useRef).mockReturnValue({ current: '<div>Test Story</div>' });
+    const context = {
+      id: 'test-story',
+      parameters: {
+        __isArgsStory: true,
+        docs: { source: { transform: (code: string) => code } },
+      },
+    };
+
+    sourceDecorator(() => '<div>Test Story</div>', context as any);
+
+    expect(emitTransformCode).toHaveBeenCalledOnce();
+  });
+
   it('should respect excludeDecorators parameter', () => {
     const originalStoryContent = '<div>Original Story</div>';
     const decoratedStoryContent = '<div>Decorated Story</div>';

@@ -21,7 +21,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -67,7 +67,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -114,7 +114,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -160,7 +160,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -207,7 +207,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -253,7 +253,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -300,7 +300,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',
@@ -346,7 +346,7 @@ export default mergeConfig(
           extends: true,
           plugins: [
             storybookTest({
-              // The location of your Storybook config, main.js|ts
+              // The location of your Storybook config, main.js|mjs|ts
               configDir: path.join(dirname, '.storybook'),
               // This should match your package.json script to run Storybook
               storybookScript: 'yarn storybook',

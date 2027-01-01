@@ -6,6 +6,28 @@ import { compareArgTypes } from './argtypes.ts';
 const argTypes = (entries: StrictArgTypes): StrictArgTypes => entries;
 
 describe('compareArgTypes', () => {
+  it('accepts callable classification only when the full baseline text survives in raw', () => {
+    const signature = 'MouseEventHandler<HTMLButtonElement>';
+    const baseline: StrictArgTypes = {
+      onclick: { name: 'onclick', type: { name: 'other', value: signature } },
+    };
+    expect(
+      compareArgTypes(baseline, {
+        onclick: { name: 'onclick', type: { name: 'function', raw: signature } },
+      })
+    ).toEqual([]);
+    for (const raw of [undefined, '', 'MouseEventHandler<HTMLAnchorElement>', ` ${signature}`]) {
+      expect(
+        compareArgTypes(baseline, { onclick: { name: 'onclick', type: { name: 'function', raw } } })
+      ).toEqual([expect.objectContaining({ arg: 'onclick', kind: 'type-fidelity' })]);
+    }
+    expect(
+      compareArgTypes(baseline, {
+        onclick: { name: 'onclick', type: { name: 'string', raw: signature } },
+      })
+    ).toEqual([expect.objectContaining({ kind: 'type-fidelity' })]);
+  });
+
   it('fails when a baseline arg is missing from the candidate', () => {
     const baseline = argTypes({
       size: { name: 'size', table: { category: 'props' }, type: { name: 'string' } },
@@ -761,6 +783,22 @@ describe('compareArgTypes', () => {
     expect(compareArgTypes(baseline, subset)).toEqual([
       expect.objectContaining({ arg: 'variant', kind: 'type-fidelity' }),
     ]);
+  });
+
+  it.each([
+    { candidate: [true, false, null], expected: [] },
+    {
+      candidate: [true, null],
+      expected: [expect.objectContaining({ arg: 'active', kind: 'type-fidelity' })],
+    },
+  ])('compares a boolean baseline with enum $candidate', ({ candidate, expected }) => {
+    const baseline = argTypes({ active: { name: 'active', type: { name: 'boolean' } } });
+    expect(
+      compareArgTypes(
+        baseline,
+        argTypes({ active: { name: 'active', type: { name: 'enum', value: candidate } } })
+      )
+    ).toEqual(expected);
   });
 
   it('normalizes quoted, bare, and literal members to the same member set', () => {

@@ -1,10 +1,8 @@
-/* eslint-disable playwright/no-conditional-expect */
-/* eslint-disable playwright/no-conditional-in-test */
 import { expect, test } from '@playwright/test';
 import process from 'process';
 import { dedent } from 'ts-dedent';
 
-import { SbPage, isReactSandbox } from './util.ts';
+import { SbPage, dropPreviewSnippets, isReactSandbox } from './util.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:8001';
 const templateName = process.env.STORYBOOK_TEMPLATE_NAME || '';
@@ -80,9 +78,8 @@ test.describe('addon-docs', () => {
   });
 
   test('should provide source snippet', async ({ page }) => {
-    // templateName is e.g. 'vue-cli/default-js'
     test.skip(
-      /^(vue3|vue-cli|preact)/i.test(`${templateName}`),
+      /^(vue3|preact)/i.test(`${templateName}`),
       `Skipping ${templateName}, which does not support dynamic source snippets`
     );
 
@@ -158,6 +155,75 @@ test.describe('addon-docs', () => {
     await expect(storiesCode).toContainText('Basic');
   });
 
+  // With server docgen the preview fills the story's snippet template with the current args, so
+  // the snippet follows the controls in dev and in static builds alike.
+  test('story snippets follow the controls in the Code panel and on the docs page', async ({
+    page,
+  }) => {
+    test.skip(
+      !(await page.evaluate(() =>
+        Boolean((globalThis as { FEATURES?: { docgenServer?: boolean } }).FEATURES?.docgenServer)
+      )),
+      'Covers snippets filled from a server template; without server docgen, renderer source decorators make them'
+    );
+    test.skip(templateName.includes('react-native-web'), 'React Native has no Code panel snippet');
+    test.skip(
+      templateName.startsWith('lit-'),
+      'The Lit sandbox Button is a lit template function, not a custom element in a Custom Elements Manifest, so its snippet is the story as written'
+    );
+
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Code');
+    await expect(sbPage.panelContent()).toContainText('Button');
+
+    await sbPage.viewAddonPanel('Controls');
+    await sbPage.panelContent().locator('textarea[name=label]').fill('Live snippet');
+    await expect(sbPage.previewRoot()).toContainText('Live snippet');
+    await sbPage.viewAddonPanel('Code');
+    await expect(sbPage.panelContent()).toContainText('Live snippet');
+
+    await sbPage.navigateToStory('example/button', 'docs');
+    const root = sbPage.previewRoot();
+    await root.locator('.docblock-code-toggle').first().click();
+    const primaryCode = root.locator('pre.prismjs').first();
+    await expect(primaryCode).toContainText('Button');
+
+    const labelControl = root.locator('textarea[name=label]');
+    await labelControl.fill('Live docs snippet');
+    await labelControl.blur();
+    await expect(primaryCode).toContainText('Live docs snippet');
+  });
+
+  // The manager fills the Code panel with the renderer's printer, which it bundles itself.
+  test('the Code panel follows the controls without the snippet the preview sends', async ({
+    page,
+  }) => {
+    test.skip(
+      !(await page.evaluate(() =>
+        Boolean((globalThis as { FEATURES?: { docgenServer?: boolean } }).FEATURES?.docgenServer)
+      )),
+      'The manager fills only snippets with a server template'
+    );
+    test.skip(templateName.includes('react-native-web'), 'React Native has no Code panel snippet');
+    test.skip(
+      templateName.startsWith('lit-'),
+      'The Lit sandbox Button is a lit template function, not a custom element in a Custom Elements Manifest, so its snippet is the story as written'
+    );
+
+    await dropPreviewSnippets(page);
+    await page.reload();
+    const sbPage = new SbPage(page, expect);
+    await sbPage.waitUntilLoaded();
+    await sbPage.navigateToStory('example/button', 'primary');
+
+    await sbPage.viewAddonPanel('Controls');
+    await sbPage.panelContent().locator('textarea[name=label]').fill('Manager snippet');
+    await expect(sbPage.previewRoot()).toContainText('Manager snippet');
+    await sbPage.viewAddonPanel('Code');
+    await expect(sbPage.panelContent()).toContainText('Manager snippet');
+  });
+
   // Regression test for #28333: `useArgs` called from a story rendered in a <Stories>
   // block must update that story, not the page's primary story. The <Stories> renders
   // never re-render on their own arg changes, so the only live render is the primary.
@@ -217,6 +283,7 @@ test.describe('addon-docs', () => {
     await expect(stories.last()).toHaveText('Another');
   });
 
+  /* eslint-disable playwright/no-conditional-expect, playwright/no-conditional-in-test */
   test('should resolve react to the correct version', async ({ page }) => {
     test.skip(
       templateName?.includes('nextjs') || templateName?.includes('nuxt'),
@@ -231,6 +298,7 @@ test.describe('addon-docs', () => {
     let expectedReactVersionRange = /^19/;
     if (
       templateName.includes('internal/react18-webpack-babel') ||
+      templateName.includes('preact-vite/10-ts') ||
       templateName.includes('react-webpack/18-ts')
     ) {
       expectedReactVersionRange = /^18/;
@@ -285,6 +353,8 @@ test.describe('addon-docs', () => {
       await expect(storyReactDomServerVersion).toHaveText(expectedReactVersionRange);
     }
   });
+
+  /* eslint-enable playwright/no-conditional-expect, playwright/no-conditional-in-test */
 
   test('should have stories from multiple CSF files in autodocs', async ({ page }) => {
     const sbPage = new SbPage(page, expect);

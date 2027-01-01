@@ -49,7 +49,11 @@ export type CurrentRun = {
   // Backwards compatibility for consumers that still read the legacy a11y-only shape.
   a11yReports: Record<StoryId, A11yRunReport[]>;
   reports: Record<StoryId, Report[]>;
+  // The story index import path of each story that ran
+  importPaths?: Record<StoryId, string>;
   totalTestCount: number | undefined;
+  // How many story files the file filters of the run matched; undefined without file filters
+  matchedFileCount: number | undefined;
   storyIds: StoryId[] | undefined;
   startedAt: number | undefined;
   finishedAt: number | undefined;
@@ -84,6 +88,10 @@ export type TriggerRunEvent = {
   type: 'TRIGGER_RUN';
   payload: {
     storyIds?: string[] | undefined;
+    /** Vitest file filters, as in `vitest Button`: only the story files they match run. */
+    fileFilters?: string[];
+    /** Story index import paths: only these story files run. */
+    storyFiles?: string[];
     triggeredBy: RunTrigger;
     configOverride?: RunConfig;
   };

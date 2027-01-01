@@ -74,6 +74,36 @@ describe('loader', () => {
       expect(transformSync).not.toHaveBeenCalled();
       expect(nextLoad).toHaveBeenCalledWith(path, {});
     });
+
+    it('leaves a .ts file loaded by require() to Node, as a hooks worker would', () => {
+      const path =
+        os.platform() === 'win32' ? 'file:///C:/project/preset.ts' : 'file:///project/preset.ts';
+      const context = { conditions: ['require', 'node', 'node-addons'] };
+      load(path, context, nextLoad);
+
+      expect(transformSync).not.toHaveBeenCalled();
+      expect(nextLoad).toHaveBeenCalledWith(path, context);
+    });
+
+    it('transforms a .ts file loaded by import, with the conditions an in-thread hook gets', () => {
+      const path =
+        os.platform() === 'win32' ? 'file:///C:/project/main.ts' : 'file:///project/main.ts';
+      const context = { conditions: ['node', 'import', 'module-sync', 'node-addons'] };
+      load(path, context, nextLoad);
+
+      expect(transformSync).toHaveBeenCalled();
+      expect(nextLoad).not.toHaveBeenCalled();
+    });
+
+    it('transforms an imported .ts file when the user adds --conditions=require', () => {
+      const path =
+        os.platform() === 'win32' ? 'file:///C:/project/main.ts' : 'file:///project/main.ts';
+      const context = { conditions: ['node', 'import', 'module-sync', 'node-addons', 'require'] };
+      load(path, context, nextLoad);
+
+      expect(transformSync).toHaveBeenCalled();
+      expect(nextLoad).not.toHaveBeenCalled();
+    });
   });
 
   describe('resolveWithExtension', () => {

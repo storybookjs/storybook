@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 
 import { vi, assert, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { Component, ɵresetJitOptions } from '@angular/core';
+import {
+  ApplicationRef,
+  Component,
+  EnvironmentInjector,
+  Input,
+  inject,
+  ɵresetJitOptions,
+} from '@angular/core';
 import { platformBrowserDynamicTesting } from '@angular/platform-browser-dynamic/testing';
 import { platformBrowserDynamic } from '@angular/platform-browser-dynamic';
 
@@ -82,6 +89,59 @@ describe('RendererFactory', () => {
       );
     });
 
+    it('keeps mutable component inputs separate from story args across updates and resets', async () => {
+      type Config = { items: string[] };
+      const receivedConfigs: Config[] = [];
+
+      @Component({ selector: 'foo', template: '{{ label }}: {{ items }}' })
+      class FooComponent {
+        @Input() label = '';
+        items = '';
+
+        @Input()
+        set config(value: Config) {
+          receivedConfigs.push(value);
+          value.items.push('internal');
+          this.items = value.items.join(', ');
+        }
+      }
+
+      const initialArgs = { label: 'Initial', config: { items: ['original'] } };
+      const renderer = await rendererFactory.getRendererInstance(rootTargetDOMNode);
+      const renderArgs = (args: typeof initialArgs, forced = true) =>
+        renderer.render({
+          storyId: 'my-story',
+          storyArgs: args,
+          storyFnAngular: { props: { ...args } },
+          targetDOMNode: rootTargetDOMNode,
+          component: FooComponent,
+          forced,
+        });
+
+      await renderArgs(initialArgs, false);
+      expect(rootTargetDOMNode.textContent).toBe('Initial: original, internal');
+      expect(initialArgs.config).toEqual({ items: ['original'] });
+
+      await renderArgs({ ...initialArgs, label: 'Changed' });
+      expect(rootTargetDOMNode.textContent).toBe('Changed: original, internal');
+      expect(receivedConfigs).toHaveLength(1);
+
+      const editedArgs = { ...initialArgs, config: { items: ['edited'] } };
+      await renderArgs(editedArgs);
+      expect(rootTargetDOMNode.textContent).toBe('Initial: edited, internal');
+      expect(editedArgs.config).toEqual({ items: ['edited'] });
+
+      await renderArgs(initialArgs);
+      expect(rootTargetDOMNode.textContent).toBe('Initial: original, internal');
+      expect(receivedConfigs).toHaveLength(3);
+      expect(receivedConfigs[2]).not.toBe(receivedConfigs[0]);
+
+      await renderArgs(initialArgs);
+      expect(rootTargetDOMNode.textContent).toBe('Initial: original, internal');
+      expect(receivedConfigs).toHaveLength(3);
+      expect(initialArgs.config).toEqual({ items: ['original'] });
+    });
+
     it('should handle circular reference in moduleMetadata', async () => {
       class Thing {
         token: Thing;
@@ -106,6 +166,40 @@ describe('RendererFactory', () => {
       });
 
       expect(document.body.querySelector('#storybook-root')?.children[0].innerHTML).toBe('🦊');
+    });
+
+    it('should destroy the root components before the application injector', async () => {
+      const injectorReadsOnDestroy: unknown[] = [];
+
+      @Component({ selector: 'foo', template: '🦊' })
+      class FooComponent {
+        private injector = inject(EnvironmentInjector);
+
+        ngOnDestroy() {
+          // Teardown paths like CDK overlay removal read from the injector.
+          injectorReadsOnDestroy.push(this.injector.get(ApplicationRef));
+        }
+      }
+
+      const render = await rendererFactory.getRendererInstance(rootTargetDOMNode);
+      await render.render({
+        storyFnAngular: { props: {} },
+        forced: false,
+        component: FooComponent,
+        targetDOMNode: rootTargetDOMNode,
+        storyId: 'first-story',
+      });
+
+      await render.render({
+        storyFnAngular: { template: '🐼', props: {} },
+        forced: false,
+        targetDOMNode: rootTargetDOMNode,
+        storyId: 'second-story',
+      });
+
+      expect(injectorReadsOnDestroy).toEqual([expect.any(ApplicationRef)]);
+      expect(document.body.querySelector('first-story')).toBeNull();
+      expect(document.body.getElementsByTagName('second-story')[0].innerHTML).toBe('🐼');
     });
 
     describe('when forced=true', () => {

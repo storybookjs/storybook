@@ -66,7 +66,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout code from `next`/`main` branch (trusted code, not PR author code)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
@@ -84,20 +84,19 @@ jobs:
 
       - name: Cache AgentScan analysis
         if: steps.membership.outputs.should-scan == 'true'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .agentscan-cache
-          # Safe because the cache is prefixed and only used here, and does not include
-          # user-controlled content (can't spoof another actor's identity).
-          key: agentscan-cache-${{ github.actor }}
+          # AgentScan caches the PR author, who can differ from the actor on reopen.
+          key: agentscan-cache-v2-${{ github.event.pull_request.user.login }}
 
       - name: AgentScan
         if: steps.membership.outputs.should-scan == 'true'
         id: agentscan
-        uses: MatteoGabriele/agentscan-action@f41545309db947a68e22ed2643f182e754f4d41a # v1.8.0
+        uses: MatteoGabriele/agentscan-action@f3e10f75960ded4fed3c9c67bb3ee4a4960eddac # v2.9.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          agent-scan-comment: false
+          mode: labels
           cache-path: .agentscan-cache
           label-community-flagged: 'agent-scan:community-flagged'
           label-mixed: 'agent-scan:mixed'

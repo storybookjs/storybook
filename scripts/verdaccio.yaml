@@ -1,4 +1,4 @@
-storage: .verdaccio-cache
+storage: ../.verdaccio-cache
 
 max_body_size: 60mb
 
@@ -166,10 +166,6 @@ packages:
     access: $all
     publish: $all
     proxy: npmjs
-  '@storybook/ember-cli-storybook':
-    access: $all
-    publish: $all
-    proxy: npmjs
   '@storybook/addon-webpack5-compiler-swc':
     access: $all
     publish: $all
@@ -219,5 +215,4 @@ packages:
     publish: $all
     proxy: npmjs
 
-logs:
-  - { type: stdout, format: pretty, level: warn }
+log: { type: stdout, format: pretty, level: warn }

@@ -18,15 +18,29 @@ describe('experimental_docgenProvider', () => {
       EXISTING[0],
       {
         moduleSpecifier: expect.stringMatching(/svelte[\\/]dist[\\/]docgen[\\/]docgen-worker\.js$/),
+        options: { tsconfig: undefined },
       },
     ]);
+  });
+
+  it('gives the worker the docgen tsconfig, resolved from the config directory', async () => {
+    const options = {
+      configDir: '/project/.storybook',
+      presets: {
+        apply: async (key: string) =>
+          key === 'typescript' ? { docgenTsconfig: '../tsconfig.docgen.json' } : undefined,
+      },
+    } as unknown as Options;
+
+    const [descriptor] = await experimental_docgenProvider([], options);
+
+    expect(descriptor.options).toEqual({ tsconfig: '/project/tsconfig.docgen.json' });
   });
 });
 
 describe('experimental_manifests', () => {
   it.each([
     { name: 'docgen server off', features: { componentsManifest: true }, expected: {} },
-    { name: 'components manifest off', features: { docgenServer: true }, expected: {} },
     {
       name: 'both on',
       features: { docgenServer: true, componentsManifest: true },

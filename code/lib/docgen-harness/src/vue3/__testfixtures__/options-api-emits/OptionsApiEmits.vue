@@ -1,6 +1,6 @@
 <script lang="ts">
 // Options API on purpose: Volar reports `emits` entries only as `onX` handler props, never as
-// events, so this guards the vue-docgen-api fallback restoring the events list.
+// events, so this guards the component-meta gap filling that restores the events list.
 import { defineComponent } from 'vue';
 
 export default defineComponent({

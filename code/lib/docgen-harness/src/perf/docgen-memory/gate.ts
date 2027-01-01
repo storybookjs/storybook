@@ -13,7 +13,7 @@
  *      the flip, not just survival, is what guards the fix rather than the cap.
  *
  * Run from code/lib/docgen-harness:
- *   yarn bench:docgen-memory
+ *   pnpm bench:docgen-memory
  *   node --import jiti/register src/perf/docgen-memory/gate.ts
  */
 import { spawnSync } from 'node:child_process';
@@ -77,6 +77,27 @@ const CONFIGS: GateConfig[] = [
     ],
     outSubdir: 'changed-scope',
     budgets: memoryBudgetsFor('react-osa'),
+  },
+  {
+    name: 'changed-scope steady state on TypeScript 7.1 (N=600, props=10, 20 saves)',
+    args: [
+      '--components',
+      '600',
+      '--variants',
+      '4',
+      '--props',
+      '10',
+      '--saves',
+      '20',
+      '--mode',
+      'refresh',
+      '--scope',
+      'changed',
+      '--typescript',
+      'native',
+    ],
+    outSubdir: 'changed-scope-native',
+    budgets: memoryBudgetsFor('react-osa-native'),
   },
   {
     // Positive control: the live per-edit workload survives under a tight cap BECAUSE the shared

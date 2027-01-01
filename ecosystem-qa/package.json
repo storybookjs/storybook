@@ -1,0 +1,30 @@
+{
+  "name": "ecosystem-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "collect": "node collect.ts",
+    "file": "node file.ts",
+    "run": "node run.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-hero/sandcastle": "^0.13.0",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "gifenc": "^1.0.3",
+    "pathe": "^2.0.3",
+    "playwright": "1.66.1",
+    "pngjs": "^7.0.0",
+    "yaml": "^2.8.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "memfs": "^4.80.1",
+    "typescript": "^6.0.3",
+    "vite": "^7.3.8",
+    "vitest": "5.0.5"
+  },
+  "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a"
+}

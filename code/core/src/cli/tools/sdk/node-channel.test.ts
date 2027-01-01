@@ -155,7 +155,7 @@ describe('createNodeChannel', () => {
     connection.close(1000);
 
     await expect(disconnected).rejects.toThrow('Storybook dev server disconnected');
-    expect(disconnects).toEqual([{ code: 1000, reason: '' }]);
+    expect(disconnects).toEqual([{ code: 1000, reason: '', wasOpen: true }]);
   });
 
   it('rejects with a dev server disconnected error when the server was never reachable', async () => {
@@ -164,6 +164,16 @@ describe('createNodeChannel', () => {
     const { disconnected } = openChannel();
 
     await expect(disconnected).rejects.toThrow('Storybook dev server disconnected');
+  });
+
+  it('keeps the socket error as the cause when the channel never opens', async () => {
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+
+    const { connected } = openChannel();
+
+    await expect(connected).rejects.toMatchObject({
+      cause: { code: 'ECONNREFUSED', syscall: 'connect' },
+    });
   });
 
   it('restores the process channel and UniversalStore on close', async () => {

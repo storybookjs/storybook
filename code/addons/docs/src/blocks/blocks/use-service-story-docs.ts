@@ -1,13 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
-import type { StoryDoc, StoryDocsPayload } from 'storybook/internal/types';
+import type { PreparedStory, StoryDoc, StoryDocsPayload } from 'storybook/internal/types';
 
-import {
-  type QueryState,
-  selectSnippetForStory,
-  selectStoryDoc,
-  selectWarningForStory,
-} from 'storybook/open-service';
+import { argChanges } from 'storybook/internal/docs-tools/snippets';
+import { type QueryState, type StoryArgs, selectStoryDoc } from 'storybook/open-service';
 import { getService } from 'storybook/preview-api';
 
 import { useQuerySubscription } from './use-query-subscription.ts';
@@ -43,7 +39,7 @@ export function useServiceStory<TSelected>(
   return useQuerySubscription(
     storyId,
     service.queries.storyDocs,
-    { id: componentId },
+    { id: componentId, scope: 'all' },
     boundSelector
   );
 }
@@ -53,12 +49,30 @@ export function useServiceStoryDoc(storyId: string): QueryState<StoryDoc | undef
   return useServiceStory(storyId, selectStoryDoc);
 }
 
-/** Convenience hook returning one story's display snippet (with its CSF import block prepended). */
-export function useServiceStorySnippet(storyId: string): QueryState<string | undefined> {
-  return useServiceStory(storyId, selectSnippetForStory);
+// One story's display snippet with its `args` filled into its template by the story's renderer, or
+// its static snippet and warning while it has the args it is written with or no template.
+export function useServiceStoryLiveSnippet(
+  story: PreparedStory,
+  args: StoryArgs
+): QueryState<{ snippet?: string; warning?: string }> {
+  // The selector is stable, so an args change fills the template again without a new subscription,
+  // which would load the story docs again.
+  const state = useServiceStory(story.id, selectStoryPayload);
+  const data = useMemo(
+    () =>
+      getService('core/story-docs', { internal: true }).queries.liveSnippet.get({
+        storyId: story.id,
+        ...argChanges(args),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `state.data` is the trigger
+    [state.data, story.id, args]
+  );
+  return useMemo(() => ({ ...state, data }), [state, data]);
 }
 
-/** Convenience hook returning why one story's snippet is an incomplete example, when it is one. */
-export function useServiceStoryWarning(storyId: string): QueryState<string | undefined> {
-  return useServiceStory(storyId, selectWarningForStory);
+// The payload with only this story. A subscription re-runs only for the state its selector reads,
+// and an update can change a story's fields in place, so the story is copied field by field.
+function selectStoryPayload(payload: StoryDocsPayload | undefined, storyId: string) {
+  const story = payload?.stories[storyId];
+  return payload && { ...payload, stories: story ? { [storyId]: { ...story } } : {} };
 }

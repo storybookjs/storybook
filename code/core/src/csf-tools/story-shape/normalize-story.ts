@@ -1,3 +1,5 @@
+import { relative } from 'pathe';
+
 import { type E, type Node, codeFrame } from '../estree/ast.ts';
 import type { SourceEditor } from '../estree/editor.ts';
 import { isCanonicalCsf2BindCall, isCsfFactoryCall, resolveIdentifierInit } from './utils.ts';
@@ -9,9 +11,16 @@ export type NormalizedStoryDeclaration =
 
 type StoryDeclarationExpression = E.Function | E.Expression;
 
-/** An error pointing at the node a story file got wrong. */
-export const storyShapeError = (message: string, node: Node, editor: SourceEditor) =>
-  new SyntaxError(`${message}\n${codeFrame(editor.fileName, editor.code, node.start)}`);
+/**
+ * An error pointing at the node a story file got wrong.
+ *
+ * It names the file relative to the working directory, because the message is written into docgen
+ * payloads that a static build publishes.
+ */
+export const storyShapeError = (message: string, node: Node, editor: SourceEditor) => {
+  const fileName = editor.fileName && relative(process.cwd(), editor.fileName);
+  return new SyntaxError(`${message}\n${codeFrame(fileName, editor.code, node.start)}`);
+};
 
 /**
  * Resolve a story export's declaration to its snippet-ready story shape.

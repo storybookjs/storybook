@@ -15,6 +15,7 @@ const { analyzer } = vi.hoisted(() => {
     extractComponentMeta = vi.fn();
     ensureFiles = vi.fn();
     getTsconfigs = vi.fn(() => []);
+    getIncludedFiles = vi.fn(() => []);
     typescript: unknown;
 
     constructor(typescript: unknown) {

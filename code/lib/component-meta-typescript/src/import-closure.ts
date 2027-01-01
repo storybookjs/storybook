@@ -61,9 +61,19 @@ const moduleSpecifiers = (
     if (typescript.isImportTypeNode(node) && typescript.isLiteralTypeNode(node.argument)) {
       specifiers.push(node.argument.literal as ts.Expression);
     }
+    const { jsDoc, moduleSpecifier } = node as ts.Node & {
+      jsDoc?: readonly ts.Node[];
+      moduleSpecifier?: ts.Expression;
+    };
+    // `forEachChild` leaves out JSDoc, where JavaScript writes its types. An `@import` tag has a
+    // module specifier, as the statements above have.
+    if (moduleSpecifier && !specifiers.includes(moduleSpecifier)) {
+      specifiers.push(moduleSpecifier);
+    }
+    jsDoc?.forEach(collectImportTypes);
     typescript.forEachChild(node, collectImportTypes);
   };
-  if (/\bimport\s*\(/.test(file.text)) {
+  if (/\bimport\s*\(|@import\b/.test(file.text)) {
     collectImportTypes(file);
   }
   return specifiers.filter((specifier) => typescript.isStringLiteral(specifier));
@@ -181,7 +191,7 @@ export const refreshImports = (
     if (!retryFailedImports(typescript, host, failed)) {
       // Only now are they as on disk: a pass that changed something looks again.
       closure.forEach((fileName) => comparedForProject?.add(fileName));
-      failed.forEach(({ missing }) => missing && comparedForProject?.add(missing));
+      failed.forEach(({ missing }) => missing.forEach((path) => comparedForProject?.add(path)));
       return;
     }
   }
@@ -194,7 +204,7 @@ interface FailedImport {
   /** The file it finds on disk now. */
   resolved?: string;
   /** Where it looked, when a file created there can change the types. */
-  missing?: string;
+  missing: string[];
 }
 
 const failedSpecifiers = (
@@ -224,29 +234,25 @@ const failedImports = (
           importer: file.fileName,
           specifier: specifier.text,
           resolved,
-          missing: resolved ? undefined : missingFile(specifier.text, file.fileName, declared),
+          missing: resolved ? [] : missingPaths(specifier.text, file.fileName, declared),
         };
       })
     );
 };
 
-// The folder in which a relative import looks. An import that is no installed package, asset or
+// The folder in which a relative import looks, and the one it names, for an index file. An import that is no installed package, asset or
 // declared module may be an alias, whose folder is not known: it gives a path that is not on disk.
-const missingFile = (
-  specifier: string,
-  importer: string,
-  declared: boolean
-): string | undefined => {
+const missingPaths = (specifier: string, importer: string, declared: boolean): string[] => {
   const name = specifier.replace(/\?.*$/, '');
   const path = resolve(dirname(importer), name);
   if (name.startsWith('.')) {
-    return dirname(path);
+    return existsSync(path) ? [dirname(path), path] : [dirname(path)];
   }
   // A wildcard such as `declare module '*.vue'` declares a component whose file is missing too.
   const isDeclared = declared && !/\.(?:[cm]?tsx?|vue|svelte)$/.test(name);
   return isDeclared || isBuiltin(name) || isAsset(name) || isInstalled(name, dirname(importer))
-    ? undefined
-    : path;
+    ? []
+    : [path];
 };
 
 // Only known ones: `@app/size.types` can name a TypeScript file.

@@ -7,7 +7,8 @@ import type { ComparedFiles } from './import-closure.ts';
 
 /**
  * What the components of one call were read from: the files `compared` holds for their programs,
- * the `filesRead` outside a program, their story files, the tsconfigs, and the folders of them all.
+ * the `filesRead` outside a program, their story files, the tsconfigs, and the folders of them all
+ * and of the files that the tsconfigs include.
  * The results of the call share the list, so an edit for one of them extracts them all again when
  * asked for.
  */
@@ -17,7 +18,7 @@ export const docgenDependencies = ({
   compared,
   filesRead,
 }: {
-  manager: { getTsconfigs(): string[] };
+  manager: { getTsconfigs(): string[]; getIncludedFiles(): string[] };
   inputs: readonly DocgenProviderInput[];
   compared: ComparedFiles;
   filesRead: ReadonlySet<string>;
@@ -32,7 +33,8 @@ export const docgenDependencies = ({
     ...filesRead,
     ...Array.from(compared.values(), (files) => [...files]).flat(),
   ]);
-  return { files: [...files, ...foldersOf(files, tsconfigs.map(dirname))] };
+  const folders = foldersOf([...files, ...manager.getIncludedFiles()], tsconfigs.map(dirname));
+  return { files: [...new Set([...files, ...folders])] };
 };
 
 // The folders in which a created tsconfig or declaration file can change the types: those of the
@@ -40,7 +42,8 @@ export const docgenDependencies = ({
 const foldersOf = (files: Iterable<string>, projectFolders: readonly string[]): Set<string> => {
   const folders = new Set<string>();
   for (const file of files) {
-    let folder = dirname(file);
+    // An import that finds no file reports the folder itself, which can be the one of the project.
+    let folder = projectFolders.includes(file) ? file : dirname(file);
     while (file && !folders.has(folder)) {
       folders.add(folder);
       if (!projectFolders.some((projectFolder) => folder.startsWith(`${projectFolder}/`))) {

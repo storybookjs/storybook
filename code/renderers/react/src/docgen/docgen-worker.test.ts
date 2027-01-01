@@ -190,7 +190,7 @@ it(
           export default { component: Button, title: 'Forms/Button' };
           export const Primary = {};
         `,
-        'Unrelated.ts': 'export const unrelated = 1;',
+        'unrelated/utils.ts': 'export const unrelated = 1;',
       },
       './types'
     );
@@ -206,6 +206,7 @@ it(
         '',
         'sizes',
         'sizes/ui',
+        'unrelated',
       ].sort()
     );
   }
@@ -213,6 +214,7 @@ it(
 
 it.each([
   ['a relative path to a file that is not there yet', '../ui/size', ['../ui', '..']],
+  ['a folder without an index file yet', './sizes', ['sizes']],
   ['an alias of a file that is not there yet', '@app/size.types', ['@app/size.types', '@app']],
   ['a component that only a wildcard declares', '@app/Icon.vue', ['@app/Icon.vue', '@app']],
   ['a style sheet behind an alias', '@app/reset.css', []],
@@ -226,6 +228,7 @@ it.each([
       {
         'types.ts': `import '${specifier}';\nexport type Size = number;`,
         'shims.d.ts': "declare module '*.vue';",
+        'sizes/README.md': '',
         'node_modules/acme-ui/package.json': '{"name":"acme-ui"}',
       },
       './types'
@@ -234,3 +237,27 @@ it.each([
     expect(await dependencies()).toEqual([...buttonFiles, 'shims.d.ts', '', ...expected].sort());
   }
 );
+
+it.each([
+  ['an import type', "/** @param {{ size: import('./size').Size }} props */"],
+  ['an import tag', "/** @import { Size } from './size' */\n/** @param {{ size: Size }} props */"],
+])('reports a file that JavaScript reads through %s', { timeout: 30_000 }, async (_, jsDoc) => {
+  const { dependencies } = docgenOfButton(
+    {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { allowJs: true, checkJs: true, jsx: 'react-jsx', strict: true },
+      }),
+      'types.ts': 'export type Size = number;',
+      'size.ts': size,
+      'Label.jsx': `import React from 'react';\n${jsDoc}\nexport const Label = (props) => <i>{props.size}</i>;`,
+      'Button.stories.tsx': dedent`
+        import { Label } from './Label.jsx';
+        export default { component: Label, title: 'Forms/Button' };
+        export const Primary = {};
+      `,
+    },
+    './types'
+  );
+
+  expect(await dependencies()).toContain('size.ts');
+});

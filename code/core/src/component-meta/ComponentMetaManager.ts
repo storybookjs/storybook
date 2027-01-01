@@ -476,16 +476,19 @@ export class ComponentMetaManager<
    * local declaration files that the tsconfigs include, whose global types any component can use.
    */
   protected requestFiles(storyPath?: string): string[] {
-    const declarationFiles = [...this.configProjects.values()].flatMap((project) =>
-      project
-        .getCommandLine()
-        .fileNames.filter((file) => /\.d\.[cm]?ts$/.test(file) && !isInNodeModules(file))
-    );
     return [
       ...(storyPath ? [slash(storyPath)] : []),
       ...this.previewFiles,
-      ...new Set(declarationFiles),
+      ...this.getIncludedFiles().filter((file) => /\.d\.[cm]?ts$/.test(file)),
     ];
+  }
+
+  /** The local files that the tsconfigs of the loaded projects include. */
+  getIncludedFiles(): string[] {
+    const files = [...this.configProjects.values()].flatMap(
+      (project) => project.getCommandLine().fileNames
+    );
+    return [...new Set(files)].filter((file) => !isInNodeModules(file));
   }
 
   // ---------------------------------------------------------------------------

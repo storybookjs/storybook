@@ -25,12 +25,11 @@ export function createDocgenCache(provider: DocgenProvider): DocgenProvider {
   const cache = new Map<string, CachedDocgen>();
 
   return async (inputs) => {
-    const stampOf = createStampReader();
+    const isFresh = createFreshnessCheck();
     const results = inputs.map(({ entry, detail }) => {
       // A basic payload is cheap to read and goes to every browser tab, so it stays basic.
       const cached = detail === 'basic' ? undefined : cache.get(getComponentIdFromEntry(entry));
-      return cached?.entry === JSON.stringify(entry) &&
-        Array.from(cached.stamps).every(([file, key]) => stampOf(file)?.key === key)
+      return cached?.entry === JSON.stringify(entry) && isFresh(cached.stamps)
         ? cached.result
         : undefined;
     });
@@ -80,6 +79,21 @@ const createStampReader = () => {
       stamps.set(file, readStamp(file));
     }
     return stamps.get(file);
+  };
+};
+
+// The components that one call extracted share their stamps, which are then compared once.
+const createFreshnessCheck = () => {
+  const stampOf = createStampReader();
+  const checked = new Map<CachedDocgen['stamps'], boolean>();
+  return (stamps: CachedDocgen['stamps']): boolean => {
+    const known = checked.get(stamps);
+    if (known !== undefined) {
+      return known;
+    }
+    const fresh = Array.from(stamps).every(([file, key]) => stampOf(file)?.key === key);
+    checked.set(stamps, fresh);
+    return fresh;
   };
 };
 

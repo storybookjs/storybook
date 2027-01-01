@@ -43,6 +43,20 @@ describe('NUXT generator module', () => {
     vi.mocked(logger.info).mockImplementation(() => {});
   });
 
+  it('keeps root stories when Nuxt 3 uses app/ for router options', async () => {
+    vi.mocked(existsSync).mockImplementation((path) =>
+      ['app', 'app/router.options.ts', 'components'].some((dir) => path === join(process.cwd(), dir))
+    );
+
+    const { result } = await configure(new Set([Feature.DOCS]));
+
+    expect(result.extraMain.stories).toEqual([
+      '../components/**/*.mdx',
+      '../components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
+    ]);
+    expect(result.componentsDestinationPath).toBe('./components');
+  });
+
   it.each([
     {
       label: 'Nuxt 3 root layout with docs',

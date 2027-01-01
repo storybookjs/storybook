@@ -21,11 +21,12 @@ export default defineGeneratorModule({
     builderOverride: SupportedBuilder.VITE,
   },
   configure: async (packageManager, context) => {
-    // Nuxt 4 resolves its default srcDir to <root>/app only when that folder exists, and falls
-    // back to <root> otherwise (also covering Nuxt 3 with future.compatibilityVersion: 4).
-    // Decide the layout once so globs and copied components always target the same directory
-    // without logging empty-glob warnings for the inactive layout.
-    const componentsDir = existsSync(join(process.cwd(), 'app')) ? 'app/components' : 'components';
+    const cwd = process.cwd();
+    // Nuxt 3 can have app/router.options.ts alongside root components.
+    const useApp =
+      existsSync(join(cwd, 'app')) &&
+      (existsSync(join(cwd, 'app/components')) || !existsSync(join(cwd, 'components')));
+    const componentsDir = useApp ? 'app/components' : 'components';
     const extraStories = context.features.has(Feature.DOCS) ? [`../${componentsDir}/**/*.mdx`] : [];
     extraStories.push(`../${componentsDir}/**/*.stories.@(js|jsx|ts|tsx|mdx)`);
 

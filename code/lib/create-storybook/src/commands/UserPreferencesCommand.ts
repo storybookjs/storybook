@@ -83,13 +83,18 @@ export class UserPreferencesCommand {
       userDecidedFeatures.add(Feature.ONBOARDING);
     }
 
-    // Get install type
-    const installType: InstallType =
-      !newUser && !this.commandOptions.features
-        ? await this.promptInstallType(skipPrompt, options.isTestFeatureAvailable)
-        : 'recommended';
-    if (!newUser && !skipPrompt) {
-      userDecidedFeatures.add(Feature.DOCS).add(Feature.A11Y).add(Feature.TEST);
+    let installType: InstallType;
+    if (!FeatureCompatibilityService.supportsInstallTypeChoice(options.projectType)) {
+      installType = 'light';
+      await this.telemetryService.trackInstallType(installType);
+    } else {
+      installType =
+        !newUser && !this.commandOptions.features
+          ? await this.promptInstallType(skipPrompt, options.isTestFeatureAvailable)
+          : 'recommended';
+      if (!newUser && !skipPrompt) {
+        userDecidedFeatures.add(Feature.DOCS).add(Feature.A11Y).add(Feature.TEST);
+      }
     }
 
     const useAi = options.isAiAvailable

@@ -97,3 +97,6 @@ scripts/eval/results
 
 # Perf suite results written by the docgen perf jobs
 code/lib/docgen-harness/perf-results
+
+# Private threat models fetched by scripts/fetch-threat-models.ts. Never commit them.
+/.agents/guidelines/threat-models/

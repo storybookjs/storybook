@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { effects } from 'storybook/internal/common';
 import { prompt } from 'storybook/internal/node-logger';
 import { MissingAngularJsonError } from 'storybook/internal/server-errors';
 
@@ -12,7 +12,7 @@ import {
   parse,
   printParseErrorCode,
 } from 'jsonc-parser';
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 export const ANGULAR_JSON_PATH = 'angular.json';
 
@@ -23,12 +23,12 @@ export const toDevkitVersion = (ngRange?: string | null): string | undefined => 
   if (!ngRange) {
     return undefined;
   }
-  const min = semver.validRange(ngRange) ? semver.minVersion(ngRange) : null;
+  const min = verkit.isValidRange(ngRange) ? verkit.findMinimumForRange(ngRange) : null;
 
   if (!min) {
     return undefined;
   }
-  const pre = min.prerelease.length > 0 ? `-${min.prerelease.join('.')}` : '';
+  const pre = min.prerelease?.length ? `-${min.prerelease.join('.')}` : '';
   const versionCore = `0.${min.major * 100 + min.minor}.${min.patch}${pre}`;
 
   return ngRange.trim().startsWith('^') ? `^${versionCore}` : versionCore;
@@ -115,12 +115,12 @@ export class AngularJSON {
   private readonly path: string;
 
   constructor(path: string = ANGULAR_JSON_PATH) {
-    if (!existsSync(path)) {
+    if (!effects.existsSync(path)) {
       throw new MissingAngularJsonError({ path: resolve(path) });
     }
 
     this.path = path;
-    this.rawText = readFileSync(path, 'utf8');
+    this.rawText = effects.readFileSync(path);
     this.json = JSON.parse(this.rawText);
   }
 
@@ -238,6 +238,6 @@ export class AngularJSON {
   }
 
   write() {
-    writeFileSync(this.path, this.rawText);
+    effects.writeFileSync(this.path, this.rawText);
   }
 }

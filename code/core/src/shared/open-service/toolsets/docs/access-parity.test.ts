@@ -13,6 +13,7 @@ import type { StoryIndex } from 'storybook/internal/types';
 import { describe, expect, it } from 'vitest';
 
 import { Tag } from '../../../constants/tags.ts';
+import { toManifestIndex } from '../../services/docgen/server.ts';
 import type { ToolsetCtx } from '../../toolset-definition.ts';
 import {
   buildComponentsRefManifest,
@@ -107,6 +108,10 @@ const mdxPayload = {
 function serviceToolset() {
   const services: Record<string, object> = {
     'core/docgen': {
+      commands: {
+        manifestIndex: async (input?: { withStoryIds: boolean }) =>
+          toManifestIndex(storyIndex, input),
+      },
       queries: {
         docgenForAllComponents: { loaded: async () => ({ button: docgenPayload }) },
         docgen: {
@@ -135,7 +140,6 @@ function serviceToolset() {
 
   return createDocsToolset({
     docsAccess: createServiceDocsAccess({
-      storyIndex: { getIndex: async () => storyIndex },
       getService: ((id: string) => services[id]) as never,
     }),
   });
@@ -288,6 +292,10 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
   function devAccess() {
     const services: Record<string, object> = {
       'core/docgen': {
+        commands: {
+          manifestIndex: async (input?: { withStoryIds: boolean }) =>
+            toManifestIndex(componentlessIndex, input),
+        },
         queries: {
           docgenForAllComponents: { loaded: async () => ({}) },
           docgen: { loaded: async () => undefined },
@@ -307,7 +315,6 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
     };
 
     return createServiceDocsAccess({
-      storyIndex: { getIndex: async () => componentlessIndex },
       getService: ((id: string) => services[id]) as never,
     });
   }
@@ -362,15 +369,14 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
   });
 
   it.each([{ componentId, storyName: 'Default' }, { storyId: `${componentId}--default` }])(
-    'showStory answers for a story with no snippet in both (%o)',
+    'showStory names a component without docgen from its story docs in dev and by its id when built (%o)',
     async (input) => {
       const render = async (toolset: ReturnType<typeof createDocsToolset>) =>
         (await toolset.methods.showStory.handler(input, ctx)).markdown;
+      const noSnippet = `Story ID: ${componentId}--default\n\nNo code snippet was extracted for this story.`;
 
-      const dev = await render(devToolset());
-
-      expect(dev).toContain(`Story ID: ${componentId}--default`);
-      expect(await render(staticToolset())).toBe(dev);
+      expect(await render(devToolset())).toBe(`# Billboard - Default\n\n${noSnippet}`);
+      expect(await render(staticToolset())).toBe(`# ${componentId} - Default\n\n${noSnippet}`);
     }
   );
 

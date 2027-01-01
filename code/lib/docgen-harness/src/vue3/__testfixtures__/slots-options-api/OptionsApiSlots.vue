@@ -1,6 +1,6 @@
 <script>
 // Options API on purpose: Volar only infers template slots for `<script setup>` components, so
-// this fixture guards the vue-docgen-api fallback that restores them on the successor engines.
+// this fixture guards the component-meta gap filling that restores them.
 export default {
   name: 'OptionsApiSlots',
   props: {

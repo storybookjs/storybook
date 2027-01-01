@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import type { Args, Globals, RenderContext, StoryContextForRender } from 'storybook/internal/types';
+import type {
+  Args,
+  Globals,
+  RenderContext,
+  StoryContext,
+  StrictArgTypes,
+} from 'storybook/internal/types';
 
 import { expectTypeOf } from 'expect-type';
-import { computed, defineComponent, h, nextTick, reactive, type VNode } from 'vue';
+import { type Component, computed, defineComponent, h, nextTick, reactive, type VNode } from 'vue';
 
 import { decorateStory } from './decorateStory.ts';
 import { render, renderToCanvas, updateArgs } from './render.ts';
@@ -129,37 +135,32 @@ describe('render slots', () => {
     default: () => 'Default slot',
     footer: h('p', 'Footer'),
   };
-  const slotNames = (argTypes: StoryContextForRender<VueRenderer>['argTypes'] = {}) => {
+  const slotNames = (argTypes: StrictArgTypes = {}) => {
     const storyFn = render(args, {
       id: 'layout--default',
       component: Layout,
       argTypes,
-    } as unknown as StoryContextForRender<VueRenderer>) as () => VNode;
+    } as unknown as StoryContext<VueRenderer>) as () => VNode;
     const vnode = storyFn();
     return Object.keys((vnode.children ?? {}) as object).filter((key) => !key.startsWith('_'));
   };
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it('passes every arg that is neither a declared prop nor a listener as a slot', () => {
+    expect(slotNames()).toEqual(['default', 'footer']);
   });
 
-  it('passes args documented as slots by docgen', () => {
-    expect(slotNames({ footer: { name: 'footer', table: { category: 'slots' } } })).toEqual([
+  it('passes an arg named like a declared prop to the prop, even with a slot argType', () => {
+    expect(slotNames({ label: { name: 'label', table: { category: 'slots' } } })).toEqual([
+      'default',
       'footer',
     ]);
-  });
-
-  it('passes every undeclared, non-listener arg as a slot under server docgen', () => {
-    vi.stubGlobal('FEATURES', { docgenServer: true });
-
-    expect(slotNames()).toEqual(['default', 'footer']);
   });
 });
 
 describe('renderToCanvas', () => {
   it('ends on showException when a decorator throws during mount', async () => {
     const error = new Error('Story did something wrong');
-    const storyContext = { args: {}, globals: {} } as unknown as StoryContextForRender<VueRenderer>;
+    const storyContext = { args: {}, globals: {} } as unknown as StoryContext<VueRenderer>;
     const storyFn = decorateStory(
       () => ({ render: () => null }),
       [
@@ -206,7 +207,7 @@ describe('renderToCanvas', () => {
         args,
         argTypes: {},
         globals: {},
-      } as unknown as StoryContextForRender<VueRenderer>;
+      } as unknown as StoryContext<VueRenderer>;
       return {
         id: 'label--default',
         storyContext,
@@ -229,4 +230,98 @@ describe('renderToCanvas', () => {
     teardown();
     expect(calls).toEqual(['showMain', 'showException', 'showMain']);
   });
+});
+
+describe('renderToCanvas on a globals change', () => {
+  const Counter = defineComponent({
+    data: () => ({ count: 0 }),
+    render() {
+      return h('button', { onClick: () => this.count++ }, `count ${this.count}`);
+    },
+  });
+  type Decorator = Parameters<typeof decorateStory>[1][number];
+  const themeInTemplate: Decorator = (_, { globals }) => ({
+    template: `<div>${globals.theme} <story /></div>`,
+  });
+  const reactiveTheme: Decorator = (_, { globals }) => ({
+    setup: () => ({ globals }),
+    template: '<div>{{ globals.theme }} <story /></div>',
+  });
+
+  const functionalWrapper: Decorator = (story) => {
+    const Story = story();
+    return () => h('section', h(Story as Component));
+  };
+
+  const setup = async (viewMode: string, ...decorators: Decorator[]) => {
+    const canvasElement = document.createElement('div');
+    const renderStory = async (theme: string, args: Args = {}, forceRemount = false) => {
+      const storyContext = {
+        id: 'counter--default',
+        viewMode,
+        component: Counter,
+        args,
+        globals: { theme },
+      } as unknown as StoryContext<VueRenderer>;
+      const storyFn = decorateStory(
+        (context) => render(context.args, context as StoryContext<VueRenderer>),
+        decorators
+      );
+      const renderContext = {
+        id: 'counter--default',
+        storyContext,
+        storyFn: () => storyFn(storyContext),
+        forceRemount,
+        showMain: () => {},
+        showException: () => {},
+      } as unknown as RenderContext<VueRenderer>;
+      const teardown = await renderToCanvas(renderContext, canvasElement);
+      onTestFinished(teardown);
+      await nextTick();
+      return canvasElement.textContent;
+    };
+
+    await renderStory('light', {}, true);
+    canvasElement.querySelector('button')!.click();
+    await nextTick();
+    return renderStory;
+  };
+
+  it.each(['docs', 'story'])('renders a changed template in %s view mode', async (viewMode) => {
+    const renderStory = await setup(viewMode, themeInTemplate);
+    expect(await renderStory('dark')).toBe('dark count 0');
+  });
+
+  it.each(['docs', 'story'])(
+    'keeps state when only args change in %s view mode',
+    async (viewMode) => {
+      const renderStory = await setup(viewMode, themeInTemplate);
+      expect(await renderStory('light', { title: 'New' })).toBe('light count 1');
+    }
+  );
+
+  it('renders a changed template inside a functional decorator', async () => {
+    const renderStory = await setup('story', themeInTemplate, functionalWrapper);
+    expect(await renderStory('dark')).toBe('dark count 0');
+  });
+
+  it('keeps state on the canvas when the template stays the same', async () => {
+    const renderStory = await setup('story', reactiveTheme);
+    expect(await renderStory('dark')).toBe('dark count 1');
+  });
+
+  it('calls the story once for a globals change in docs', async () => {
+    const decorator = vi.fn(themeInTemplate);
+    const renderStory = await setup('docs', decorator);
+    decorator.mockClear();
+
+    await renderStory('dark');
+
+    expect(decorator).toHaveBeenCalledOnce();
+  });
+});
+
+it('decorateStory accepts a story that returns nothing', () => {
+  const storyFn = decorateStory(() => undefined as any, []);
+  expect(() => storyFn({} as StoryContext<VueRenderer>)).not.toThrow();
 });

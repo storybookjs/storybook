@@ -13,8 +13,7 @@ import type { ReactDocgenTypescriptParserOptions } from '@storybook/react';
  */
 export type ReactDocgenTypescriptOptions = ReactDocgenTypescriptParserOptions & {
   /**
-   * TEMPORARY(ts-7.1): needs plugin 0.8 or newer. Storybook accepts only 0.7 until TypeScript 7.1 is
-   * stable, so this option has no effect for now.
+   * Needs plugin 0.8 or newer. Storybook accepts only 0.7, so this option has no effect.
    */
   docgenMode?: 'legacy' | 'project-service';
   setDisplayName?: boolean;

@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/react-vite/node';
 
 export default defineMain({
@@ -23,7 +23,7 @@ export default defineMain({
 ```
 
 ```ts filename=".storybook/main.ts" renderer="react" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { StorybookConfig } from '@storybook/react-vite';
 
 const config: StorybookConfig = {
@@ -37,8 +37,8 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/react-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
@@ -61,7 +61,7 @@ export default defineMain({
 ```
 
 ```ts filename=".storybook/main.ts" renderer="angular" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { StorybookConfig } from '@storybook/angular-vite';
 
 const config: StorybookConfig = {
@@ -75,7 +75,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/vue3-vite/node';
 
 export default defineMain({
@@ -100,7 +100,7 @@ export default defineMain({
 ```
 
 ```ts filename=".storybook/main.ts" renderer="vue" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { StorybookConfig } from '@storybook/vue3-vite';
 
 const config: StorybookConfig = {
@@ -114,8 +114,8 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/vue3-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
@@ -125,7 +125,7 @@ export default {
 };
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 export default defineMain({
@@ -150,7 +150,7 @@ export default defineMain({
 ```
 
 ```ts filename=".storybook/main.ts" renderer="web-components" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { StorybookConfig } from '@storybook/web-components-vite';
 
 const config: StorybookConfig = {
@@ -164,8 +164,8 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/web-components-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
@@ -175,7 +175,7 @@ export default {
 };
 ```
 
-```js filename=".storybook/main.js" renderer="svelte" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="svelte" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/svelte-vite/node';
 
 export default defineMain({
@@ -200,7 +200,7 @@ export default defineMain({
 ```
 
 ```ts filename=".storybook/main.ts" renderer="svelte" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { StorybookConfig } from '@storybook/svelte-vite';
 
 const config: StorybookConfig = {
@@ -214,8 +214,8 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="svelte" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+```js filename=".storybook/main.mjs" renderer="svelte" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/svelte-vite', // or '@storybook/sveltekit'
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|ts|svelte)'],

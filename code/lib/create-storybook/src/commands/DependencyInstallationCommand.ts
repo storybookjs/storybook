@@ -1,8 +1,7 @@
 import { AddonVitestService } from 'storybook/internal/cli';
-import type { JsPackageManager } from 'storybook/internal/common';
+import { HandledError, type JsPackageManager } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
-import { ErrorCollector } from 'storybook/internal/telemetry';
 import { Feature } from 'storybook/internal/types';
 
 import type { DependencyCollector } from '../dependency-collector.ts';
@@ -34,11 +33,11 @@ export class DependencyInstallationCommand {
     skipInstall = false,
     selectedFeatures,
     upgradedDependencies = false,
-  }: DependencyInstallationCommandParams): Promise<{ status: 'success' | 'failed' }> {
+  }: DependencyInstallationCommandParams): Promise<void> {
     await this.collectAddonDependencies(selectedFeatures);
 
     if (!this.dependencyCollector.hasPackages() && skipInstall) {
-      return { status: 'success' };
+      return;
     }
 
     const { dependencies, devDependencies } = this.dependencyCollector.getAllPackages();
@@ -78,12 +77,9 @@ export class DependencyInstallationCommand {
           throw err;
         }
 
-        ErrorCollector.addError(err);
-        return { status: 'failed' };
+        throw new HandledError(err);
       }
     }
-
-    return { status: 'success' };
   }
 
   /**

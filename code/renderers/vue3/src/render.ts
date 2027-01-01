@@ -5,13 +5,13 @@ import {
   type ArgsStoryFn,
   type RenderContext,
   type StoryContext,
-  type StoryContextForRender,
 } from 'storybook/internal/types';
 
 import type { PreviewWeb } from 'storybook/preview-api';
 import type { App, ComponentPropsOptions } from 'vue';
-import { camelize, createApp, h, isReactive, isVNode, reactive } from 'vue';
+import { camelize, createApp, h, isReactive, isVNode, reactive, toRaw } from 'vue';
 
+import { getTemplates } from './decorateStory.ts';
 import type { StoryFnVueReturnType, StoryID, VueRenderer } from './types.ts';
 
 export const render: ArgsStoryFn<VueRenderer> = (props, context) => {
@@ -22,7 +22,7 @@ export const render: ArgsStoryFn<VueRenderer> = (props, context) => {
     );
   }
 
-  return () => h(Component, props, getSlots(props, context));
+  return () => h(Component, props, getSlots(props, Component));
 };
 
 export const setup = <AppHostElement = any>(
@@ -47,6 +47,7 @@ const map = new Map<
     vueApp: ReturnType<typeof createApp>;
     reactiveArgs: Args;
     reactiveGlobals: Globals;
+    templates: unknown[];
   }
 >();
 
@@ -60,21 +61,29 @@ export async function renderToCanvas(
   const existingApp = map.get(canvasElement);
 
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args
-  if (existingApp && !forceRemount) {
+  // In docs, a globals change always needs a new app, because the mounted one keeps the story
+  // function's first result.
+  const globalsChanged =
+    !!existingApp && haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals);
+  if (existingApp && !forceRemount && !(globalsChanged && storyContext.viewMode === 'docs')) {
     // normally storyFn should be call once only in setup function,but because the nature of react and how storybook rendering the decorators
     // we need to call here to run the decorators again
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
     const element = storyFn(); // call the story function to get the root element with all the decorators
-    const args = getArgs(element, storyContext); // get args in case they are altered by decorators otherwise use the args from the context
 
-    updateArgs<Args>(existingApp.reactiveArgs, args);
-    updateArgs<Globals>(existingApp.reactiveGlobals, storyContext.globals);
-    return () => {
-      teardown(existingApp.vueApp, canvasElement);
-    };
+    // On the canvas, only a changed template is worth losing the story's state for.
+    if (!globalsChanged || haveSameItems(getTemplates(element), existingApp.templates)) {
+      const args = getArgs(element, storyContext); // get args in case they are altered by decorators otherwise use the args from the context
+
+      updateArgs<Args>(existingApp.reactiveArgs, args);
+      updateArgs<Globals>(existingApp.reactiveGlobals, storyContext.globals);
+      return () => {
+        teardown(existingApp.vueApp, canvasElement);
+      };
+    }
   }
 
-  if (existingApp && forceRemount) {
+  if (existingApp) {
     teardown(existingApp.vueApp, canvasElement);
   }
 
@@ -89,6 +98,7 @@ export async function renderToCanvas(
         vueApp,
         reactiveArgs: reactive(args),
         reactiveGlobals: storyContext.globals,
+        templates: getTemplates(rootElement),
       };
       map.set(canvasElement, appState);
       return () => {
@@ -123,20 +133,27 @@ export async function renderToCanvas(
   };
 }
 
-/** Generate slots for default story without render function template */
-function getSlots(props: Args, context: StoryContextForRender<VueRenderer, Args>) {
-  const { argTypes, component } = context;
-  // Server docgen keeps docgen argTypes out of the preview, so the slot category is unknown here.
-  // Every arg that is neither a runtime-declared prop nor an event listener is then a slot.
-  const runtimeProps = (component as { props?: ComponentPropsOptions } | undefined)?.props;
-  const declaredProps = globalThis.FEATURES?.docgenServer
-    ? new Set(
-        (Array.isArray(runtimeProps) ? runtimeProps : Object.keys(runtimeProps ?? {})).map(camelize)
-      )
-    : undefined;
-  const isSlot = (key: string) =>
-    argTypes[key]?.table?.category === 'slots' ||
-    (declaredProps !== undefined && !declaredProps.has(key) && !/^on[A-Z]/.test(key));
+function haveSameItems(previous: unknown[], next: unknown[]) {
+  return previous.length === next.length && previous.every((item, i) => item === next[i]);
+}
+
+function haveGlobalsChanged(previous: Globals, next: Globals) {
+  const [previousRaw, nextRaw] = [toRaw(previous), toRaw(next)];
+  return [...new Set([...Object.keys(previousRaw), ...Object.keys(nextRaw)])].some(
+    (key) => toRaw(previousRaw[key]) !== toRaw(nextRaw[key])
+  );
+}
+
+/**
+ * Passes every arg that is neither a runtime-declared prop nor an event listener as a slot. An arg
+ * named like a declared prop always goes to the prop.
+ */
+function getSlots(props: Args, component: VueRenderer['component']) {
+  const runtimeProps = (component as { props?: ComponentPropsOptions }).props;
+  const declaredProps = new Set(
+    (Array.isArray(runtimeProps) ? runtimeProps : Object.keys(runtimeProps ?? {})).map(camelize)
+  );
+  const isSlot = (key: string) => !declaredProps.has(key) && !/^on[A-Z]/.test(key);
 
   const slots = Object.entries(props)
     .filter(([key]) => isSlot(key))

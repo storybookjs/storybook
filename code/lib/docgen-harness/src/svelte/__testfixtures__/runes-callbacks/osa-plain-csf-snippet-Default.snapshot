@@ -3,8 +3,4 @@
   import { fn } from 'storybook/test';
 </script>
 
-<Callbacks
-  onclick={fn()}
-  onchange={fn()}
-  format={(n: number) => `#${n}`}
- />
+<Callbacks onclick={fn()} onchange={fn()} format={(n: number) => `#${n}`} />

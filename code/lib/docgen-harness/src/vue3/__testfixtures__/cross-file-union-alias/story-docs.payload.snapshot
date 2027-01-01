@@ -20,7 +20,7 @@ import CrossFileUnionAlias from './CrossFileUnionAlias.vue';
 </script>
 
 <template>
-  <CrossFileUnionAlias⟦attr size ~" "⟫ size="small"⟧⟦attr variant ~" "⟫ variant="danger"⟧⟦props * except=["variant","size","default"] ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="CrossFileUnionAlias"⟫ />⟧
+  <CrossFileUnionAlias⟦attr size ~" "⟫ size="small"⟧⟦attr variant ~" "⟫ variant="danger"⟧⟦props * except=["variant","size","default"] separator=" " ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="CrossFileUnionAlias" closing=" />"⟫ />⟧
 </template>",
     },
   },

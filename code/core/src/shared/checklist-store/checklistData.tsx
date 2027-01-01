@@ -656,7 +656,7 @@ export default {
           available: () =>
             !!globalThis.STORYBOOK_FRAMEWORK &&
             SUPPORTED_FRAMEWORKS.includes(globalThis.STORYBOOK_FRAMEWORK),
-          criteria: '@storybook/addon-vitest registered in .storybook/main.js|ts',
+          criteria: '@storybook/addon-vitest registered in .storybook/main.js|mjs|ts',
           subscribe: ({ done }) => {
             if (addons.experimental_getRegisteredAddons().includes(ADDON_TEST_ID)) {
               done();
@@ -887,7 +887,7 @@ export const Disabled: Story = {
           id: 'installA11y',
           label: 'Install Accessibility addon',
           afterCompletion: 'unavailable',
-          criteria: '@storybook/addon-a11y registered in .storybook/main.js|ts',
+          criteria: '@storybook/addon-a11y registered in .storybook/main.js|mjs|ts',
           subscribe: ({ done }) => {
             if (addons.experimental_getRegisteredAddons().includes(ADDON_A11Y_ID)) {
               done();
@@ -985,7 +985,7 @@ export const Disabled: Story = {
           label: 'Install Visual Tests addon',
           afterCompletion: 'unavailable',
           available: () => true, // TODO check for compatibility with the project (not React Native)
-          criteria: '@chromatic-com/storybook registered in .storybook/main.js|ts',
+          criteria: '@chromatic-com/storybook registered in .storybook/main.js|mjs|ts',
           subscribe: ({ done }) => {
             if (addons.experimental_getRegisteredAddons().includes('chromaui/addon-visual-tests')) {
               done();
@@ -1176,7 +1176,7 @@ export const Disabled: Story = {
           id: 'installDocs',
           label: 'Install Docs addon',
           afterCompletion: 'unavailable',
-          criteria: '@storybook/addon-docs registered in .storybook/main.js|ts',
+          criteria: '@storybook/addon-docs registered in .storybook/main.js|mjs|ts',
           subscribe: ({ done }) => {
             if (addons.experimental_getRegisteredAddons().includes(ADDON_DOCS_ID)) {
               done();

@@ -45,7 +45,7 @@ type Event =
     }
   | {
       type: 'test-run-completed';
-      payload: StoreState['currentRun'];
+      payload: Omit<StoreState['currentRun'], 'reports' | 'a11yReports'>;
     };
 
 /**
@@ -140,6 +140,8 @@ export const experimental_serverChannel = async (channel: Channel, options: Opti
         initArgs: [{ event, eventInfo }],
         options,
         configLoader: configLoader || undefined,
+      }).catch(() => {
+        // bootTestRunner already reports FATAL_ERROR before rejecting.
       });
     }
   });
@@ -163,7 +165,7 @@ export const experimental_serverChannel = async (channel: Channel, options: Opti
     }));
   });
   store.subscribe('TEST_RUN_COMPLETED', async (event) => {
-    const { unhandledErrors, startedAt, finishedAt, ...currentRun } = event.payload;
+    const { unhandledErrors, startedAt, finishedAt, importPaths, ...currentRun } = event.payload;
     await telemetry('addon-test', () => ({
       ...currentRun,
       duration: (finishedAt ?? 0) - (startedAt ?? 0),

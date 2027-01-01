@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+
 import { join } from 'pathe';
 
 import { ResolverFactory as OxcResolverFactory } from 'oxc-resolver';
@@ -10,6 +12,43 @@ import type { ModuleResolveConfig } from '../adapters/types.ts';
 import type { ImportEdge } from '../parser-registry/types.ts';
 
 const DEFAULT_EXTENSIONS = ['.tsx', '.ts', '.d.ts', '.jsx', '.js', '.mjs', '.cjs', '.json'];
+
+/**
+ * TypeScript's ESM style imports `.ts` sources with a `.js` specifier. Like Vite, fall back to the
+ * TypeScript source when the JavaScript file does not exist.
+ *
+ * The JavaScript file comes first on purpose: when both exist, it is the file that gets loaded, so
+ * the graph follows it. `typescriptExtensionAlias` in `common/utils/resolve-meta-component.ts` tries
+ * TypeScript first because docgen wants the source, so the two tables differ on purpose.
+ */
+const EXTENSION_ALIAS = {
+  '.js': ['.js', '.ts', '.tsx'],
+  '.jsx': ['.jsx', '.tsx'],
+  '.mjs': ['.mjs', '.mts'],
+  '.cjs': ['.cjs', '.cts'],
+} satisfies NapiResolveOptions['extensionAlias'];
+
+const isFile = (filePath: string): boolean =>
+  statSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/**
+ * `oxc-resolver` returns `<file><?query><#fragment>`; keep the longest prefix
+ * that exists as a file on disk so query/fragment suffixes collapse to the real
+ * file while filenames or ancestor directories containing `#` stay intact.
+ */
+function toFilePath(resolvedPath: string): string {
+  if (!/[?#]/.test(resolvedPath) || isFile(resolvedPath)) {
+    return resolvedPath;
+  }
+  const markers = Array.from(resolvedPath.matchAll(/[?#]/g), (m) => m.index);
+  for (let i = markers.length - 1; i >= 0; i -= 1) {
+    const candidate = resolvedPath.slice(0, markers[i]);
+    if (isFile(candidate)) {
+      return candidate;
+    }
+  }
+  return resolvedPath;
+}
 
 /**
  * `ModuleResolveConfig.alias` accepts both Vite shapes:
@@ -110,6 +149,7 @@ export class ChangeDetectionResolverFactory {
       alias,
       conditionNames,
       extensions: DEFAULT_EXTENSIONS,
+      extensionAlias: EXTENSION_ALIAS,
     };
     const cache = new OxcResolverFactory(options);
     const resolversFor = (conditions: string[]): Resolvers => ({
@@ -138,7 +178,9 @@ export class ChangeDetectionResolverFactory {
    * per-package tsconfig does not extend it. Only then does package resolution run through
    * `node_modules`, from `from` and then from the project root.
    *
-   * Returns the absolute resolved path, or `null` if every attempt fails.
+   * Returns the absolute resolved file path with any trailing query or fragment
+   * collapsed to the underlying file (including `?raw` and `?url` imports, so edits
+   * invalidate dependent stories conservatively), or `null` if every attempt fails.
    * Never throws — internal errors are converted to `null` and a debug-level log
    * line is emitted.
    */
@@ -153,7 +195,7 @@ export class ChangeDetectionResolverFactory {
       for (const origin of origins) {
         const { path } = await paths.resolveFileAsync(origin, specifier);
         if (path) {
-          return path;
+          return toFilePath(path);
         }
       }
 
@@ -161,7 +203,7 @@ export class ChangeDetectionResolverFactory {
       for (const origin of origins) {
         const result = await packages.resolveFileAsync(origin, specifier);
         if (result.path) {
-          return result.path;
+          return toFilePath(result.path);
         }
         error ??= result.error;
       }

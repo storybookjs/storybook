@@ -1,9 +1,9 @@
 import os from 'node:os';
 
-import { HandledError, formatFileContent } from 'storybook/internal/common';
+import { HandledError, effects, formatFileContent } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import { promises as fs } from 'fs';
+import { realpath } from 'node:fs/promises';
 import picocolors from 'picocolors';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
@@ -14,6 +14,27 @@ export interface FileInfo {
   path: string;
   source: string;
   [key: string]: any;
+}
+
+export async function findFiles(globPattern: string): Promise<string[]> {
+  // Dynamically import these packages because they are pure ESM modules
+  // eslint-disable-next-line depend/ban-dependencies
+  const { globby } = await import('globby');
+
+  // glob only supports forward slashes
+  const files = await globby(slash(globPattern), {
+    followSymbolicLinks: true,
+    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
+  });
+
+  if (!files.length) {
+    logger.error(
+      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
+    );
+    // Handled, so the CLI exits without repeating the message above.
+    throw new HandledError('No files matched');
+  }
+  return files;
 }
 
 /**
@@ -35,32 +56,13 @@ export async function runCodemod(
   // A list of files is used as is, so a path with `(` or `[` in it is not read as a glob.
   globPattern: string | string[] = '**/*.{stories,story}.{js,jsx,ts,tsx,mjs,mjsx,mts,mtsx}',
   transform: (source: FileInfo, ...rest: any) => string | Promise<string>,
-  { dryRun = false, skipFormatting = false }: { dryRun?: boolean; skipFormatting?: boolean } = {}
+  { skipFormatting = false }: { skipFormatting?: boolean } = {}
 ) {
   let modifiedCount = 0;
   let unmodifiedCount = 0;
   let errorCount = 0;
 
-  // Dynamically import these packages because they are pure ESM modules
-  // eslint-disable-next-line depend/ban-dependencies
-  const { globby } = await import('globby');
-
-  // glob only supports forward slashes
-  const files =
-    typeof globPattern === 'string'
-      ? await globby(slash(globPattern), {
-          followSymbolicLinks: true,
-          ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
-        })
-      : globPattern;
-
-  if (!files.length) {
-    logger.error(
-      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
-    );
-    // Handled, so the CLI exits without repeating the message above.
-    throw new HandledError('No files matched');
-  }
+  const files = typeof globPattern === 'string' ? await findFiles(globPattern) : globPattern;
 
   try {
     const pLimit = (await import('p-limit')).default;
@@ -73,22 +75,20 @@ export async function runCodemod(
           try {
             let filePath = file;
             try {
-              filePath = await fs.realpath(file);
+              filePath = await realpath(file);
             } catch (err) {
               // if anything goes wrong when resolving the file, fallback to original path as is set above
             }
 
-            const source = await fs.readFile(filePath, 'utf-8');
+            const source = await effects.readFile(filePath);
             const fileInfo: FileInfo = { path: filePath, source };
             const transformedSource = await transform(fileInfo);
 
             if (transformedSource !== source) {
-              if (!dryRun) {
-                const fileContent = skipFormatting
-                  ? transformedSource
-                  : await formatFileContent(file, transformedSource);
-                await fs.writeFile(file, fileContent, 'utf-8');
-              }
+              const fileContent = skipFormatting
+                ? transformedSource
+                : await formatFileContent(file, transformedSource);
+              await effects.writeFile(file, fileContent);
               modifiedCount++;
             } else {
               unmodifiedCount++;
@@ -108,14 +108,6 @@ export async function runCodemod(
   logger.log(
     `Summary: ${picocolors.green(`${modifiedCount} transformed`)}, ${picocolors.yellow(`${unmodifiedCount} unmodified`)}, ${picocolors.red(`${errorCount} errors`)}`
   );
-
-  if (dryRun) {
-    logger.log(
-      picocolors.bold(
-        `This was a dry run. Run without --dry-run to apply the transformation to ${modifiedCount} files.`
-      )
-    );
-  }
 
   return { files, errorCount };
 }

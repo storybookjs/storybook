@@ -62,13 +62,13 @@ jobs:
       pull-requests: write
       statuses: write
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Checkout our own base code, NOT the untrusted PR code.
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
       - name: Danger JS
-        uses: docker://ghcr.io/danger/danger-js@sha256:66d5394557aef115c9b8086e9886fc24ee32d82ad222efb83778468538a91ef0 # 13.0.5
+        uses: docker://ghcr.io/danger/danger-js@sha256:e5dfa33a0e2903ad42d6be1871802a5810bfb3861992c1dcedfcd4251b7009fe # 14.2.2
         with:
           args: --dangerfile scripts/dangerfile.ts
         env:

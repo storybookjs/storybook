@@ -1390,6 +1390,11 @@ export const statementEnd = (editor: SourceEditor, statement: Span) => {
 
 // Text that would continue a statement not ended by `;` on the line before, such as `[1].map(f)`.
 const CONTINUES_STATEMENT = /^[([`+\-/]/;
+const LEADING_COMMENTS = /^(?:\s+|\/\/.*|\/\*[\s\S]*?\*\/)*/;
+
+// A comment that leads the text continues nothing: what follows it decides.
+const continuesStatement = (text: string) =>
+  CONTINUES_STATEMENT.test(text.slice(LEADING_COMMENTS.exec(text)![0].length));
 
 // Whether a text ends its statement with `;`, before a line comment that ends it.
 const endsStatement = (text: string) => {
@@ -1412,10 +1417,9 @@ export const insertStatementAfter = (editor: SourceEditor, statement: Span, text
   // The separator goes after the line breaks that lead the text.
   const lead = /^\s*/.exec(text)![0];
   const body = text.slice(lead.length);
-  const separator = !endsStatement(before) && CONTINUES_STATEMENT.test(body) ? ';' : '';
+  const separator = !endsStatement(before) && continuesStatement(body) ? ';' : '';
   // A statement without `;` ends before code that would continue it, such as `[1].map(f)`.
-  const terminator =
-    !endsStatement(body) && CONTINUES_STATEMENT.test(code.slice(next).trimStart()) ? ';' : '';
+  const terminator = !endsStatement(body) && continuesStatement(code.slice(next)) ? ';' : '';
   const line = `${lead}${separator}${body}${terminator}`;
   const lineBreak = lineEnd(code, next);
   const shared = keepsCode(editor, end, lineBreak);

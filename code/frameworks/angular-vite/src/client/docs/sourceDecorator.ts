@@ -1,6 +1,6 @@
 import { SourceType } from 'storybook/internal/docs-tools';
 import { useRef, emitTransformCode, useEffect } from 'storybook/preview-api';
-import type { ArgsStoryFn, PartialStoryFn, StoryContextForRender } from 'storybook/internal/types';
+import type { ArgsStoryFn, PartialStoryFn } from 'storybook/internal/types';
 
 import { computesTemplateSourceFromComponent } from '../../renderer';
 import type { AngularRenderer, StoryContext } from '../types';
@@ -25,12 +25,16 @@ export const skipSourceRender = (context: StoryContext) => {
  */
 export const sourceDecorator = (
   storyFn: PartialStoryFn<AngularRenderer>,
-  context: StoryContextForRender<AngularRenderer>
+  context: StoryContext
 ) => {
   const story = storyFn();
   const source = useRef<undefined | string>(undefined);
 
   useEffect(() => {
+    // A transform can return something else for the same code, such as when a global changes.
+    if (context?.parameters.docs?.source?.transform) {
+      source.current = undefined;
+    }
     if (skipSourceRender(context)) {
       return;
     }

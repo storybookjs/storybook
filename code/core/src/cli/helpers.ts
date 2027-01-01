@@ -1,4 +1,6 @@
+// eslint-disable-next-line local-rules/project-writes-through-effects -- `storybook init` copies its templates with these, and has no dry run
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+// eslint-disable-next-line local-rules/project-writes-through-effects -- `storybook init` copies its templates with these, and has no dry run
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -16,7 +18,7 @@ import {
 import { Feature } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
-import { coerce } from 'semver';
+import { normalize, coerce } from 'verkit';
 import stripJsonComments from 'strip-json-comments';
 
 import { getRendererDir } from './dirs.ts';
@@ -77,6 +79,7 @@ export function copyTemplate(templateRoot: string, destination = '.') {
 type CopyTemplateFilesOptions = {
   packageManager: JsPackageManager;
   templateLocation: SupportedFramework | SupportedRenderer;
+  templateVersion?: string;
   language: SupportedLanguage;
   commonAssetsDir?: string;
   destination?: string;
@@ -96,7 +99,7 @@ export async function getVersionSafe(packageManager: JsPackageManager, packageNa
       version = versionSpecifier ?? '';
     }
     const coerced = coerce(version, { includePrerelease: true });
-    return coerced?.toString();
+    return coerced ? (normalize(coerced) ?? undefined) : undefined;
   } catch (err) {
     // fall back to no version
   }
@@ -113,6 +116,7 @@ export const cliStoriesTargetPath = async () => {
 export async function copyTemplateFiles({
   packageManager,
   templateLocation,
+  templateVersion,
   language,
   destination,
   commonAssetsDir,
@@ -123,7 +127,7 @@ export async function copyTemplateFiles({
     [SupportedLanguage.TYPESCRIPT]: 'ts',
   };
   const templatePath = async () => {
-    const baseDir = await getRendererDir(packageManager, templateLocation);
+    const baseDir = await getRendererDir(packageManager, templateLocation, templateVersion);
 
     if (!baseDir) {
       return null;

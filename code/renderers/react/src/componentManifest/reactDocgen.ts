@@ -5,6 +5,7 @@ import { supportedExtensions } from 'storybook/internal/common';
 import { parseModule } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 
+import { relative } from 'pathe';
 import {
   type Documentation,
   builtinHandlers as docgenHandlers,
@@ -170,7 +171,7 @@ const gatherDocgensForPath = cached(
             path,
             code: '/* File not found or unreadable */',
             name: 'Component file could not be read',
-            message: `Could not read the component file located at "${path}".\nPrefer relative imports if possible.`,
+            message: `Could not read the component file located at "${relative(process.cwd(), path)}".\nPrefer relative imports if possible.`,
           },
         ],
       };
@@ -205,7 +206,11 @@ const gatherDocgensForPath = cached(
         errors,
       };
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      // Babel starts a syntax error with the file name it was given.
+      const message = (e instanceof Error ? e.message : String(e)).replaceAll(
+        path,
+        relative(process.cwd(), path)
+      );
       return {
         docgens,
         errors: [
@@ -243,7 +248,7 @@ export const getReactDocgen = cached(
         message: errors
           .map(
             (e) => dedent`
-            File: ${e.path}
+            File: ${relative(process.cwd(), e.path)}
             Error:
             ${e.message}
             Code:

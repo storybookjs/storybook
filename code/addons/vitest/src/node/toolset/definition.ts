@@ -5,9 +5,9 @@ import {
   type StoryIndexAccess,
   type StoryInput,
 } from 'storybook/internal/core-server';
+import { detectAgent } from 'storybook/internal/telemetry';
 import {
   defineToolset,
-  getSkillCommand,
   getToolset,
   type ToolsetCtx,
   type ToolsetDefinition,
@@ -16,10 +16,11 @@ import {
   type ToolsetTelemetryReport,
 } from 'storybook/open-service';
 
+import type { ErrorLike } from '../../types.ts';
 import { countTestRunFailures, formatTestRun, summarizeTestRun } from './format.ts';
 import { createAsyncQueue, runStoryTests, type ChangedStories, type TestChannel } from './run.ts';
 
-const errorLikeSchema: v.GenericSchema = v.object({
+const errorLikeSchema: v.GenericSchema<ErrorLike> = v.object({
   message: v.string(),
   name: v.optional(v.string()),
   stack: v.optional(v.string()),
@@ -54,7 +55,9 @@ const testRunResultSchema = v.object({
   }),
   a11yReports: v.record(v.string(), v.array(v.any())),
   reports: v.record(v.string(), v.array(v.any())),
+  importPaths: v.optional(v.record(v.string(), v.string())),
   totalTestCount: v.optional(v.number()),
+  matchedFileCount: v.optional(v.number()),
   storyIds: v.optional(v.array(v.string())),
   startedAt: v.optional(v.number()),
   finishedAt: v.optional(v.number()),
@@ -74,7 +77,13 @@ const testRunResultSchema = v.object({
 
 /** What `files`, `changed` and `stories` selected, for the summary line. */
 const selectionSchema = v.object({
-  files: v.optional(v.object({ filters: v.array(v.string()), storyFileCount: v.number() })),
+  files: v.optional(
+    v.object({
+      filters: v.array(v.string()),
+      /** How many story files Vitest matched. Not there when the call stopped before that. */
+      storyFileCount: v.optional(v.number()),
+    })
+  ),
   changed: v.optional(
     v.object({
       /** How many stories `stories changed` listed. */
@@ -145,6 +154,9 @@ export type TestRunFailureData = Extract<
   a11y: boolean;
 };
 
+export const TEST_REPORTERS = ['default', 'minimal', 'verbose'] as const;
+export type TestReporter = (typeof TEST_REPORTERS)[number];
+
 const runInputSchema = v.strictObject({
   stories: v.optional(
     v.pipe(
@@ -160,8 +172,18 @@ Use { absoluteStoryPath + exportName } only when you're currently working in a s
   ),
   files: v.optional(
     v.pipe(
-      // An empty entry, as from an unset variable, would match every story file.
-      v.array(v.pipe(v.string(), v.minLength(1))),
+      v.array(
+        v.pipe(
+          v.string(),
+          // An empty entry, as from an unset variable, would match every story file.
+          v.minLength(1),
+          // Vitest reads `Button.stories.tsx:12` as the test at that line, which the runner cannot run.
+          v.regex(
+            /^(?!.*:\d+(-\d+)?$)/,
+            'A line number after a file is not supported. To test one story, pass it in stories.'
+          )
+        )
+      ),
       v.description(
         `Story files to test: each entry selects the story files whose path contains it (case-insensitive), or that an absolute path or directory points to. Only story files match; to test the stories that depend on a changed component, use \`changed\`.`
       )
@@ -172,7 +194,7 @@ Use { absoluteStoryPath + exportName } only when you're currently working in a s
       // An empty ref, as from an unset variable in CI, must not read as "not changed".
       v.union([v.boolean(), v.pipe(v.string(), v.minLength(1))]),
       v.description(
-        'Test the changed stories, exactly as the stories changed tool lists them: new and modified stories, and the stories that depend on changed files. true for the uncommitted changes, or a git ref (a branch, tag or commit) for what this branch committed since it forked from that ref, plus the uncommitted changes. Combined with files or stories, only the stories that match both run.'
+        'Test the story files of the changed stories that the stories changed tool lists: new and modified stories, and the stories that depend on changed files. true for the uncommitted changes, or a git ref (a branch, tag or commit) for what this branch committed since it forked from that ref, plus the uncommitted changes. Combined with files or stories, only the stories that match both run.'
       )
     )
   ),
@@ -185,6 +207,14 @@ Use { absoluteStoryPath + exportName } only when you're currently working in a s
     ),
     true
   ),
+  reporter: v.optional(
+    v.pipe(
+      v.picklist(TEST_REPORTERS),
+      v.description(
+        'How much to report about what does not fail the run; failures are always reported in full. minimal: counts, and the rules of the accessibility warnings. default: also counts per story file, and one line per accessibility warning. verbose: every passing story, and every element of the accessibility warnings. Defaults to minimal for agents and to default for people.'
+      )
+    )
+  ),
 });
 
 // Inferring this from the schema would make the exported toolset type unnameable in declaration
@@ -194,6 +224,7 @@ type RunInput = {
   files?: string[];
   changed?: boolean | string;
   a11y: boolean;
+  reporter?: TestReporter;
 };
 
 export type TestToolset = ToolsetDefinition<
@@ -206,6 +237,7 @@ export type TestToolset = ToolsetDefinition<
           files?: string[];
           changed?: boolean | string;
           a11y?: boolean;
+          reporter?: TestReporter;
         },
         RunInput
       >,
@@ -218,27 +250,39 @@ export type TestToolset = ToolsetDefinition<
  * The accessibility half of this tool's contract only holds when addon-a11y is enabled, so the
  * promise is dropped from the description rather than made and then broken.
  */
-function describeRun(a11yEnabled: boolean, ctx: ToolsetCtx): string {
-  const skill = getSkillCommand(ctx)('test-stories');
-  return (
-    `Run story tests.${skill ? `\nFirst run ${skill} once and follow it: it has the rules for running the tests and fixing what fails.` : ''}
-Run them after editing anything that changes how the UI looks — components, stories, styles, CSS, themes, colors, or design tokens — shell-level substitutes like typecheck, lint, or package.json test scripts do not replace this.
-Use changed for focused runs on what you changed (faster while iterating), or files for specific story files,
-and leave all of them out to run every story.
-Use this continuously to monitor test results as you work on your UI components and stories.
-Results will include passing/failing status` +
-    (a11yEnabled
-      ? `, and accessibility violation reports.
-For visual/design accessibility violations (for example color contrast), ask the user before changing styles.`
-      : '.')
-  );
+function describeRun(a11yEnabled: boolean): string {
+  const [reports, details] = a11yEnabled
+    ? [
+        'the failing stories and accessibility violation reports',
+        'passing stories and accessibility warnings',
+      ]
+    : ['the failing stories', 'passing stories'];
+  return [
+    'Run story tests.',
+    'Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.',
+    `Results will include ${reports}. The reporter argument sets how much they say about ${details}.`,
+    ...(a11yEnabled
+      ? [
+          'For visual/design accessibility violations (for example color contrast), ask the user before changing styles.',
+        ]
+      : []),
+  ].join('\n');
+}
+
+// An MCP client is an agent, even when a person started the server that answers it.
+function getDefaultReporter(ctx: ToolsetCtx): TestReporter {
+  return ctx.transport === 'mcp' || detectAgent() ? 'minimal' : 'default';
 }
 
 /**
  * The report for a run that reached a verdict. A run that never got one — a channel error, a
  * cancellation — reports nothing, so the event counts runs whose numbers mean something.
  */
-function runTelemetry(data: TestRunData, input: RunInput): ToolsetTelemetryReport | undefined {
+function runTelemetry(
+  data: TestRunData,
+  input: RunInput,
+  reporter: TestReporter
+): ToolsetTelemetryReport | undefined {
   const inputStoryCount = input.stories?.length ?? 0;
   const inputFileCount = input.files?.length ?? 0;
   const changed = input.changed ? { changed: true } : {};
@@ -246,6 +290,7 @@ function runTelemetry(data: TestRunData, input: RunInput): ToolsetTelemetryRepor
   if (data.status === 'no-stories') {
     return {
       payload: {
+        reporter,
         runA11y: data.a11y,
         inputStoryCount,
         inputFileCount,
@@ -265,6 +310,7 @@ function runTelemetry(data: TestRunData, input: RunInput): ToolsetTelemetryRepor
 
   return {
     payload: {
+      reporter,
       runA11y: data.a11y,
       inputStoryCount,
       inputFileCount,
@@ -305,6 +351,7 @@ async function getChangedStories(ctx: ToolsetCtx, since?: string): Promise<Chang
   );
   return {
     storyIds: data.stories.map((story) => story.storyId),
+    storyFiles: [...new Set(data.stories.map((story) => story.importPath))],
     changedConfigFiles: data.changedConfigFiles,
     pendingFiles: [...data.unindexedStoryFiles, ...data.pendingFiles],
   };
@@ -336,11 +383,12 @@ export function createTestToolset({
         input: runInputSchema,
         positional: 'files',
         title: 'Run Storybook tests',
-        description: (ctx) => describeRun(a11yEnabled, ctx),
+        description: () => describeRun(a11yEnabled),
         handler: async (
           input,
           ctx
         ): Promise<ToolsetOutcome<TestRunSuccessData, TestRunFailureData>> => {
+          const reporter = input.reporter ?? getDefaultReporter(ctx);
           const done = await queue.wait();
           try {
             const output = await runStoryTests({
@@ -353,8 +401,8 @@ export function createTestToolset({
               a11y: input.a11y,
             });
             const data: TestRunData = { ...output, a11y: input.a11y };
-            const markdown = formatTestRun(data, ctx, { a11yEnabled });
-            const telemetry = runTelemetry(data, input);
+            const markdown = formatTestRun(data, ctx, { a11yEnabled, reporter });
+            const telemetry = runTelemetry(data, input, reporter);
             return isFailedRun(data)
               ? { ok: false, data, markdown, telemetry }
               : { ok: true, data, markdown, telemetry };

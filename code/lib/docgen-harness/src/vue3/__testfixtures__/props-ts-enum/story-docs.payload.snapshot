@@ -20,7 +20,7 @@ import TsEnumProps from './TsEnumProps.vue';
 </script>
 
 <template>
-  <TsEnumProps⟦attr level ~" "⟫ :level="1"⟧⟦props * except=["level","default"] ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="TsEnumProps"⟫ />⟧
+  <TsEnumProps⟦attr level ~" "⟫ :level="1"⟧⟦props * except=["level","default"] separator=" " ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="TsEnumProps" closing=" />"⟫ />⟧
 </template>",
       "warning": "Incomplete snippet: `severity: Severity.Warning` could not be resolved statically.",
     },

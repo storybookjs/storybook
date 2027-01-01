@@ -64,5 +64,11 @@ export function createViteChangeDetectionAdapter(server: ViteDevServer): ChangeD
         server.watcher.off('all', onAll);
       };
     },
+
+    watchFiles(paths) {
+      if (paths.length > 0) {
+        server.watcher.add([...paths]);
+      }
+    },
   };
 }

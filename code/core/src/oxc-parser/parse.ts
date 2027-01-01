@@ -13,9 +13,9 @@ const MAX_PARSE_SIZE = 2_000_000;
 
 /**
  * Extracts literal-string import edges and the re-exports from a JS/TS/JSX/TSX source file
- * using oxc-parser. Type-only imports and re-exports are edges too: they are erased at runtime,
- * but a props type lives in the file they name, and docgen has to hear that file change.
- * Non-literal dynamic-import specifiers are skipped. Throws {@link OxcParseError} when the
+ * using oxc-parser. Type-only imports and re-exports are edges too: the graph tracks a file's
+ * type dependencies, not only its runtime ones. Non-literal dynamic-import specifiers are
+ * skipped. Throws {@link OxcParseError} when the
  * parser fails or returns no module info; callers should catch and treat such files as
  * opaque-leaf.
  */

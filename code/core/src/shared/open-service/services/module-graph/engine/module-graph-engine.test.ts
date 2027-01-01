@@ -479,6 +479,25 @@ describe('ModuleGraphEngine', () => {
     expect(service.hasGraph()).toBe(false);
   });
 
+  it('asks the adapter to watch files the graph depends on', async () => {
+    const reverseIndex = buildReverseIndex([
+      ['/repo/../packages/ds/Button.types.ts', '/repo/src/Button.stories.tsx', 1],
+    ]);
+    installDependencyGraphMocks(reverseIndex);
+    const { service, adapter } = setup({
+      storyIndex: createStoryIndex([
+        { storyId: 'button--primary', importPath: './src/Button.stories.tsx', title: 'Button' },
+      ]),
+    });
+    const watchFiles = vi.fn();
+    adapter.watchFiles = watchFiles;
+
+    service.start(adapter);
+    await vi.runAllTimersAsync();
+
+    expect(watchFiles).toHaveBeenCalledWith(['/repo/../packages/ds/Button.types.ts']);
+  });
+
   it('fires onUnavailable when the adapter reports a startup failure', async () => {
     installDependencyGraphMocks(buildReverseIndex([]));
 

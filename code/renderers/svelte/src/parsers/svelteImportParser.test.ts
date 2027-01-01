@@ -156,10 +156,10 @@ describe('svelteImportParser', () => {
     expect(edges).toEqual([]);
   });
 
-  it('forwards type-only import filtering to parseScriptWithOxc (no special-casing)', async () => {
+  it('forwards type-only imports to parseScriptWithOxc (no special-casing)', async () => {
     // svelteImportParser does not know about type-only imports — that's oxc's job. We
     // assert here that the parser hands the script verbatim to parseScriptWithOxc and
-    // returns exactly what oxc reports, so type-only filtering is preserved end to end.
+    // returns exactly what oxc reports, including type-only imports.
     const source = [
       `<script lang="ts">`,
       `  import type { Writable } from 'svelte/store';`,

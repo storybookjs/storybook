@@ -35,3 +35,11 @@ declare module 'next/dist/compiled/react' {
 declare module 'next/config' {
   export function setConfig(configValue: unknown): void;
 }
+
+declare module 'sb-original/react/jsx-runtime' {
+  export * from 'react/jsx-runtime';
+}
+
+declare module 'sb-original/react/jsx-dev-runtime' {
+  export * from 'react/jsx-dev-runtime';
+}

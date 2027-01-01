@@ -36,6 +36,16 @@ const config: BuildEntries = {
         exportEntries: ['./router.mock'],
         entryPoint: './src/export-mocks/router/index.ts',
       },
+      {
+        exportEntries: ['./rsc/jsx-runtime'],
+        entryPoint: './src/rsc/jsx-runtime.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./rsc/jsx-dev-runtime'],
+        entryPoint: './src/rsc/jsx-dev-runtime.ts',
+        dts: false,
+      },
     ],
     node: [
       {

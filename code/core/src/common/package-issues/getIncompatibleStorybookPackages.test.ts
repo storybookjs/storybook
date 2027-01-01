@@ -124,6 +124,53 @@ describe('checkPackageCompatibility', () => {
     );
   });
 
+  it('flags @storybook/test-runner as incompatible on Storybook 11+ even if its peerDependencies include 11', async () => {
+    vi.mocked(packageManagerMock.getModulePackageJSON).mockResolvedValueOnce({
+      name: '@storybook/test-runner',
+      version: '0.24.5',
+      homepage: 'https://github.com/storybookjs/test-runner#readme',
+      peerDependencies: {
+        storybook: '^0.0.0-0 || ^10.0.0 || ^11.0.0-0',
+      },
+    });
+
+    const result = await checkPackageCompatibility('@storybook/test-runner', {
+      currentStorybookVersion: '11.0.0-rc.3',
+      packageManager: packageManagerMock,
+    });
+
+    expect(result).toEqual({
+      packageName: '@storybook/test-runner',
+      packageVersion: '0.24.5',
+      homepage: 'https://github.com/storybookjs/test-runner#readme',
+      hasIncompatibleDependencies: true,
+      packageStorybookVersion: '<11.0.0',
+    });
+  });
+
+  it('keeps @storybook/test-runner compatible on Storybook 10', async () => {
+    vi.mocked(packageManagerMock.getModulePackageJSON).mockResolvedValueOnce({
+      name: '@storybook/test-runner',
+      version: '0.24.5',
+      peerDependencies: {
+        storybook: '^0.0.0-0 || ^10.0.0 || ^11.0.0-0',
+      },
+    });
+
+    const result = await checkPackageCompatibility('@storybook/test-runner', {
+      currentStorybookVersion: '10.6.9',
+      packageManager: packageManagerMock,
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        packageName: '@storybook/test-runner',
+        packageVersion: '0.24.5',
+        hasIncompatibleDependencies: false,
+      })
+    );
+  });
+
   it('returns that an addon is incompatible because it uses legacy consolidated packages', async () => {
     const packageName = '@storybook/addon-designs';
 

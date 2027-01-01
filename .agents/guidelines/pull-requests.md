@@ -3,7 +3,10 @@
 This document is canonical for what a Storybook pull request needs before it can merge.
 `AGENTS.md` owns the pointer to this file.
 
-All PRs target `next`, not `main`.
+PRs target `next`, not `main`.
+Maintainers cherry-pick fixes into `main` as part of the release process, so a PR targets `main` only when it is specific to the current release.
+The other exception is a stacked PR, which targets the unmerged branch it builds on.
+Danger fails a PR that targets `main` or a release branch and warns on any other base than `next`, unless the author is an `OWNER` or `MEMBER`; see `checkTargetBranch` in [`scripts/dangerfile.ts`](../../scripts/dangerfile.ts).
 
 The `Danger` status check validates PR metadata, not the diff.
 It reads only the title, body, labels, and reviews, and it executes `scripts/dangerfile.ts` from the base branch, so nothing committed inside a PR can change that PR's own Danger result.

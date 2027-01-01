@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +19,7 @@ import {
 
 vi.mock('empathic/find', () => ({
   up: vi.fn(),
+  any: vi.fn(),
 }));
 
 vi.mock('storybook/internal/node-logger', { spy: true });
@@ -42,17 +44,32 @@ describe('extractEslintInfo', () => {
   } satisfies Partial<JsPackageManager>;
 
   beforeEach(() => {
-    vi.mocked(find).up.mockClear();
+    vi.mocked(find).up.mockReset();
+    vi.mocked(find).any.mockReset();
     mockPackageManager.getAllDependencies.mockClear();
   });
 
   it('should find ESLint config file with supported extension', async () => {
-    vi.mocked(find).up.mockImplementation((fileName) => {
-      return String(fileName) === '.eslintrc.js' ? String(fileName) : undefined;
-    });
+    vi.mocked(find).any.mockImplementation((names) =>
+      names.find((name) => name === '.eslintrc.js')
+    );
 
     const result = findEslintFile(process.cwd());
     expect(result).toBe('.eslintrc.js');
+  });
+
+  it('should prefer the config closest to the project over one higher up', () => {
+    const dirs = [join('repo', 'packages', 'app'), 'repo'];
+    const files = [
+      join('repo', 'eslint.config.mjs'),
+      join('repo', 'packages', 'app', 'eslint.config.js'),
+    ];
+    const findFirst = (names: string[]) =>
+      dirs.flatMap((dir) => names.map((name) => join(dir, name))).find((f) => files.includes(f));
+    vi.mocked(find).up.mockImplementation((name) => findFirst([name]));
+    vi.mocked(find).any.mockImplementation(findFirst);
+
+    expect(findEslintFile(dirs[0])).toBe(join('repo', 'packages', 'app', 'eslint.config.js'));
   });
 
   it('should return undefined if no ESLint config file is found', async () => {
@@ -100,8 +117,8 @@ describe('extractEslintInfo', () => {
       operationDir: '/some/path',
     };
 
-    vi.mocked(find).up.mockImplementation((fileName) =>
-      String(fileName) === '.eslintrc.js' ? String(fileName) : undefined
+    vi.mocked(find).any.mockImplementation((names) =>
+      names.find((name) => name === '.eslintrc.js')
     );
 
     const result = await extractEslintInfo(mockPackageManager as any);

@@ -41,13 +41,12 @@ export const findEslintFile = (instanceDir: string) => {
     }
   }
 
-  // Find supported ESLint config files
+  // Find the ESLint config closest to the project, preferring flat configs
   for (const prefix of filePrefixes) {
-    for (const ext of SUPPORTED_ESLINT_EXTENSIONS) {
-      const file = find.up(`${prefix}.${ext}`, { cwd: instanceDir, last: getProjectRoot() });
-      if (file) {
-        return file;
-      }
+    const names = SUPPORTED_ESLINT_EXTENSIONS.map((ext) => `${prefix}.${ext}`);
+    const file = find.any(names, { cwd: instanceDir, last: getProjectRoot() });
+    if (file) {
+      return file;
     }
   }
 

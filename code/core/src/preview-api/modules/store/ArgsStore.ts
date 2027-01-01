@@ -1,26 +1,92 @@
-import type { ArgTypes, PreparedStory } from 'storybook/internal/types';
+import type { ArgTypes, PreparedStory, SBType, StrictArgTypes } from 'storybook/internal/types';
 import type { Args, StoryId } from 'storybook/internal/types';
 
+import { mapValues, omit } from 'es-toolkit/object';
+
+import { getService } from '../../../shared/open-service/preview.ts';
 import { DEEPLY_EQUAL, combineArgs, deepDiff, mapArgsToTypes, validateOptions } from './args.ts';
-import { inferArgTypes } from './inferArgTypes.ts';
+import { mergeDocgenArgTypes } from './mergeDocgenArgTypes.ts';
 
 function deleteUndefined(obj: Record<string, any>) {
   Object.keys(obj).forEach((key) => obj[key] === undefined && delete obj[key]);
   return obj;
 }
 
+const getDocgenArgTypes = (story: PreparedStory<any>): StrictArgTypes | undefined => {
+  if (!story.componentId) {
+    return undefined;
+  }
+
+  try {
+    return getService('core/docgen', { internal: true }).queries.docgen.get({
+      id: story.componentId,
+    })?.argTypes;
+  } catch {
+    return undefined;
+  }
+};
+
+const describesValue = (type?: SBType): boolean => {
+  switch (type?.name) {
+    case 'array':
+      return describesValue(type.value);
+    case 'object':
+      return (
+        !!type.value &&
+        Object.keys(type.value).length > 0 &&
+        Object.values(type.value).every(describesValue)
+      );
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'enum':
+    case 'function':
+    case 'symbol':
+      return true;
+    default:
+      return false;
+  }
+};
+
+// A docgen type that only names an interface or a union must not replace what the story says about
+// an arg. Props the story does not mention keep that type, so `mapArgsToTypes` still rejects
+// structured URL values for them.
+const withoutVagueTypes = (
+  story: PreparedStory<any>,
+  docgenArgTypes?: StrictArgTypes
+): ArgTypes | undefined => {
+  if (!docgenArgTypes) {
+    return undefined;
+  }
+
+  const storyArgTypes = story.argTypes ?? {};
+  const storyInitialArgs = story.initialArgs ?? {};
+
+  return mapValues(docgenArgTypes, (argType, name) => {
+    const isKnownToStory =
+      Object.hasOwn(storyArgTypes, name) || Object.hasOwn(storyInitialArgs, name);
+    // `inferArgTypes` would type a Date as an empty object.
+    const isUntypedDate = storyInitialArgs[name] instanceof Date && !storyArgTypes[name]?.type;
+    return isKnownToStory && !isUntypedDate && !describesValue(argType.type)
+      ? omit(argType, ['type'])
+      : argType;
+  });
+};
+
 /**
  * Both validation passes below drop args they have no `argType` for, so every arg needs one.
  *
  * `prepareStory` skips the inference pass under server docgen to keep `argTypes` annotation-only
- * for `mergeServiceArgTypes`, which leaves plain `args` without a type. Inferring here restores the
- * types those passes need without putting them back on the story.
+ * for `mergeServiceArgTypes`, which leaves plain `args` and component-only props without a type.
+ * Reading the live `core/docgen` service state and normalizing via `mergeDocgenArgTypes` restores
+ * the types and enum `options` those passes need without putting them back on the story.
  */
-const argTypesForValidation = (story: PreparedStory<any>): ArgTypes =>
+export const argTypesForValidation = (story: PreparedStory<any>): ArgTypes =>
   globalThis.FEATURES?.docgenServer
-    ? inferArgTypes({
-        id: story.id,
-        argTypes: story.argTypes,
+    ? mergeDocgenArgTypes({
+        docgenArgTypes: withoutVagueTypes(story, getDocgenArgTypes(story)),
+        customArgTypes: story.argTypes,
+        storyId: story.id,
         initialArgs: story.initialArgs,
       })
     : story.argTypes;

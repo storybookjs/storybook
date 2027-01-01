@@ -84,6 +84,25 @@ describe('mapArgsToTypes', () => {
     });
   });
 
+  it('omits arrays without any compatible item', () => {
+    const otherArrayType: SBType = { name: 'array', value: otherUnionType };
+    expect(
+      mapArgsToTypes(
+        { a: [{ foo: 'bar' }], b: [] },
+        { a: { type: otherArrayType }, b: { type: otherArrayType } }
+      )
+    ).toStrictEqual({ b: [] });
+  });
+
+  it('keeps compatible items at their original indices when patching an array', () => {
+    const type: SBType = { name: 'array', value: otherUnionType };
+    const delta = mapArgsToTypes({ a: [{ foo: 'bar' }, 'small'] }, { a: { type } });
+    expect(delta).toStrictEqual({ a: [, 'small'] });
+    expect(combineArgs({ a: ['first', 'second'] }, delta)).toStrictEqual({
+      a: ['first', 'small'],
+    });
+  });
+
   it('omits functions', () => {
     expect(mapArgsToTypes({ a: 'something' }, { a: { type: functionType } })).toStrictEqual({});
   });

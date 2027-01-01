@@ -29,6 +29,7 @@ import type {
   Args,
   Globals,
   ModuleImportFn,
+  PreparedStory,
   ProjectAnnotations,
   Renderer,
   StoryId,
@@ -39,7 +40,9 @@ import type {
 import invariant from 'tiny-invariant';
 
 import { Tag } from '../../../shared/constants/tags.ts';
+import { getService } from '../../../shared/open-service/preview.ts';
 import { isMdxEntry } from '../../../shared/utils/story-index-filters.ts';
+import { argTypesForValidation } from '../store/ArgsStore.ts';
 import type { StorySpecifier } from '../store/StoryIndexStore.ts';
 import type { MaybePromise } from './Preview.tsx';
 import { Preview } from './Preview.tsx';
@@ -54,6 +57,8 @@ import { setupContentResizeBroadcast } from './setupContentResizeBroadcast.ts';
 import { setupStoryFreezer } from './setupStoryFreezer.ts';
 
 const globalWindow = globalThis;
+
+export const DOCGEN_PERSISTED_ARGS_TIMEOUT_MS = 5_000;
 
 /** Whether the preview runs inside a frame of the manager, which navigates landmarks on F6. */
 function isEmbedded() {
@@ -480,6 +485,13 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     if (persistedArgs && isStoryRender(render)) {
       invariant(!!render.story);
+      if (this.shouldLoadDocgenForPersistedArgs(render.story, persistedArgs)) {
+        await this.loadDocgenForPersistedArgs(render.story);
+        if (isSuperseded()) {
+          if (!render.torndown) await this.teardownRender(render);
+          return;
+        }
+      }
       this.storyStoreValue.args.updateFromPersisted(render.story, persistedArgs);
     }
 
@@ -666,5 +678,43 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     this.view.showErrorDisplay({ message: title, stack: description });
     logger.error(`Error rendering story ${title}: ${description}`);
+  }
+
+  private shouldLoadDocgenForPersistedArgs(
+    story: PreparedStory<TRenderer>,
+    persistedArgs: Args
+  ): boolean {
+    if (!globalThis.FEATURES?.docgenServer || !story.componentId) {
+      return false;
+    }
+
+    const knownArgTypes = argTypesForValidation(story);
+    return Object.keys(persistedArgs).some((key) => !(key in knownArgTypes));
+  }
+
+  private async loadDocgenForPersistedArgs(story: PreparedStory<TRenderer>): Promise<void> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const docgenService = getService('core/docgen', { internal: true });
+      if (docgenService.queries.docgen.get({ id: story.componentId })) {
+        return;
+      }
+
+      await Promise.race([
+        docgenService.queries.docgen.loaded({ id: story.componentId }),
+        new Promise<void>((resolve) => {
+          timeoutId = setTimeout(() => {
+            logger.debug(`Timed out waiting for server docgen argTypes for '${story.componentId}'`);
+            resolve();
+          }, DOCGEN_PERSISTED_ARGS_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (err) {
+      logger.debug('Failed to load server docgen argTypes for persisted args', err);
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+    }
   }
 }

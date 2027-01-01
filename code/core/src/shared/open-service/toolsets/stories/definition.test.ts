@@ -248,12 +248,28 @@ describe('stories.preview', () => {
         { storyId: 'button--primary', props: { label: 'Hello' } },
       ]);
 
+      const instructions = `Some previews open without props or globals that the URL cannot encode. To show these values, write a story that sets them.
+
+These preview links are for iterating or sharing a specific story — they are not how a browse request or a requested review ends. The npx storybook tools review create tool is available in this session: when the user (or the agent instructions of the project) asked for a review, or the user asked to see a set of stories, create the review with **npx storybook tools review create** and link that instead.`;
+      expect(outcome.data).toEqual({
+        stories: [
+          {
+            title: 'Button',
+            name: 'Primary',
+            previewUrl,
+            omittedProps: ['label', 'hint'],
+            omittedGlobals: ['greeting'],
+          },
+          { title: 'Button', name: 'Primary', previewUrl: `${previewUrl}&args=label:Hello` },
+        ],
+        instructions,
+      });
       expect(outcome.markdown).toEqual([
         `${previewUrl}
 
-This URL opens the story without the props \`label\`, \`hint\` and globals \`greeting\`, which cannot go into a URL: text there is limited to the letters a-z, digits, spaces, \`_\` and \`-\`. To show them, write a story that sets them.`,
+This URL opens the story without the props \`label\`, \`hint\` and globals \`greeting\`, which it cannot encode.`,
         `${previewUrl}&args=label:Hello`,
-        expect.any(String),
+        instructions,
       ]);
     });
 

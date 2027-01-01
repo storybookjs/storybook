@@ -228,14 +228,14 @@ describe('MCP Endpoint E2E Tests', () => {
 				                    "type": "string",
 				                  },
 				                  "omittedGlobals": {
-				                    "description": "Globals that cannot go into a URL. The preview opens without them.",
+				                    "description": "Top-level globals whose whole value the URL cannot encode. The preview opens without them.",
 				                    "items": {
 				                      "type": "string",
 				                    },
 				                    "type": "array",
 				                  },
 				                  "omittedProps": {
-				                    "description": "Props that cannot go into a URL. The preview opens without them.",
+				                    "description": "Top-level props whose whole value the URL cannot encode. The preview opens without them.",
 				                    "items": {
 				                      "type": "string",
 				                    },

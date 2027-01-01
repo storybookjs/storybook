@@ -11,8 +11,11 @@ export type PreviewStoriesParams = {
   stories: PreviewStoryInput[];
 };
 
-function keysOmittedFromUrl(values: Record<string, unknown>): string[] {
-  return Object.keys(values).filter((key) => !buildArgsParam({}, { [key]: values[key] }));
+function encodeForUrl(values: Record<string, unknown> = {}) {
+  return {
+    param: buildArgsParam({}, values),
+    omitted: Object.keys(values).filter((key) => !buildArgsParam({}, { [key]: values[key] })),
+  };
 }
 
 /**
@@ -38,28 +41,24 @@ export function previewStories({
     }
 
     const indexEntry = story.entry;
-    const { props = {}, globals = {} } = story.input;
+    const args = encodeForUrl(story.input.props);
+    const globals = encodeForUrl(story.input.globals);
     let previewUrl = `${origin}/?path=/story/${indexEntry.id}`;
 
-    const argsParam = buildArgsParam({}, props);
-    if (argsParam) {
-      previewUrl += `&args=${argsParam}`;
+    if (args.param) {
+      previewUrl += `&args=${args.param}`;
     }
 
-    const globalsParam = buildArgsParam({}, globals);
-    if (globalsParam) {
-      previewUrl += `&globals=${globalsParam}`;
+    if (globals.param) {
+      previewUrl += `&globals=${globals.param}`;
     }
-
-    const omittedProps = keysOmittedFromUrl(props);
-    const omittedGlobals = keysOmittedFromUrl(globals);
 
     result.push({
       title: indexEntry.title,
       name: indexEntry.name,
       previewUrl,
-      ...(omittedProps.length > 0 && { omittedProps }),
-      ...(omittedGlobals.length > 0 && { omittedGlobals }),
+      ...(args.omitted.length > 0 && { omittedProps: args.omitted }),
+      ...(globals.omitted.length > 0 && { omittedGlobals: globals.omitted }),
     });
   }
 

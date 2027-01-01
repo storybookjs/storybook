@@ -304,3 +304,22 @@ export const WithVisibilityCallback = meta.story({
     children: <Trigger>Hover me!</Trigger>,
   },
 });
+
+export const PositionedOnKeyboardFocus = meta.story({
+  args: {
+    tooltip: <TooltipNote note="Positioned tooltip" />,
+    children: <Trigger>Focus me</Trigger>,
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByText('Focus me');
+    await userEvent.keyboard('{ArrowRight}');
+    trigger.focus();
+    const tooltip = await screen.findByText('Positioned tooltip');
+    await waitFor(() => expect(tooltip).toBeVisible());
+    const rect = tooltip.getBoundingClientRect();
+    // Regression test for #37132: the tooltip must not paint at the
+    // top-left corner before React Aria has positioned it.
+    expect(rect.left).toBeGreaterThan(10);
+    expect(rect.top).toBeGreaterThan(10);
+  },
+});

@@ -113,7 +113,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
       this: any,
       { globals, storyGlobals, userGlobals }: GlobalsUpdatedPayload
     ) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
 
       if (!ref) {
         updateGlobals({ globals, storyGlobals, userGlobals });
@@ -129,7 +131,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
   provider.channel?.on(
     SET_GLOBALS,
     function handleSetGlobals(this: any, { globals, globalTypes }: SetGlobalsPayload) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       const currentUserGlobals = store.getState()?.userGlobals;
 
       if (!ref) {

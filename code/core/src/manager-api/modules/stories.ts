@@ -1157,7 +1157,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         [k: string]: any;
       }
     ) {
-      const { sourceType } = getEventMetadata(this, fullAPI)!;
+      const sourceType = getEventMetadata(this, fullAPI)?.sourceType;
 
       if (sourceType === 'local') {
         const state = store.getState();
@@ -1226,12 +1226,14 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   // the preview.js file or the index to load). Once it has a selection, it will render its own
   // preparing spinner.
   provider.channel?.on(CURRENT_STORY_WAS_SET, function handler(this: any) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     api.setPreviewInitialized(ref);
   });
 
   provider.channel?.on(STORY_CHANGED, function handler(this: any) {
-    const { sourceType } = getEventMetadata(this, fullAPI)!;
+    const sourceType = getEventMetadata(this, fullAPI)?.sourceType;
 
     if (sourceType === 'local') {
       const options = api.getCurrentParameter('options');
@@ -1245,7 +1247,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     STORY_PREPARED,
     function handler(this: any, { id, ...update }: StoryPreparedPayload) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       api.updateStory(id, { ...update, prepared: true }, ref);
 
       if (!ref) {
@@ -1263,7 +1267,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     STORY_FINISHED,
     function handler(this: any, { storyId: finishedStoryId }: StoryFinishedPayload) {
-      const { sourceType } = getEventMetadata(this, fullAPI)!;
+      const sourceType = getEventMetadata(this, fullAPI)?.sourceType;
       if (sourceType !== 'local') {
         return;
       }
@@ -1294,13 +1298,17 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     DOCS_PREPARED,
     function handler(this: any, { id, ...update }: DocsPreparedPayload) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       api.updateStory(id, { ...update, prepared: true }, ref);
     }
   );
 
   provider.channel?.on(SET_INDEX, function handler(this: any, index: API_PreparedStoryIndex) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
 
     if (!ref) {
       api.setIndex(index);
@@ -1312,7 +1320,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   });
 
   provider.channel?.on(SELECT_STORY, function handler(this: any, rawPayload: SelectStoryEvent) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     const payload = normalizeSelectStoryPayload(rawPayload);
 
     if ('storyId' in payload) {
@@ -1332,13 +1342,17 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       this: any,
       { storyId, args }: { storyId: StoryId; args: Args }
     ) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       api.updateStory(storyId, { args }, ref);
     }
   );
 
   provider.channel?.on(CONFIG_ERROR, function handleConfigError(this: any) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     // Show the error document instead of a spinner, but do not reuse it on retry.
     if (!ref) api.setPreviewInitialized();
     else if (!ref.indexAccessDenied)
@@ -1346,7 +1360,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   });
 
   provider.channel?.on(STORY_MISSING, function handleConfigError(this: any, err: any) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     api.setPreviewInitialized(ref);
   });
 

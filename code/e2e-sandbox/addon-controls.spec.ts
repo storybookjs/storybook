@@ -65,6 +65,37 @@ test.describe('addon-controls', () => {
     await expect(button).toContainText('Button');
   });
 
+  test('Docs history shows the reset story without story args in the URL', async ({ page }) => {
+    await page.goto(`${storybookUrl}?path=/story/example-button--primary`);
+    const sbPage = new SbPage(page, expect);
+    await sbPage.waitUntilLoaded();
+    await sbPage.viewAddonPanel('Controls');
+
+    const label = sbPage.panelContent().locator('textarea[name=label]');
+    await label.fill('Edited');
+    await expect(page).toHaveURL((url) => url.searchParams.get('args') === 'label:Edited');
+
+    await sbPage.navigateToStory('example/button', 'docs');
+    const primary = sbPage.previewRoot().locator('#anchor--primary--example-button--primary');
+    await expect(primary.getByRole('button', { name: 'Edited' })).toBeVisible();
+
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Controls');
+    await expect(label).toHaveValue('Edited');
+    await expect(page).toHaveURL((url) => url.searchParams.get('args') === 'label:Edited');
+    await sbPage.panelContent().getByRole('button', { name: 'Reset controls' }).click();
+    await expect(label).toHaveValue('Button');
+    await expect(page).toHaveURL((url) => !url.searchParams.has('args'));
+
+    await page.goBack();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('path') === '/docs/example-button--docs' &&
+        !url.searchParams.has('args')
+    );
+    await expect(primary.getByRole('button', { name: 'Button', exact: true })).toBeVisible();
+  });
+
   test('should apply controls automatically when passed via url', async ({ page }) => {
     await page.goto(`${storybookUrl}?path=/story/example-button--primary&args=label:Hello+world`);
 

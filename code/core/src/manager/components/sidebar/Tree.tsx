@@ -88,12 +88,19 @@ const TreeWrapper = styled.div({
 });
 
 // Without CSS anchor positioning the note cannot follow the focused row, so it only renders
-// where that works. `anchors-visible` keeps it off screen while the row is scrolled past the
-// visible band; the render gate on keyboard focus hides it the rest of the time.
+// where that works. `position-visibility` keeps it off screen while the row is scrolled past the
+// visible band; the render gate on keyboard focus hides it the rest of the time. Chrome renamed
+// `anchors-visible` to `anchor-visible`, so prefer the new value and fall back to the old one.
 const supportsAnchorPositioning =
   typeof CSS !== 'undefined' &&
   !!CSS.supports?.('anchor-name: --sb-probe') &&
-  !!CSS.supports?.('position-visibility: anchors-visible');
+  (!!CSS.supports?.('position-visibility: anchor-visible') ||
+    !!CSS.supports?.('position-visibility: anchors-visible'));
+
+const anchorVisibilityValue =
+  typeof CSS !== 'undefined' && CSS.supports?.('position-visibility: anchor-visible')
+    ? 'anchor-visible'
+    : 'anchors-visible';
 
 const FocusTooltipNote = styled(TooltipNote)({
   marginBlockStart: 8,
@@ -102,7 +109,7 @@ const FocusTooltipNote = styled(TooltipNote)({
   zIndex: 2,
   positionAnchor: '--focused-treenode',
   positionArea: 'span-x-start y-end',
-  positionVisibility: 'anchors-visible',
+  positionVisibility: anchorVisibilityValue,
 });
 
 interface TreeProps {
@@ -125,7 +132,7 @@ export const Tree = React.memo<TreeProps>(function Tree({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const treeWrapperRef = useRef<HTMLDivElement>(null);
-  // The sidebar's one scroll area, shared with every other tree block.
+  // The sidebar's one scroll area, shared with every tree block.
   const scrollerRef = useContext(ScrollAreaContext);
   const api = useStorybookApi();
   const { isMobile } = useLayout();

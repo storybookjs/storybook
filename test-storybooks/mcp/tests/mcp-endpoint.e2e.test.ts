@@ -525,7 +525,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				          "type": "array",
 				        },
 				        "collections": {
-				          "description": "Groups of stories to show in the review, most relevant first. Prefer 2-5 groups.",
+				          "description": "Groups of stories to show in the review, most relevant first. Prefer 2-5 groups. At least one.",
 				          "items": {
 				            "properties": {
 				              "rationale": {
@@ -533,7 +533,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				                "type": "string",
 				              },
 				              "storyIds": {
-				                "description": "Story IDs that represent this collection (e.g. "button--primary"). The page renders exactly these.",
+				                "description": "Story IDs that represent this collection (e.g. "button--primary"). The page renders exactly these. At least one.",
 				                "items": {
 				                  "type": "string",
 				                },

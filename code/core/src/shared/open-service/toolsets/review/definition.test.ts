@@ -98,12 +98,18 @@ describe('review.create', () => {
   });
 
   it.each([
-    ['no collections', []],
-    ['a collection without stories', [{ title: 'Primary', rationale: 'edited', storyIds: [] }]],
-  ])('rejects a review with %s', (_case, collections) => {
+    ['no collections', [], 'collections'],
+    [
+      'a collection without stories',
+      [{ title: 'Primary', rationale: 'edited', storyIds: [] }],
+      'collections.0.storyIds',
+    ],
+  ])('rejects a review with %s', (_case, collections, path) => {
     const result = v.safeParse(reviewToolset.methods.create.input, { ...input, collections });
 
-    expect(result.issues?.map((issue) => issue.type)).toEqual(['min_length']);
+    expect(result.issues?.map((issue) => [issue.type, v.getDotPath(issue)])).toEqual([
+      ['min_length', path],
+    ]);
   });
 
   it('builds one review URL whether or not the origin ends in a slash', async () => {

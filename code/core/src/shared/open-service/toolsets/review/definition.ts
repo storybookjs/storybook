@@ -29,7 +29,7 @@ const reviewCollectionSchema = v.object({
     v.array(v.string()),
     v.minLength(1),
     v.description(
-      'Story IDs that represent this collection (e.g. "button--primary"). The page renders exactly these.'
+      'Story IDs that represent this collection (e.g. "button--primary"). The page renders exactly these. At least one.'
     )
   ),
 });
@@ -51,7 +51,7 @@ const reviewCreateInputSchema = v.strictObject({
     v.array(reviewCollectionSchema),
     v.minLength(1),
     v.description(
-      'Groups of stories to show in the review, most relevant first. Prefer 2-5 groups.'
+      'Groups of stories to show in the review, most relevant first. Prefer 2-5 groups. At least one.'
     )
   ),
   changedFiles: v.pipe(

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProjectType, installSkills } from 'storybook/internal/cli';
 import {
+  cache,
   HandledError,
   type JsPackageManager,
   loadMainConfig,
   updateProjectRecord,
   versions,
 } from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
 import {
   Feature,
@@ -203,6 +205,60 @@ describe('init: dependency installation', () => {
     >[0]);
 
     expect(result).toMatchObject({ shouldRunDev: true });
+  });
+});
+
+describe('init: steps after the install', () => {
+  const mockSteps = (copyTemplatesAfterInstall: () => Promise<void>) => {
+    const postInstall = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('expo failed'));
+    vi.mocked(executeGeneratorExecution).mockResolvedValue({
+      configDir: '.storybook',
+      storybookCommand: 'npm run storybook',
+      extraAddons: [],
+      skippedBaseGenerator: false,
+      shouldRunDev: undefined,
+      postInstall,
+      copyTemplatesAfterInstall,
+    });
+    return postInstall;
+  };
+
+  it('copies deferred templates after the install, and only warns when the generator hook fails', async () => {
+    const copyTemplatesAfterInstall = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const postInstall = mockSteps(copyTemplatesAfterInstall);
+
+    await initiateWith(Feature.ONBOARDING);
+
+    expect(copyTemplatesAfterInstall).toHaveBeenCalledOnce();
+    expect(copyTemplatesAfterInstall).toHaveBeenCalledAfter(
+      vi.mocked(executeDependencyInstallation)
+    );
+    expect(copyTemplatesAfterInstall).toHaveBeenCalledBefore(postInstall);
+    expect(logger.warn).toHaveBeenCalledWith('Post-install step failed: expo failed');
+    expect(updateProjectRecord).toHaveBeenCalled();
+    expect(cache.set).toHaveBeenCalledWith('onboarding-pending', true);
+  });
+
+  it('stops when the deferred templates cannot be copied', async () => {
+    const copyError = new Error('Cannot find @storybook/react-vite/package.json');
+    mockSteps(vi.fn().mockRejectedValue(copyError));
+
+    // Without a result, `initiate` does not start the dev server
+    await expect(initiateWith(Feature.ONBOARDING)).rejects.toBe(copyError);
+
+    expect(executeAddonConfiguration).not.toHaveBeenCalled();
+    expect(updateProjectRecord).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it('does not copy the deferred templates when the install fails', async () => {
+    const copyTemplatesAfterInstall = vi.fn<() => Promise<void>>();
+    mockSteps(copyTemplatesAfterInstall);
+    vi.mocked(executeDependencyInstallation).mockRejectedValue(new Error('install failed'));
+
+    await expect(initiateWith(Feature.ONBOARDING)).rejects.toThrow('install failed');
+
+    expect(copyTemplatesAfterInstall).not.toHaveBeenCalled();
   });
 });
 

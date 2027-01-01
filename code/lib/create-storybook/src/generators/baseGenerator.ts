@@ -17,7 +17,7 @@ import {
   optionalEnvToBoolean,
   versions,
 } from 'storybook/internal/common';
-import { prompt } from 'storybook/internal/node-logger';
+import { logger, prompt } from 'storybook/internal/node-logger';
 import { SupportedFramework, SupportedLanguage } from 'storybook/internal/types';
 
 import { dirname, join } from 'pathe';
@@ -167,6 +167,7 @@ export async function baseGenerator(
     componentsDestinationPath,
     webpackCompiler,
     installFrameworkPackages,
+    afterCopyTemplates,
   } = {
     ...defaultOptions,
     ...options,
@@ -311,6 +312,8 @@ export async function baseGenerator(
     });
   }
 
+  let copyTemplatesAfterInstall: (() => Promise<void>) | undefined;
+
   if (addComponents) {
     const templateLocation = hasFrameworkTemplates(framework) ? framework : renderer;
     invariant(templateLocation, `Could not find template location for ${framework} or ${renderer}`);
@@ -325,25 +328,43 @@ export async function baseGenerator(
         ? await communityFrameworks.version(templatePackage)
         : undefined;
 
-    await copyTemplateFiles({
-      templateLocation,
-      templateVersion,
-      packageManager: packageManager as any,
-      language,
-      destination,
-      commonAssetsDir: join(
-        dirname(fileURLToPath(import.meta.resolve('create-storybook/package.json'))),
-        'rendererAssets',
-        'common'
-      ),
-      features,
-    });
-
-    if (csfFactories) {
-      await rewriteCopiedStoryPreviewImports({
+    const copyTemplates = async () => {
+      await copyTemplateFiles({
+        templateLocation,
+        templateVersion,
+        packageManager: packageManager as any,
+        language,
         destination,
-        previewConfigPath,
+        commonAssetsDir: join(
+          dirname(fileURLToPath(import.meta.resolve('create-storybook/package.json'))),
+          'rendererAssets',
+          'common'
+        ),
+        features,
       });
+
+      if (csfFactories) {
+        await rewriteCopiedStoryPreviewImports({
+          destination,
+          previewConfigPath,
+        });
+      }
+
+      await afterCopyTemplates?.();
+    };
+
+    try {
+      await copyTemplates();
+    } catch (error) {
+      // Without an install, the download that just failed is the only source of the templates
+      if (npmOptions.skipInstall) {
+        throw error;
+      }
+      taskLog.message(`- Framework templates will be copied after dependencies are installed`);
+      logger.debug(
+        `Could not copy the framework templates before the install: ${error instanceof Error ? error.message : String(error)}`
+      );
+      copyTemplatesAfterInstall = copyTemplates;
     }
   }
 
@@ -353,5 +374,6 @@ export async function baseGenerator(
     configDir: storybookConfigFolder,
     storybookCommand: _options.storybookCommand,
     shouldRunDev: _options.shouldRunDev,
+    copyTemplatesAfterInstall,
   };
 }

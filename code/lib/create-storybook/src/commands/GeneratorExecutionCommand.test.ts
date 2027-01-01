@@ -77,6 +77,7 @@ describe('GeneratorExecutionCommand', () => {
       configDir: '.storybook',
       storybookCommand: undefined,
       shouldRunDev: undefined,
+      copyTemplatesAfterInstall: undefined,
     });
 
     vi.clearAllMocks();
@@ -128,6 +129,31 @@ describe('GeneratorExecutionCommand', () => {
 
       expect(baseGenerator).not.toHaveBeenCalled();
       expect(result).toMatchObject({ configDir: '.rnstorybook', shouldRunDev: false });
+    });
+
+    it('returns the deferred template copy apart from the hook of the generator', async () => {
+      const copyTemplatesAfterInstall = vi.fn();
+      const postInstall = vi.fn();
+      vi.mocked(baseGenerator).mockResolvedValue({
+        configDir: '.storybook',
+        storybookCommand: undefined,
+        shouldRunDev: undefined,
+        copyTemplatesAfterInstall,
+      });
+      vi.mocked(generatorRegistry.get).mockReturnValue({ ...mockGenerator, postInstall } as any);
+
+      const result = await command.execute({
+        projectType: ProjectType.REACT,
+        frameworkInfo: mockFrameworkInfo,
+        language: SupportedLanguage.TYPESCRIPT,
+        options: { packageManager: PackageManagerName.NPM },
+        selectedFeatures: new Set(),
+      });
+
+      expect(result.copyTemplatesAfterInstall).toBe(copyTemplatesAfterInstall);
+      await result.postInstall?.();
+      expect(postInstall).toHaveBeenCalledOnce();
+      expect(copyTemplatesAfterInstall).not.toHaveBeenCalled();
     });
 
     it('should throw error if generator not found', async () => {

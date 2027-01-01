@@ -42,8 +42,7 @@ export default defineGeneratorModule({
       shouldRunDev: false, // React Native needs additional manual steps to configure the project
     };
   },
-  postConfigure: async ({ packageManager }) => {
-    await reactNativeWebGeneratorModule.postConfigure();
+  postConfigure: ({ packageManager }) => {
     reactNativeGeneratorModule.postConfigure({ packageManager });
   },
   postInstall: async ({ packageManager }) => {

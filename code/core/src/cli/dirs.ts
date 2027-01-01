@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
+import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 
 import {
@@ -82,7 +83,11 @@ export async function getRendererDir(
   const errors: Error[] = [];
 
   try {
-    return resolvePackageDir(externalFramework, process.cwd());
+    // The parent has to be a file inside the project for its `node_modules` to be searched
+    return resolvePackageDir(
+      externalFramework,
+      pathToFileURL(join(process.cwd(), 'package.json')).href
+    );
   } catch (e) {
     invariant(e instanceof Error);
     errors.push(e);

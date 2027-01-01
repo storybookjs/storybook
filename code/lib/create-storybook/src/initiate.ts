@@ -161,6 +161,7 @@ export async function doInitiate(options: CommandOptions): Promise<
     extraAddons,
     skippedBaseGenerator,
     postInstall,
+    copyTemplatesAfterInstall,
   } = await executeGeneratorExecution({
     projectType,
     packageManager,
@@ -182,6 +183,10 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   // After dependencies are installed, we must not use the dependency collector anymore
   dependencyCollector = null;
+
+  // Set when the templates could not be fetched before the install. Later steps, such as the
+  // onboarding, expect the example stories, so a failure here stops init.
+  await copyTemplatesAfterInstall?.();
 
   // Generators may need to perform tasks once dependencies are installed (e.g. running a CLI that
   // ships with one of those dependencies). We skip it when the install was skipped, because the

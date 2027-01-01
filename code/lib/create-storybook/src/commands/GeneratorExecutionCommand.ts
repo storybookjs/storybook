@@ -134,6 +134,7 @@ export class GeneratorExecutionCommand {
         storybookCommand: frameworkOptions.storybookCommand,
         extraAddons: [],
         skippedBaseGenerator: true,
+        copyTemplatesAfterInstall: undefined,
         postInstall,
       };
     }

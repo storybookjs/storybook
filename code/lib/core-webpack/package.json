@@ -1,6 +1,6 @@
 {
   "name": "@storybook/core-webpack",
-  "version": "11.1.0-alpha.0",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook framework-agnostic API",
   "keywords": [
     "storybook"
@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "webpack": "5"
   },
   "peerDependencies": {

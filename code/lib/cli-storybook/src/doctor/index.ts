@@ -1,4 +1,10 @@
-import { JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
+import {
+  JsPackageManager,
+  formatPackageIssues,
+  getPackageIssues,
+  getProjectRelativePath,
+  mergePackageIssues,
+} from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
 import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
@@ -9,7 +15,6 @@ import { dedent } from 'ts-dedent';
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
 import { hasYarnPnpLoader } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
-import { formatPackageIssues, getPackageIssues, mergePackageIssues } from './getPackageIssues.ts';
 import {
   getOutdatedWorkspacePackages,
   getOutdatedWorkspacePackagesSummary,
@@ -251,7 +256,7 @@ export const doctor = async ({
       title: 'Configuration Error',
       message: reason.includes('No configuration files have been found')
         ? dedent`
-          Could not find or evaluate your Storybook main.js config directory at ${picocolors.blue(
+          Could not find or evaluate your Storybook main config in the config directory at ${picocolors.blue(
             configDir
           )} so the doctor command cannot proceed. You might be running this command in a monorepo or a non-standard project structure. If that is the case, please rerun this command by specifying the path to your Storybook config directory via the --config-dir option.
         `

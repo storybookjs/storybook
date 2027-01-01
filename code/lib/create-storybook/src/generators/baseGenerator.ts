@@ -26,7 +26,7 @@ import { dedent } from 'ts-dedent';
 
 import { createCommunityFrameworkResolver } from '../community-frameworks.ts';
 import { AddonService } from '../services/index.ts';
-import { configureMain, configurePreview } from './configure.ts';
+import { configureMain, configurePreview, getMainConfigFileName } from './configure.ts';
 import { rewriteCopiedStoryPreviewImports, supportsCsfFactories } from './csf-factories.ts';
 import type { FrameworkOptions, GeneratorOptions } from './types.ts';
 
@@ -275,7 +275,7 @@ export async function baseGenerator(
   const configurationFileExtension = language === SupportedLanguage.TYPESCRIPT ? 'ts' : 'js';
   const csfFactories = supportsCsfFactories(framework);
 
-  taskLog.message(`- Configuring main.${configurationFileExtension}`);
+  taskLog.message(`- Configuring ${getMainConfigFileName(language)}`);
   await configureMain({
     framework: frameworkPackagePath,
     frameworkOptions,

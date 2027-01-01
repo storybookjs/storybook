@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,7 +229,7 @@ describe('angular-to-angular-vite', () => {
     });
 
     // The Angular 21 prerequisite used to be read off the raw package.json specifier, which is not
-    // a version in any monorepo: `semver.coerce` returns null for `catalog:` and `workspace:`, and
+    // a version in any monorepo: `verkit.coerce` returns null for `catalog:` and `workspace:`, and
     // the specifier is missing entirely when `@angular/core` is declared in a workspace package the
     // CLI does not scan. Every one of these projects was told the migration had succeeded while it
     // had bailed out untouched, so these assert the migration actually happened.
@@ -316,7 +316,7 @@ describe('angular-to-angular-vite', () => {
           [ANGULAR_PACKAGE]: '^10.0.0',
           '@angular/core': declared,
         });
-        // The package manager really does hand `*` back: `semver.validRange('*')` is truthy, so
+        // The package manager really does hand `*` back: `verkit.normalizeRange('*')` is truthy, so
         // `getDeclaredVersionSpecifier` returns the declared range rather than null.
         mockAngularCore({ declared, resolved: declared });
 
@@ -1343,7 +1343,7 @@ export default { framework: { name: '${ANGULAR_VITE_PACKAGE}', options: {} } };`
         ]);
         added.forEach((specifier) => {
           const version = specifier.slice(specifier.lastIndexOf('@') + 1);
-          expect(semver.validRange(version)).not.toBeNull();
+          expect(verkit.normalizeRange(version)).not.toBeNull();
         });
         expect(logger.warn).toHaveBeenCalledWith(
           expect.stringContaining('`@angular/build`, `@angular/animations`')

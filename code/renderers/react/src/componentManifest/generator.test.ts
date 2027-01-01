@@ -25,7 +25,8 @@ type ManifestEntries = ManifestOptions['manifestEntries'];
 const createManifestOptions = (
   manifestEntries: ManifestEntries,
   options: Partial<ManifestOptions> = {}
-): ManifestOptions => ({ watch: false, manifestEntries, ...options }) as ManifestOptions;
+): ManifestOptions =>
+  ({ watch: false, configDir: '/app/.storybook', manifestEntries, ...options }) as ManifestOptions;
 
 const runManifests = (manifestEntries: ManifestEntries) =>
   manifests(undefined, createManifestOptions(manifestEntries));

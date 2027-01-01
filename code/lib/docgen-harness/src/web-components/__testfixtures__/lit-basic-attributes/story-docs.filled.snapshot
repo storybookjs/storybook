@@ -1,5 +1,5 @@
 {
-  "ArgsDefaultRender": "<lit-basic-attributes label="Default render &amp; &lt;changed>" count="4"></lit-basic-attributes>",
+  "ArgsDefaultRender": "html`<lit-basic-attributes label="Default render &amp; &lt;changed>" count="4"></lit-basic-attributes>`",
   "DomNode": "const DomNode = () => {
   const el = document.createElement('lit-basic-attributes');
   el.setAttribute('label', String('Open panel & <changed>'));

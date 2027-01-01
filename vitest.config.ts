@@ -41,6 +41,7 @@ const projects = [
   'code/renderers/*/vitest.config.ts',
   'code/lib/angular-cm/vitest.config.native-typescript.ts',
   'code/renderers/react/vitest.config.native-typescript.ts',
+  'code/renderers/svelte/vitest.config.native-typescript.ts',
   'scripts/vitest.config.ts',
 ];
 

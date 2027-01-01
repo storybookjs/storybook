@@ -1,28 +1,24 @@
-import type { JsPackageManager } from 'storybook/internal/common';
-import { logger } from 'storybook/internal/node-logger';
-
 import {
-  getIncompatiblePackagesSummary,
+  type JsPackageManager,
+  collectPackageIssues,
+  formatPackageIssues,
   getIncompatibleStorybookPackages,
-} from '../../../../lib/cli-storybook/src/doctor/getIncompatibleStorybookPackages.ts';
+} from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
 
 export const warnOnIncompatibleAddons = async (
   currentStorybookVersion: string,
   packageManager: JsPackageManager
 ) => {
-  const incompatiblePackagesList = await getIncompatibleStorybookPackages({
+  const incompatible = await getIncompatibleStorybookPackages({
     skipUpgradeCheck: true,
     skipErrors: true,
     currentStorybookVersion,
     packageManager,
   });
+  const issues = collectPackageIssues({ storybookVersion: currentStorybookVersion, incompatible });
 
-  const incompatiblePackagesMessage = getIncompatiblePackagesSummary(
-    incompatiblePackagesList,
-    currentStorybookVersion
-  );
-
-  if (incompatiblePackagesMessage) {
-    logger.warn(incompatiblePackagesMessage);
+  if (issues.length > 0) {
+    logger.warn(formatPackageIssues({ issues }));
   }
 };

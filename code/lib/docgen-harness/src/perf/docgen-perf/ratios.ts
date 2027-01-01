@@ -29,6 +29,11 @@ export const CONTROL_PAIRS: ControlPair[] = [
   { name: 'vue', legacy: 'vue-docgen-api', next: 'vue-component-meta' },
   { name: 'svelte', legacy: 'svelte-legacy', next: 'svelte-component-meta' },
   {
+    name: 'svelte-native-api',
+    legacy: 'svelte-component-meta',
+    next: 'svelte-component-meta-native',
+  },
+  {
     name: 'vue-component-meta-version',
     legacy: 'vue-component-meta',
     next: 'vue-component-meta-next',

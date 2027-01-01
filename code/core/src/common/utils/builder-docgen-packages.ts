@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as find from 'empathic/find';
 import { dirname, join } from 'pathe';
-import { satisfies } from 'semver';
+import { satisfies } from 'verkit';
 
 import { PackageManagerName } from '../js-package-manager/JsPackageManager.ts';
 import {

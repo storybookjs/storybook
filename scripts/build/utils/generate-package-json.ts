@@ -25,8 +25,8 @@ export async function generatePackageJsonFile(cwd: string, data: BuildEntries) {
 
       if (entry.dts === undefined) {
         pkgJson.exports[exportEntry] = {
-          code: entry.entryPoint,
           types: dtsPath,
+          code: entry.entryPoint,
           default: jsPath,
         };
       } else {

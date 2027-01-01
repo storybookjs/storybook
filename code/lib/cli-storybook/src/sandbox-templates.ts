@@ -80,11 +80,6 @@ export type Template = {
    */
   inDevelopment?: boolean;
   /**
-   * Some sandboxes have partial or total incompatibilities when running with linked dependencies.
-   * Set this flag to use --no-link by default (but still support --link for local testing).
-   */
-  preferNoLink?: boolean;
-  /**
    * Some sandboxes might need extra modifications in the initialized Storybook, such as extend
    * main.js, for setting specific feature flags.
    */
@@ -106,6 +101,10 @@ export type Template = {
      * from this template's key, so a derived template can share its base template's stories.
      */
     storiesVariant?: string;
+    tsconfigs?: Record<
+      string,
+      (tsconfig: { include?: string[]; [key: string]: unknown }) => Record<string, unknown>
+    >;
   };
   /** Additional CI steps in case this template has special needs during CI. */
   extraCiSteps?: {
@@ -113,7 +112,7 @@ export type Template = {
     ensureMinNodeVersion?: boolean;
   };
   /**
-   * Package names or glob patterns exempted from the sandbox `npmMinimalAgeGate`,
+   * Package names or glob patterns exempted from the sandbox `minimumReleaseAge`,
    * for templates that deliberately track a prerelease line. The gate still
    * applies to every other dependency, so only the packages named here can be
    * installed fresh.
@@ -458,8 +457,6 @@ export const baseTemplates = {
       renderer: '@storybook-astro/renderer',
       builder: '@storybook/builder-vite',
     },
-    // TODO: remove `inDevelopment` once the nightly sandbox generation has published this template.
-    inDevelopment: true,
     // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
     // and its releases are often younger than the age gate.
     minAgeGateExemptions: ['@storybook-astro/*'],
@@ -508,7 +505,6 @@ export const baseTemplates = {
   'vue3-vite/default-ts': {
     name: 'Vue v3 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    minAgeGateExemptions: ['vue-component-meta', '@vue/language-core'],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',
@@ -529,8 +525,15 @@ export const baseTemplates = {
   'vue3-vite/prerelease-ts': {
     name: 'Vue v3 Prerelease (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    // `vue` pins its `@vue/*` packages to the same release.
-    minAgeGateExemptions: ['vue', '@vue/*', 'vue-component-meta'],
+    // Vue RC pins its runtime packages to the same release. Keep docgen behind the age gate.
+    minAgeGateExemptions: [
+      'vue',
+      '@vue/compiler-*',
+      '@vue/runtime-*',
+      '@vue/reactivity',
+      '@vue/server-renderer',
+      '@vue/shared',
+    ],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',
@@ -633,8 +636,7 @@ export const baseTemplates = {
   'angular-cli/default-ts': {
     name: 'Angular CLI Latest (Webpack | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
-    preferNoLink: true,
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms and @angular/animations. Match
       // the `^22` major `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -656,7 +658,7 @@ export const baseTemplates = {
   'angular-vite/21-ts': {
     name: 'Angular CLI v21 (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // Match the `^21.2.0` range `ng new` uses for the other @angular packages so every
       // @angular/* resolves to the same patch. An exact pin would leave forms a patch behind core.
@@ -679,7 +681,7 @@ export const baseTemplates = {
   'angular-vite/default-ts': {
     name: 'Angular CLI Latest (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms. Match the `^22` major
       // `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -767,7 +769,6 @@ export const baseTemplates = {
   'preact-vite/default-ts': {
     name: 'Preact Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -785,7 +786,6 @@ export const baseTemplates = {
   'preact-vite/10-ts': {
     name: 'Preact v10 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -911,7 +911,8 @@ const internalTemplates = {
   },
   'internal/server-webpack5': {
     name: 'Server Webpack5',
-    script: 'yarn init -y && echo "module.exports = {}" > webpack.config.js',
+    script:
+      'echo \'{ "name": "before-storybook" }\' > package.json && echo "module.exports = {}" > webpack.config.js',
     expected: {
       framework: '@storybook/server-webpack5',
       renderer: '@storybook/server',
@@ -1000,11 +1001,8 @@ const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
 
 const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
+const svelteVite = baseTemplates['svelte-vite/default-ts'];
 
-/**
- * TypeScript is pinned to the exact beta: a range such as `^7.1.0-beta` also matches the nightly
- * `7.1.0-dev.*` builds.
- */
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1012,7 +1010,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        'typescript@7.1.0-beta',
+        'typescript@^7.1',
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1032,11 +1030,10 @@ const typeScript7Templates = {
     name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
     modifications: {
       ...angularVite.modifications,
-      // Angular's compiler needs TypeScript 6, so `typescript` stays on 6 and TypeScript 7.1 is
-      // installed beside it, as the TypeScript docs page tells Angular projects to do.
+      // Angular's compiler needs TypeScript 6.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.0-beta',
+        '@typescript/native@npm:typescript@^7.1',
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,
@@ -1051,6 +1048,30 @@ const typeScript7Templates = {
     inDevelopment: true,
     isInternal: true,
     docgenBaselinesFrom: 'angular-vite/default-ts',
+  },
+  'svelte-vite/typescript-7-ts': {
+    ...svelteVite,
+    name: 'Svelte with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...svelteVite.modifications,
+      storiesVariant: 'svelte-vite-default-ts',
+      extraDevDependencies: ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
+      tsconfigs: {
+        'tsconfig.app.json': (tsconfig) => ({
+          ...tsconfig,
+          contentMappers: [{ package: '@sveltejs/ts-content-mapper' }],
+          include: [...(tsconfig.include ?? []), 'template-stories/**/*'],
+        }),
+      },
+      mainConfig: {
+        ...svelteVite.modifications.mainConfig,
+        features: { ...svelteVite.modifications.mainConfig.features, docgenServer: true },
+      },
+    },
+    skipTasks: [...svelteVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+    docgenBaselinesFrom: 'svelte-vite/default-ts',
   },
 } satisfies Record<string, Template>;
 
@@ -1103,6 +1124,7 @@ export const daily: TemplateKey[] = [
   'angular-vite/21-ts',
   'react-vite/typescript-7-ts',
   'angular-vite/typescript-7-ts',
+  'svelte-vite/typescript-7-ts',
   'react-vite/default-js',
   'react-vite/prerelease-ts',
   'react-webpack/prerelease-ts',

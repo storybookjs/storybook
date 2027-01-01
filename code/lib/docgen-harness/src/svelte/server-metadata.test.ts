@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { DOCGEN_TS_API, loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +19,8 @@ const fixtureDir = fileURLToPath(
   new URL('./story-docs/__fixtures__/legacy-metadata/', import.meta.url)
 );
 
+const typescript = await loadTestTypeScript();
+
 afterEach(() => vi.restoreAllMocks());
 
 const payload = (storyFile = 'input.stories.ts') =>
@@ -33,7 +36,7 @@ const payload = (storyFile = 'input.stories.ts') =>
         importPath: join(fixtureDir, storyFile),
       },
     },
-    { componentMetaManager: new SvelteComponentMetaManager() }
+    { componentMetaManager: new SvelteComponentMetaManager(typescript) }
   );
 
 describe('server metadata for legacy components', () => {
@@ -90,19 +93,22 @@ it('keeps the native attribute filter for legacy engine consumers', () => {
   expect(docgen.props.map((prop) => prop.name)).toEqual(['label']);
 });
 
-it('returns an extraction error for malformed templates', async () => {
-  const broken = await fs.readFile(join(fixtureDir, 'Broken.svelte.txt'), 'utf8');
-  const readSource = ts.sys.readFile;
-  vi.spyOn(ts.sys, 'readFile').mockImplementation((filename, encoding) =>
-    resolve(filename) === join(fixtureDir, 'Metadata.svelte')
-      ? broken
-      : readSource(filename, encoding)
-  );
-  const result = await payload();
-  expect(result?.error).toMatchObject({ name: 'Svelte docgen failed' });
-  expect(result?.error?.message).toContain('attempted to close an element that was not open');
-  expect(result?.argTypes).toBeUndefined();
-});
+it.runIf(DOCGEN_TS_API === 'compiler')(
+  'returns an extraction error for malformed templates',
+  async () => {
+    const broken = await fs.readFile(join(fixtureDir, 'Broken.svelte.txt'), 'utf8');
+    const readSource = ts.sys.readFile;
+    vi.spyOn(ts.sys, 'readFile').mockImplementation((filename, encoding) =>
+      resolve(filename) === join(fixtureDir, 'Metadata.svelte')
+        ? broken
+        : readSource(filename, encoding)
+    );
+    const result = await payload();
+    expect(result?.error).toMatchObject({ name: 'Svelte docgen failed' });
+    expect(result?.error?.message).toContain('attempted to close an element that was not open');
+    expect(result?.argTypes).toBeUndefined();
+  }
+);
 
 it('infers typed dispatcher events without an explicit events interface', async () => {
   expect((await payload('inferred.stories.ts'))?.argTypes).toMatchObject({

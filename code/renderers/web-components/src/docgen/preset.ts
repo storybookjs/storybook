@@ -1,4 +1,5 @@
 import { getDocgenTypeScriptOptions, loadPreviewOrConfigFile } from 'storybook/internal/common';
+import { once } from 'storybook/internal/node-logger';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
@@ -23,12 +24,18 @@ export const experimental_docgenProvider = async (
       'frameworkOptions'
     )) ?? {};
 
+  const { tsconfig, programRoots } = await getDocgenTypeScriptOptions(options);
+  if (programRoots === 'full') {
+    once.warn(
+      "Web Components docgen treats `typescript.docgenTsconfig: 'full'` as 'auto': its generator analyses every file it is given, for every tag."
+    );
+  }
   const descriptor: DocgenProviderDescriptor<WebComponentsDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
     options: {
       manifestPaths: resolveManifestPaths(options.configDir, frameworkOptions),
       previewFilePath: loadPreviewOrConfigFile({ configDir: options.configDir }),
-      tsconfig: (await getDocgenTypeScriptOptions(options)).tsconfig,
+      tsconfig,
     },
   };
 

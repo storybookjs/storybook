@@ -214,7 +214,10 @@ export const FocusRegionShortcuts = meta.story({
         const region = canvasElement.querySelector(`#${id}`) as HTMLElement;
         await waitFor(() => expect(region).toHaveFocus());
         // The landmark focus ring, in the theme's primary colour.
-        expect(getComputedStyle(region, '::after').outline).toBe('rgb(255, 71, 133) solid 2px');
+        const ring = getComputedStyle(region, '::after');
+        expect(ring.outlineColor).toBe('rgb(255, 71, 133)');
+        expect(ring.outlineStyle).toBe('solid');
+        expect(ring.outlineWidth).toBe('2px');
       });
     }
 

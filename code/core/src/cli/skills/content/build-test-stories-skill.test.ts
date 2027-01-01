@@ -18,6 +18,21 @@ describe('buildTestStoriesSkill', () => {
     expect(text).toContain('`## Failing Stories`');
   });
 
+  it('says what the report leaves out, and names the argument that adds it', () => {
+    expect(buildTestStoriesSkill(everything)).toContain(
+      'Passing stories are counted, not listed; `--reporter verbose` lists them under `## Passing Stories`.'
+    );
+    expect(buildTestStoriesSkill({ ...everything, transport: 'mcp' })).toContain(
+      'Passing stories are counted, not listed; `reporter: "verbose"` lists them under `## Passing Stories`.'
+    );
+  });
+
+  it('names both accessibility sections, and how to get the elements behind a warning', () => {
+    expect(buildTestStoriesSkill(everything)).toContain(
+      'Accessibility violations that fail the run are under `## Accessibility Violations`, with the affected elements. The others are under `## Accessibility Warnings`, by rule; `--reporter verbose` adds the affected elements.'
+    );
+  });
+
   // When to test, what to do about a failure and which runner to avoid is the agent's and its
   // harness's. Only the accessibility rules stay.
   it('tells the agent nothing about how to work, apart from the accessibility rules', () => {
@@ -87,9 +102,9 @@ describe('buildTestStoriesSkill', () => {
 
       In a sandbox, only \`test run\` needs escalated permissions: it opens a local port for the browser that runs the tests.
 
-      A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. When nothing is selected, the output is one line that says so. The command exits with 1 when a story fails, an error occurs outside a story, or a file argument matches no story file; with \`--changed\`, nothing to run exits with 0.
+      A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. Passing stories are counted, not listed; \`--reporter verbose\` lists them under \`## Passing Stories\`. When nothing is selected, the output is one line that says so. The command exits with 1 when a story fails, an error occurs outside a story, or a file argument matches no story file; with \`--changed\`, nothing to run exits with 0.
 
-      The run lists accessibility violations under \`## Accessibility Violations\`. Fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design. Never change the accessibility test level (\`parameters.a11y.test\`) to make violations fail or pass."
+      Accessibility violations that fail the run are under \`## Accessibility Violations\`, with the affected elements. The others are under \`## Accessibility Warnings\`, by rule; \`--reporter verbose\` adds the affected elements. Fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design. Never change the accessibility test level (\`parameters.a11y.test\`) to make violations fail or pass."
     `);
   });
 
@@ -108,9 +123,9 @@ describe('buildTestStoriesSkill', () => {
 
       Only story files match \`files\`: a component file matches nothing, and \`changed\` finds the stories that depend on it. \`files\` and \`changed\` combine: then only the changed stories in those files run. \`a11y: false\` leaves out the accessibility checks.
 
-      A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. When nothing is selected, the result is one line that says so.
+      A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. Passing stories are counted, not listed; \`reporter: "verbose"\` lists them under \`## Passing Stories\`. When nothing is selected, the result is one line that says so.
 
-      The run lists accessibility violations under \`## Accessibility Violations\`. Fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design. Never change the accessibility test level (\`parameters.a11y.test\`) to make violations fail or pass."
+      Accessibility violations that fail the run are under \`## Accessibility Violations\`, with the affected elements. The others are under \`## Accessibility Warnings\`, by rule; \`reporter: "verbose"\` adds the affected elements. Fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design. Never change the accessibility test level (\`parameters.a11y.test\`) to make violations fail or pass."
     `);
   });
 });

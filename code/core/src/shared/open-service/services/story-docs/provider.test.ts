@@ -4,8 +4,9 @@ import { logger } from 'storybook/internal/node-logger';
 
 import type { Options } from '../../../../types/modules/core-common.ts';
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
+import { forEachInput } from '../../../../common/utils/provider-list.ts';
 import { createWorkerGatedStoryDocsProvider } from './provider.ts';
-import type { StoryDocsPayload, StoryDocsProviderInput } from './types.ts';
+import type { StoryDocsPayload, StoryDocsProvider, StoryDocsProviderInput } from './types.ts';
 
 vi.mock('storybook/internal/node-logger', { spy: true });
 
@@ -35,6 +36,18 @@ const entryFor = (importPath: string): IndexEntry => ({
   importPath,
 });
 
+// The next provider in these tests has `payload` for every story file.
+const nextWith = (payload: StoryDocsPayload) => ({ extract: forEachInput(async () => payload) });
+
+// The payload a provider has for one story file.
+const extractOne = async (provider: Pick<StoryDocsProvider, 'extract'>, importPath: string) => {
+  const [result] = await provider.extract([{ entry: entryFor(importPath) }]);
+  if (result.status === 'rejected') {
+    throw result.reason;
+  }
+  return result.value;
+};
+
 const optionsWith = (workers: string[]): Options =>
   ({
     presets: {
@@ -51,11 +64,11 @@ beforeEach(() => {
 
 describe('createWorkerGatedStoryDocsProvider', () => {
   it('returns the next provider unchanged when its docgen worker is not registered', async () => {
-    const next = { extract: vi.fn(async () => DOWNSTREAM) };
+    const next = { extract: vi.fn(forEachInput(async () => DOWNSTREAM)) };
     const preset = createWorkerGatedStoryDocsProvider({
       label: 'Test',
       docgenWorker: WORKER,
-      build: async () => OURS,
+      build: forEachInput(async () => OURS),
     });
 
     await expect(preset(next, optionsWith(['/other/docgen-worker.js']))).resolves.toBe(next);
@@ -98,21 +111,21 @@ describe('createWorkerGatedStoryDocsProvider', () => {
       label: 'Test',
       docgenWorker: WORKER,
       storyFileTest,
-      build,
+      build: forEachInput(build),
     });
-    const provider = await preset({ extract: async () => DOWNSTREAM }, optionsWith([WORKER]));
+    const provider = await preset(nextWith(DOWNSTREAM), optionsWith([WORKER]));
 
-    await expect(provider.extract({ entry: entryFor(importPath) })).resolves.toEqual(expected);
+    await expect(extractOne(provider, importPath)).resolves.toEqual(expected);
   });
 
   it("sets its hole printer, and keeps the next provider's when its docgen worker is not registered", async () => {
     const preset = createWorkerGatedStoryDocsProvider({
       label: 'Test',
       docgenWorker: WORKER,
-      build: async () => OURS,
+      build: forEachInput(async () => OURS),
       printHole: '/test/register-print-hole.js',
     });
-    const next = { extract: async () => DOWNSTREAM, printHole: '/next/register-print-hole.js' };
+    const next = { ...nextWith(DOWNSTREAM), printHole: '/next/register-print-hole.js' };
 
     expect((await preset(next, optionsWith([WORKER]))).printHole).toBe(
       '/test/register-print-hole.js'
@@ -124,15 +137,13 @@ describe('createWorkerGatedStoryDocsProvider', () => {
     const preset = createWorkerGatedStoryDocsProvider({
       label: 'Test',
       docgenWorker: WORKER,
-      build: async () => {
+      build: forEachInput(async () => {
         throw new Error('parse failed');
-      },
+      }),
     });
-    const provider = await preset({ extract: async () => DOWNSTREAM }, optionsWith([WORKER]));
+    const provider = await preset(nextWith(DOWNSTREAM), optionsWith([WORKER]));
 
-    await expect(provider.extract({ entry: entryFor('./Button.stories.ts') })).resolves.toBe(
-      DOWNSTREAM
-    );
+    await expect(extractOne(provider, './Button.stories.ts')).resolves.toBe(DOWNSTREAM);
     expect(logger.debug).toHaveBeenCalledWith(
       'Test story snippets are unavailable for ./Button.stories.ts: parse failed'
     );

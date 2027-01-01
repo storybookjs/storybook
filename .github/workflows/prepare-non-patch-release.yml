@@ -51,7 +51,7 @@ jobs:
     steps:
       - name: Create a storybook-bot token
         id: bot-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
           private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
@@ -63,7 +63,7 @@ jobs:
 
       - name: Checkout next
         # zizmor: ignore[artipacked]  # git push --force origin uses the persisted storybook-bot token
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: next
           # this needs to be set to a high enough number that it will contain the last version tag
@@ -79,7 +79,7 @@ jobs:
         id: check-frozen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: yarn release:is-pr-frozen
+        run: pnpm release:is-pr-frozen
 
       - name: Cancel when frozen
         if: steps.check-frozen.outputs.frozen == 'true' && github.event_name != 'workflow_dispatch'
@@ -100,7 +100,7 @@ jobs:
         id: unreleased-changes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: yarn release:unreleased-changes-exists
+        run: pnpm release:unreleased-changes-exists
 
       - name: Cancel when no release necessary
         if: steps.unreleased-changes.outputs.has-changes-to-release == 'false' && github.event_name != 'workflow_dispatch'
@@ -122,14 +122,14 @@ jobs:
           if [[ -n "$PRE_ID" ]]; then
             ARGS+=(--pre-id "$PRE_ID")
           fi
-          yarn release:version "${ARGS[@]}" --verbose
+          pnpm release:version "${ARGS[@]}" --verbose
 
       - name: Write changelog
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEXT_VERSION: ${{ steps.bump-version.outputs.next-version }}
         run: |
-          yarn release:write-changelog "$NEXT_VERSION" --verbose
+          pnpm release:write-changelog "$NEXT_VERSION" --verbose
 
       - name: 'Commit changes to branch: version-non-patch-from-${{ steps.bump-version.outputs.current-version }}'
         working-directory: .
@@ -151,7 +151,7 @@ jobs:
           CURRENT_VERSION: ${{ steps.bump-version.outputs.current-version }}
           NEXT_VERSION: ${{ steps.bump-version.outputs.next-version }}
         run: |
-          yarn release:generate-pr-description \
+          pnpm release:generate-pr-description \
             --current-version "$CURRENT_VERSION" \
             --next-version "$NEXT_VERSION" \
             --verbose

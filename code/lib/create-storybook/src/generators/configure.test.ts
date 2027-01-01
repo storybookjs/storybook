@@ -17,7 +17,7 @@ describe('configureMain', () => {
     vi.mocked(fsp.stat).mockRejectedValue({});
   });
 
-  it('should generate main.js', async () => {
+  it('should generate main.mjs', async () => {
     await configureMain({
       language: SupportedLanguage.JAVASCRIPT,
       addons: [],
@@ -31,7 +31,7 @@ describe('configureMain', () => {
     const { calls } = vi.mocked(fsp.writeFile).mock;
     const [mainConfigPath, mainConfigContent] = calls[0];
 
-    expect(mainConfigPath).toEqual('./.storybook/main.js');
+    expect(mainConfigPath).toEqual('./.storybook/main.mjs');
     expect(mainConfigContent).toMatchInlineSnapshot(`
       "
 
@@ -161,7 +161,7 @@ describe('configureMain', () => {
     const { calls } = vi.mocked(fsp.writeFile).mock;
     const [mainConfigPath, mainConfigContent] = calls[0];
 
-    expect(mainConfigPath).toEqual('./.storybook/main.js');
+    expect(mainConfigPath).toEqual('./.storybook/main.mjs');
     expect(mainConfigContent).toMatchInlineSnapshot(`
       "import path from 'node:path';
 

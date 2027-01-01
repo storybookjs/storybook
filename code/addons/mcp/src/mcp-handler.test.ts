@@ -310,7 +310,6 @@ describe('mcpServerHandler', () => {
         // No list-changed notifications: a client that waits for them never gets an answer.
         capabilities: {
           tools: { listChanged: false },
-          resources: { listChanged: false },
         },
         serverInfo: {
           name: '@storybook/addon-mcp',
@@ -318,6 +317,7 @@ describe('mcpServerHandler', () => {
         },
       },
     });
+    expect(parsedResponse.result.capabilities).toEqual({ tools: { listChanged: false } });
     expect(parsedResponse.result.serverInfo.version).toBeDefined();
     expect(parsedResponse.result.instructions).toBeDefined();
     expect(parsedResponse.result.instructions).toContain('## Storybook');

@@ -76,7 +76,7 @@ describe('supportsSkills', () => {
     [SupportedRenderer.REACT, null, false],
     [SupportedRenderer.VUE3, SupportedFramework.VUE3_VITE, true],
     [SupportedRenderer.ANGULAR, SupportedFramework.ANGULAR_VITE, true],
-    [SupportedRenderer.VUE3, SupportedFramework.NUXT, false],
+    [SupportedRenderer.VUE3, SupportedFramework.NUXT, true],
     [SupportedRenderer.ANGULAR, SupportedFramework.ANGULAR, false],
     [SupportedRenderer.SVELTE, SupportedFramework.SVELTE_VITE, true],
     [SupportedRenderer.SVELTE, SupportedFramework.SVELTEKIT, true],

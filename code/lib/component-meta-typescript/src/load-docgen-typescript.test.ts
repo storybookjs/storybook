@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
+
+import { join } from 'pathe';
+import { describe, expect, it, vi } from 'vitest';
 
 import { loadDocgenTypeScript, loadTypeScriptForDocgen } from './load-docgen-typescript.ts';
 
@@ -21,6 +24,9 @@ describe('loadDocgenTypeScript', () => {
       ast: { isIdentifier: expect.any(Function) },
       factory: { createStringLiteral: expect.any(Function) },
     });
+    const { packageDir } = loaded.api === 'native' ? loaded.typescript : { packageDir: '' };
+    const { version } = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf-8'));
+    expect(version).toMatch(/^7\.1\./);
   });
 
   it('loads the compiler API from a TypeScript 6 specifier', async () => {
@@ -37,14 +43,6 @@ describe('loadTypeScriptForDocgen', () => {
   const typeScriptWith = (version: string) =>
     vi.fn(async (subpath: string) => (subpath === '.' ? { version } : { subpath }));
 
-  beforeEach(() => {
-    vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'true');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('loads the compiler API of TypeScript 6 without importing the native API', async () => {
     const typescript = { version: '6.0.3', sys: {} };
     const importEntry = vi.fn(async () => ({ ...typescript, default: typescript }));
@@ -57,12 +55,15 @@ describe('loadTypeScriptForDocgen', () => {
   });
 
   it('loads every native module of TypeScript 7.1', async () => {
-    await expect(loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'))).resolves.toEqual({
+    await expect(
+      loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'), undefined, () => '/typescript')
+    ).resolves.toEqual({
       api: 'native',
       typescript: {
         sync: { subpath: './sync' },
         ast: { subpath: './ast' },
         factory: { subpath: './ast/factory' },
+        packageDir: '/typescript',
       },
     });
   });
@@ -79,23 +80,5 @@ describe('loadTypeScriptForDocgen', () => {
         throw moduleNotFound();
       })
     ).rejects.toThrow('Add `typescript@^7.1` to the devDependencies');
-  });
-
-  describe('before TypeScript 7.1 is stable', () => {
-    beforeEach(() => {
-      vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'false');
-    });
-
-    it('rejects TypeScript 7.0 with the side-by-side setup', async () => {
-      await expect(loadTypeScriptForDocgen(typeScriptWith('7.0.2'))).rejects.toThrow(
-        '"typescript": "npm:@typescript/typescript6@^6.0.2"'
-      );
-    });
-
-    it('still loads the native API of an installed TypeScript 7.1', async () => {
-      await expect(loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'))).resolves.toMatchObject({
-        api: 'native',
-      });
-    });
   });
 });

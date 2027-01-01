@@ -2,8 +2,10 @@ import type React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { within } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 import { keyframes, styled } from 'storybook/theming/emotion';
+
+import { isTestEnvironment } from './modules/preview-web/render/animation-utils.ts';
 
 const fadeIn = keyframes`
   from {
@@ -131,5 +133,60 @@ export const Transition: Story = {
     const canvas = within(canvasElement);
     const [button] = await canvas.findAllByRole('button');
     button.focus();
+  },
+};
+
+const FadeInBox = styled.div({
+  animation: `${fadeIn} 3s linear`,
+});
+
+/** Content revealed after the play function must not be checked mid-animation. */
+export const AnimationAfterPlay: Story = {
+  args: {
+    children: <FadeInBox hidden>Loaded</FadeInBox>,
+  },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  afterEach: async ({ canvasElement }) => {
+    // Animations are only paused in Vitest browser mode; elsewhere an animation started here would still be running.
+    if (!isTestEnvironment()) {
+      return;
+    }
+    const box = canvasElement.querySelector<HTMLElement>('[hidden]')!;
+    box.hidden = false;
+    // Let the observer run without allowing a frame to render.
+    await Promise.resolve();
+    expect(getComputedStyle(box).opacity).toBe('1');
+  },
+};
+
+const FadingButton = styled.button({
+  background: 'mediumblue',
+  color: 'white',
+  padding: '10px 20px',
+  border: 'none',
+  transition: 'opacity 150ms linear',
+  '&:disabled': {
+    opacity: 0.5,
+  },
+});
+
+/** A transition started in `afterEach` (after the play phase) must not be observed mid-transition. */
+export const TransitionAfterPlay: Story = {
+  args: {
+    children: <FadingButton disabled>Save</FadingButton>,
+  },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  afterEach: async ({ canvasElement }) => {
+    // Transitions are only made instant in Vitest browser mode; elsewhere a transition started here would still be running.
+    if (!isTestEnvironment()) {
+      return;
+    }
+    const button = within(canvasElement).getByRole<HTMLButtonElement>('button');
+    button.disabled = false;
+    expect(getComputedStyle(button).opacity).toBe('1');
   },
 };

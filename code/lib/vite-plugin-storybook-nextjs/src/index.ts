@@ -3,11 +3,11 @@ import { dirname, resolve } from 'pathe';
 import { createRequire } from 'node:module';
 import type { NextConfigComplete } from 'next/dist/server/config-shared.js';
 import type { PluginOption } from 'vite';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { vitePluginNextEnv } from './plugins/next-env/plugin.ts';
 import { vitePluginNextFont } from './plugins/next-font/plugin.ts';
 import { vitePluginNextSwc } from './plugins/next-swc/plugin.ts';
+import { vitePluginTsconfigPaths } from './plugins/tsconfig-paths/plugin.ts';
 
 import './polyfills/promise-with-resolvers.ts';
 import nextLoadJsConfig from 'next/dist/build/load-jsconfig.js';
@@ -68,14 +68,7 @@ function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginO
       ? null
       : nextConfigResolver.promise.then(async (nextConfig) => {
           const loadedJSConfig = await loadJsConfig(resolvedDir, nextConfig);
-          const { enforce, ...tsconfigPathConfig } = tsconfigPaths({
-            root: resolvedDir,
-            ...(loadedJSConfig.jsConfigPath ? { projects: [loadedJSConfig.jsConfigPath] } : {}),
-          });
-
-          return {
-            ...tsconfigPathConfig,
-          };
+          return vitePluginTsconfigPaths(resolvedDir, loadedJSConfig.jsConfigPath);
         }),
     {
       name: 'vite-plugin-storybook-nextjs',
@@ -147,8 +140,6 @@ function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginO
               'next/dist/client/head-manager.js',
               'next/dist/client/components/is-next-router-error.js',
               'next/dist/shared/lib/segment.js',
-              'styled-jsx',
-              'styled-jsx/style',
               'sb-original/image-context',
               'sb-original/default-loader',
               'next/dist/compiled/react',
@@ -158,6 +149,7 @@ function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginO
               // Required for pnpm setups, since styled-jsx is a transitive dependency of Next.js and not directly listed.
               // Refer to this pnpm issue for more details:
               // https://github.com/vitejs/vite/issues/16293
+              'next > styled-jsx',
               'next > styled-jsx/style',
               ...(nextConfig.compiler?.emotion ? ['@emotion/react/jsx-dev-runtime'] : []),
               ...(isNext16orNewer ? [] : ['next/config']),

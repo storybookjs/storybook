@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 
 env:
+  # For main while it uses Yarn.
   YARN_ENABLE_IMMUTABLE_INSTALLS: 'false'
   CLEANUP_SANDBOX_NODE_MODULES: 'true'
   NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
@@ -71,12 +72,12 @@ jobs:
             /usr/share/dotnet \
             /usr/share/swift
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.branch }}
           persist-credentials: false
 
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -86,6 +87,26 @@ jobs:
       - name: Install npm with min-release-age support
         working-directory: ${{ github.workspace }}
         run: npm install -g npm@11.17.0
+
+      # main uses Yarn until a release brings pnpm to it.
+      - name: Select package manager
+        working-directory: ${{ github.workspace }}
+        run: |
+          package_manager="$(node -p "require('./package.json').packageManager ?? ''")"
+          case "$package_manager" in
+            pnpm@*)
+              pinned="${package_manager#pnpm@}"
+              bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=${pinned%%+*}"
+              echo "PM=pnpm" >> "$GITHUB_ENV"
+              ;;
+            yarn@*)
+              echo "PM=yarn" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::error::package.json has no pnpm or yarn packageManager field"
+              exit 1
+              ;;
+          esac
 
       - name: Setup git user
         run: |
@@ -97,27 +118,32 @@ jobs:
         run: node --experimental-modules ./check-dependencies.js
 
       - name: Compile Storybook libraries
-        run: yarn task --task compile --start-from=auto --no-link
+        run: |
+          "$PM" task --task compile --start-from=auto --no-link
 
       - name: Publish to local registry
-        run: yarn local-registry --publish
+        run: |
+          "$PM" local-registry --publish
 
       - name: Run local registry
-        run: yarn local-registry --open &
+        run: |
+          "$PM" local-registry --open &
 
       - name: Wait for registry
-        run: yarn wait-on tcp:127.0.0.1:6001
+        run: |
+          "$PM" exec wait-on tcp:127.0.0.1:6001
 
       - name: Generate
         id: generate
-        run: yarn generate-sandboxes --local-registry
+        run: |
+          "$PM" generate-sandboxes --local-registry
 
       # An app token expires after one hour and the generation can take longer, so the job makes
       # the token right before the publish step.
       - name: Create a storybookjs/sandboxes token
         id: sandboxes-token
         if: ${{ !cancelled() }}
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
           private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
@@ -133,7 +159,8 @@ jobs:
         env:
           SANDBOXES_TOKEN: ${{ steps.sandboxes-token.outputs.token }}
           BRANCH: ${{ matrix.branch == 'main' && 'main' || 'next' }}
-        run: yarn publish-sandboxes --remote="https://x-access-token:${SANDBOXES_TOKEN}@github.com/storybookjs/sandboxes.git" --push --branch="$BRANCH"
+        run: |
+          "$PM" publish-sandboxes --remote="https://x-access-token:${SANDBOXES_TOKEN}@github.com/storybookjs/sandboxes.git" --push --branch="$BRANCH"
 
       - name: Report failure to Discord
         if: failure()

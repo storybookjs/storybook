@@ -145,6 +145,7 @@ export default {
   'eslint-plugin-storybook': { eslint: '>=8' },
   'vite-plugin-storybook-nextjs': {
     next: '^15.0.0 || ^16.0.0',
+    react: '^18.0.0 || ^19.0.0',
     typescript: '^5.9.0 || ^6.0.0 || ^7.0.0',
     vite: '^6.3.0 || ^7.0.0 || ^8.0.0',
   },

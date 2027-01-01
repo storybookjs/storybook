@@ -6,7 +6,7 @@ The eval harness benchmarks how well AI coding agents (Claude, Codex) can set up
 
 ## Prerequisites
 
-- **Harness dependencies** — `scripts/eval` is its own Yarn project with its own `yarn.lock`, so a `yarn install` at the repo root leaves the two agent SDKs out. Install them from the repo root with `yarn --cwd scripts/eval install`.
+- **Harness dependencies** — `scripts/eval` is its own pnpm project with its own `pnpm-lock.yaml`, so a `pnpm install` at the repo root leaves the two agent SDKs out. Install them from the repo root with `pnpm --dir scripts/eval install`.
 - **`gh` CLI** — installed and authenticated (`gh auth login`)
 - **Claude Code CLI** and/or **Codex CLI** — installed with an active subscription
 

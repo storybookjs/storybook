@@ -30,7 +30,7 @@
         "summary": "[]",
       },
       "type": {
-        "summary": "string[]",
+        "summary": "string[] | null",
       },
     },
     "type": {
@@ -51,7 +51,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": "string",
+        "summary": "string | null",
       },
     },
     "type": {
@@ -71,7 +71,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": "FileData",
+        "summary": "FileData | null",
       },
     },
     "type": {
@@ -92,7 +92,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": "number",
+        "summary": "number | null",
       },
     },
     "type": {
@@ -131,7 +131,7 @@
         "summary": "null",
       },
       "type": {
-        "summary": "number",
+        "summary": "number | null",
       },
     },
     "type": {
@@ -151,7 +151,7 @@
         "summary": "null",
       },
       "type": {
-        "summary": "string",
+        "summary": "string | null",
       },
     },
     "type": {

@@ -31,6 +31,7 @@ import { EventEmitter } from 'events';
 
 import { getEventMetadata as getEventMetadataOriginal } from '../lib/events.ts';
 import type { ModuleArgs } from '../lib/types.tsx';
+import { init as initRefs } from '../modules/refs.ts';
 import { init as initStories } from '../modules/stories.ts';
 import { parseStatusesParam, serializeStatusesParam } from '../modules/statuses.ts';
 import type { API, State } from '../root.tsx';
@@ -98,7 +99,7 @@ function createMockModuleArgs({
   initialState?: Partial<State>;
 }) {
   const navigate = vi.fn();
-  const store = createMockStore({ filters: {}, status: {}, ...initialState });
+  const store = createMockStore({ filters: {}, status: {}, refs: {}, ...initialState });
   const provider = createMockProvider();
 
   return { navigate, store, provider, fullAPI: { ...fullAPI, getRefs: () => ({}) } };
@@ -1312,6 +1313,144 @@ describe('stories API', () => {
       api.setIndex({ v: 5, entries: navigationEntries });
       api.jumpToSubtree(-1);
       expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+  describe('jumps across composed Storybooks', () => {
+    // Each Storybook starts with component a (2 stories) and ends with component b/d (2 stories)
+    const { 'custom-id--1': _, ...entries } = navigationEntries;
+    const storyIndex: StoryIndex = { v: 5, entries };
+
+    const setupComposition = async (
+      initialState: Partial<State>,
+      lastRef = { id: 'ref-b', storyIndex }
+    ) => {
+      vi.stubGlobal(
+        'REFS',
+        Object.fromEntries(
+          ['ref-a', 'ref-unloaded', 'ref-empty', lastRef.id].map((id) => [
+            id,
+            { id, title: id, url: `https://${id}.example.com` },
+          ])
+        )
+      );
+      const moduleArgs = createMockModuleArgs({
+        initialState: { viewMode: 'story', ...initialState },
+        fullAPI: { setOptions: vi.fn() },
+      });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const refs = initRefs(moduleArgs as unknown as ModuleArgs, { runCheck: false });
+      await moduleArgs.store.setState(refs.state);
+
+      await api.setIndex(storyIndex);
+      await refs.api.setRef(lastRef.id, { storyIndex: lastRef.storyIndex });
+      await refs.api.setRef('ref-empty', { storyIndex: { v: 5, entries: {} } });
+      await refs.api.setRef('ref-a', { storyIndex });
+      return { ...moduleArgs, api };
+    };
+
+    it.each<['jumpToStory' | 'jumpToSubtree', string, string, 1 | -1, string]>([
+      ['jumpToStory', 'the local Storybook', 'b-d--2', 1, 'ref-a_a--1'],
+      ['jumpToStory', 'ref-a', 'a--1', -1, 'b-d--2'],
+      ['jumpToStory', 'ref-a', 'b-d--2', 1, 'ref-b_a--1'],
+      ['jumpToStory', 'ref-b', 'a--1', -1, 'ref-a_b-d--2'],
+      ['jumpToStory', 'ref-a', 'a--1', 1, 'ref-a_a--2'],
+      ['jumpToSubtree', 'the local Storybook', 'b-d--1', 1, 'ref-a_a--1'],
+      ['jumpToSubtree', 'ref-a', 'a--2', -1, 'b-d--1'],
+      ['jumpToSubtree', 'ref-a', 'b-d--1', 1, 'ref-b_a--1'],
+      ['jumpToSubtree', 'ref-b', 'a--2', -1, 'ref-a_b-d--1'],
+      ['jumpToSubtree', 'ref-a', 'a--1', 1, 'ref-a_b-c--1'],
+    ])(
+      '%s in %s from %s in direction %i goes to %s',
+      async (jump, from, storyId, direction, to) => {
+        const refId = from.startsWith('ref-') ? from : undefined;
+        const { api, navigate } = await setupComposition({ storyId, refId });
+
+        api[jump](direction);
+
+        expect(navigate.mock.calls).toEqual([[`/story/${to}`, undefined]]);
+      }
+    );
+
+    it.each(['jumpToStory', 'jumpToSubtree'] as const)(
+      '%s does nothing before the first and after the last Storybook',
+      async (jump) => {
+        const first = await setupComposition({ storyId: 'a--1' });
+        first.api[jump](-1);
+        expect(first.navigate).not.toHaveBeenCalled();
+
+        const last = await setupComposition({ storyId: 'b-d--2', refId: 'ref-b' });
+        last.api[jump](1);
+        expect(last.navigate).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['jumpToStory', 'jumpToSubtree'] as const)(
+      '%s goes from a ref with a numeric id to the local Storybook, in sidebar order',
+      async (jump) => {
+        const numericRef = { id: '1', storyIndex };
+
+        const numeric = await setupComposition({ storyId: 'b-d--2', refId: '1' }, numericRef);
+        numeric.api[jump](1);
+        expect(numeric.navigate.mock.calls).toEqual([['/story/a--1', undefined]]);
+
+        const local = await setupComposition({ storyId: 'b-d--2' }, numericRef);
+        local.api[jump](1);
+        expect(local.navigate.mock.calls).toEqual([['/story/ref-a_a--1', undefined]]);
+      }
+    );
+
+    it.each(['jumpToStory', 'jumpToSubtree'] as const)(
+      '%s stays in the Storybook of a selected story that a filter hides',
+      async (jump) => {
+        const { api, navigate } = await setupComposition({
+          storyId: 'b-c--1',
+          refId: 'ref-b',
+          filters: { visible: (entry) => entry.title !== 'b/c' },
+        });
+
+        api[jump](-1);
+        expect(navigate).not.toHaveBeenCalled();
+
+        api[jump](1);
+        expect(navigate.mock.calls).toEqual([['/story/ref-b_a--1', undefined]]);
+      }
+    );
+
+    it('jumpToSubtree stays in the Storybook of a story directly under a root', async () => {
+      const button = { ...navigationEntries['a--1'], id: 'button--1', title: 'button' };
+      const icon = { ...navigationEntries['a--1'], id: 'button-icon--1', title: 'button/icon' };
+      const { api, navigate } = await setupComposition(
+        { storyId: 'button--1', refId: 'ref-b' },
+        {
+          id: 'ref-b',
+          storyIndex: {
+            v: 5,
+            entries: { ...entries, 'button--1': button, 'button-icon--1': icon },
+          },
+        }
+      );
+
+      api.jumpToSubtree(-1);
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('preloads only components of the current Storybook', async () => {
+      const { provider } = await setupComposition({ storyId: 'b-d--1' });
+      const preloads: unknown[] = [];
+      provider.channel.on(PRELOAD_ENTRIES, (payload) => preloads.push(payload));
+      requestIdleCallback.mockClear();
+
+      provider.channel.emit(STORY_FINISHED, {
+        storyId: 'b-d--1',
+        status: 'success',
+        reporters: [],
+      });
+      requestIdleCallback.mock.calls[0][0]({ didTimeout: false, timeRemaining: () => 50 });
+
+      expect(preloads).toEqual([
+        { ids: ['b-c--1'], source: 'sibling', options: { target: undefined } },
+      ]);
     });
   });
   const nestedEntries: StoryIndex['entries'] = {

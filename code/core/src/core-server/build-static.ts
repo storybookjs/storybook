@@ -31,6 +31,7 @@ import { observeProject } from './utils/observe-project.ts';
 import { outputStats } from './utils/output-stats.ts';
 import { summarizeIndex } from './utils/summarizeIndex.ts';
 import { summarizeStoryDocs } from './utils/summarizeStoryDocs.ts';
+import { warnOnIgnoredPreviewAnnotations } from './utils/warnOnIgnoredPreviewAnnotations.ts';
 
 export type BuildStaticStandaloneOptions = CLIOptions &
   LoadOptions &
@@ -70,6 +71,12 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     corePresets.push(join(frameworkName, 'preset'));
   } else {
     logger.warn(`you have not specified a framework in your main config in ${options.configDir}`);
+  }
+
+  try {
+    await warnOnIgnoredPreviewAnnotations(options.configDir, config);
+  } catch (e) {
+    logger.debug(`${e instanceof Error ? e.stack : String(e)}`);
   }
 
   const commonPreset = join(

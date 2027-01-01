@@ -58,6 +58,22 @@ function transformFactoryMeta(params: Params): void {
   code.update(start, end, printed + print(defineMetaVariableDeclaration, ts()).code);
 }
 
+// Names the meta `$__meta`, unless the file already does, so that the stories can call `meta.story()`
+function transformFactoryMeta(params: Params): void {
+  const { code, nodes } = params;
+  const { defineMetaVariableDeclaration, metaIdentifier } = nodes.compiled;
+  const { start, end } = defineMetaVariableDeclaration;
+  const [declarator] = defineMetaVariableDeclaration.declarations;
+  let printed = '';
+
+  if (!metaIdentifier && declarator.init) {
+    printed += print(createMetaVariableDeclaration({ init: declarator.init })).code + '\n';
+    declarator.init = createASTIdentifier(STORYBOOK_META_IDENTIFIER);
+  }
+
+  code.update(start as number, end as number, printed + print(defineMetaVariableDeclaration).code);
+}
+
 export function createMetaVariableDeclaration({
   init,
 }: {

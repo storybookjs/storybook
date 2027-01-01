@@ -525,4 +525,93 @@ describe('PNPMProxy catalogs', () => {
       );
     });
   });
+
+  describe('allowStorybookBuildScripts', () => {
+    const allowBuildScripts = () => (pnpmProxy as any).allowStorybookBuildScripts();
+    // The package.json being installed lives below the workspace root, on memfs.
+    const PROJECT_DIR = '/root/packages/app';
+    const createdYaml = () => join(PROJECT_DIR, 'pnpm-workspace.yaml');
+
+    beforeEach(() => {
+      vi.mocked(executeCommandSync).mockReturnValue('11.0.0');
+      vi.spyOn(pnpmProxy, 'primaryPackageJson', 'get').mockReturnValue({
+        operationDir: PROJECT_DIR,
+        packageJson: { dependencies: {}, devDependencies: {}, peerDependencies: {} },
+      } as any);
+      vol.mkdirSync(PROJECT_DIR, { recursive: true });
+    });
+
+    it('creates pnpm-workspace.yaml next to the package.json when no workspace file exists', () => {
+      vi.mocked(find.up).mockReturnValue(undefined);
+
+      allowBuildScripts();
+
+      expect(vol.toJSON()).toEqual({ [createdYaml()]: 'allowBuilds:\n  esbuild: true\n' });
+    });
+
+    it('edits the workspace file found up the tree instead of creating one next to package.json', () => {
+      vol.fromJSON({ [WORKSPACE_YAML]: '# ws\npackages:\n  - "packages/*"\n' });
+
+      allowBuildScripts();
+
+      expect(writtenYaml()).toBe(
+        '# ws\npackages:\n  - "packages/*"\nallowBuilds:\n  esbuild: true\n'
+      );
+      expect(vol.toJSON()[createdYaml()]).toBeUndefined();
+    });
+
+    it('does not create a workspace file for readers that only look up catalogs', async () => {
+      vi.spyOn(pnpmProxy, 'getAllDependencies').mockReturnValue({ vitest: 'catalog:' });
+      vi.mocked(find.up).mockReturnValue(undefined);
+
+      await expect(pnpmProxy.getDeclaredVersionSpecifier('vitest')).resolves.toBeNull();
+
+      expect(vol.toJSON()[createdYaml()]).toBeUndefined();
+      expect(writeFileSync).not.toHaveBeenCalled();
+    });
+
+    it('warns and writes nothing when the workspace file is malformed', () => {
+      vol.fromJSON({ [WORKSPACE_YAML]: 'allowBuilds: [\n' });
+
+      allowBuildScripts();
+
+      expect(writtenYaml()).toBe('allowBuilds: [\n');
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not allow build scripts of esbuild')
+      );
+    });
+
+    it('fills in an `allowBuilds:` key that was left empty', () => {
+      vol.fromJSON({ [WORKSPACE_YAML]: 'packages:\n  - "packages/*"\nallowBuilds:\n' });
+
+      allowBuildScripts();
+
+      expect(writtenYaml()).toBe('packages:\n  - "packages/*"\nallowBuilds:\n  esbuild: true\n');
+    });
+
+    it('warns instead of throwing when `allowBuilds` holds something other than a map', () => {
+      vol.fromJSON({ [WORKSPACE_YAML]: 'allowBuilds: [esbuild]\n' });
+
+      expect(allowBuildScripts).not.toThrow();
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Could not allow build scripts of esbuild in /root/pnpm-workspace.yaml'
+        )
+      );
+    });
+
+    it('warns instead of throwing when the workspace file cannot be written', () => {
+      vol.fromJSON({ [WORKSPACE_YAML]: 'packages:\n  - "packages/*"\n' });
+      vi.mocked(writeFileSync).mockImplementation(() => {
+        throw new Error('EACCES: permission denied');
+      });
+
+      expect(allowBuildScripts).not.toThrow();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('in /root/pnpm-workspace.yaml: Error: EACCES')
+      );
+    });
+  });
 });

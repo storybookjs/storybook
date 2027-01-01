@@ -48,13 +48,13 @@ const MarkdownImpl = (props: MarkdownProps) => {
           }
           return next();
         },
+          ...props?.options,
         overrides: {
           code: CodeOrSourceMdx,
           a: AnchorMdx,
           ...HeadersMdx,
           ...props?.options?.overrides,
         },
-        ...props?.options,
       }}
     />
   );

@@ -8,14 +8,13 @@ import {
 } from 'storybook/internal/components';
 import { STORY_PREPARED } from 'storybook/internal/core-events';
 import {
-  PARAM_KEY,
   SNIPPET_RENDERED,
   shouldWaitForServiceSnippet,
   type StoryDocsCodePanelParameters,
 } from 'storybook/internal/docs-tools';
 import type { StoryId, StoryPreparedPayload } from 'storybook/internal/types';
 import type { StoryDocsService } from 'storybook/open-service';
-import { useParameter, useStorybookApi } from 'storybook/manager-api';
+import { useStorybookApi } from 'storybook/manager-api';
 import { ignoreSsrWarning, styled, useTheme } from 'storybook/theming/emotion';
 
 import type { SourceParameters } from './blocks/blocks/Source.tsx';
@@ -66,7 +65,9 @@ export const CodePanel = ({
   channelCache: ReturnType<typeof captureSnippets>;
   currentStoryId: string | undefined;
   currentRefId?: string;
-  storyParameters: StoryDocsCodePanelParameters | undefined;
+  storyParameters:
+    | (StoryDocsCodePanelParameters & { docs?: { source?: SourceParameters } })
+    | undefined;
   storyPrepared: boolean | undefined;
   liveSnippet?: LiveSnippet;
 }) => {
@@ -86,10 +87,7 @@ export const CodePanel = ({
   const codeSnippet: SnippetData =
     useSyncExternalStore(subscribe, () => channelCache.get(currentKey)) ?? {};
 
-  const parameter = useParameter(PARAM_KEY, {
-    source: { code: '' } as SourceParameters,
-    theme: 'dark',
-  });
+  const sourceParameters = storyParameters?.docs?.source;
 
   const theme = useTheme();
   const isDark = theme.base !== 'light';
@@ -103,21 +101,21 @@ export const CodePanel = ({
 
   const awaitingServiceSnippet = shouldWaitForServiceSnippet(storyParameters, storyPrepared);
   const code =
-    parameter.source?.code ||
+    sourceParameters?.code ||
     shown.source ||
-    (awaitingServiceSnippet ? '' : parameter.source?.originalSource);
+    (awaitingServiceSnippet ? '' : sourceParameters?.originalSource);
   // The warning describes the shown snippet, so a `docs.source.code` override retires it.
-  const warning = parameter.source?.code ? undefined : shown.warning;
+  const warning = sourceParameters?.code ? undefined : shown.warning;
 
   const language =
-    parameter.source?.language ??
-    (!parameter.source?.code && shown.source ? codeSnippet.language : undefined);
+    sourceParameters?.language ??
+    (!sourceParameters?.code && shown.source ? codeSnippet.language : undefined);
 
   return (
     <AddonPanel active={!!active}>
       <SourceStyles>
         <Source
-          {...parameter.source}
+          {...sourceParameters}
           code={code}
           language={language}
           format={codeSnippet.format}

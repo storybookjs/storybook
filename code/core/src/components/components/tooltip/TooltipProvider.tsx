@@ -70,6 +70,20 @@ const TooltipProvider = ({
   const child = React.Children.only(children);
 
   const [isOpen, setIsOpen] = useState(defaultVisible ?? false);
+  const [isPositioned, setIsPositioned] = useState(false);
+
+  // React Aria positions the tooltip after it first mounts. If the trigger
+  // was display:none until keyboard focus revealed it (e.g. the tree
+  // context-menu button), that first paint can be at the top-left corner.
+  // Keep it hidden for one frame so it only paints once positioned (#37132).
+  useEffect(() => {
+    if (isOpen === false) {
+      setIsPositioned(false);
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => setIsPositioned(true));
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
   const onOpenChange = useCallback(
     (isOpen: boolean) => {
       setIsOpen(isOpen);
@@ -165,7 +179,7 @@ const TooltipProvider = ({
           placement={placement}
           offset={offset}
           onOpenChange={onOpenChange}
-          style={{ outline: 'none' }}
+          style={{ outline: 'none', visibility: isPositioned ? 'visible' : 'hidden' }}
           {...props}
         >
           {tooltip}

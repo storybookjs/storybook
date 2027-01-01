@@ -31,6 +31,7 @@ import { TestManager, type TestManagerOptions } from './test-manager.ts';
 import { DOUBLE_SPACES } from './vitest-manager.ts';
 
 const setTestNamePattern = vi.hoisted(() => vi.fn());
+const cleanCoverage = vi.hoisted(() => vi.fn(async () => {}));
 const vitest = vi.hoisted(() => ({
   projects: [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }] as any[],
   standalone: vi.fn(),
@@ -44,6 +45,7 @@ const vitest = vi.hoisted(() => ({
   runTestSpecifications: vi.fn(),
   cancelCurrentRun: vi.fn(async () => {}),
   enableCoverage: vi.fn(),
+  createCoverageProvider: vi.fn(async () => ({ clean: cleanCoverage })),
   disableCoverage: vi.fn(),
   globTestSpecifications: vi.fn(),
   getModuleProjects: vi.fn(() => []),
@@ -1114,7 +1116,7 @@ describe('TestManager', () => {
         coverage: expect.objectContaining({
           enabled: false,
           clean: true,
-          cleanOnRerun: true,
+          cleanOnRerun: false,
           reportsDirectory: expect.any(String),
         }),
       })
@@ -1151,36 +1153,61 @@ describe('TestManager', () => {
     expect(vitest.enableCoverage).toHaveBeenCalledTimes(1);
   });
 
-  it('runs overlapping triggers one at a time', async () => {
-    const store = new experimental_MockUniversalStore<StoreState, StoreEvent>(storeOptions);
-    store.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
-    const onBusyChange = vi.fn();
-    const testManager = await TestManager.start({ ...options, store, onBusyChange });
-    testManager.storyIndex = mockIndex;
+  it.each([
+    { version: '4.1.6', cleanOnRerun: false, cleanup: ['clean'] },
+    { version: '5.0.5', cleanOnRerun: true, cleanup: [] },
+  ])(
+    'runs overlapping coverage triggers one at a time on Vitest $version',
+    async ({ version, cleanOnRerun, cleanup }) => {
+      mockVitestVersion.value = version;
+      const store = new experimental_MockUniversalStore<StoreState, StoreEvent>(storeOptions);
+      store.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+      const onBusyChange = vi.fn();
+      const testManager = await TestManager.start({ ...options, store, onBusyChange });
+      testManager.storyIndex = mockIndex;
+      expect(createVitest).toHaveBeenCalledWith(
+        Tag.TEST,
+        expect.objectContaining({ coverage: expect.objectContaining({ cleanOnRerun }) })
+      );
 
-    const events: string[] = [];
-    const runs: PromiseWithResolvers<void>[] = [];
-    vitest.runTestSpecifications.mockImplementation(async () => {
-      const id = runs.push(Promise.withResolvers<void>());
-      events.push(`start ${id}`);
-      await runs[id - 1].promise;
-      events.push(`end ${id}`);
-    });
+      const events: string[] = [];
+      const runs: PromiseWithResolvers<void>[] = [];
+      cleanCoverage.mockImplementation(async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        events.push('clean');
+      });
+      vitest.runTestSpecifications.mockImplementation(async () => {
+        const id = runs.push(Promise.withResolvers<void>());
+        events.push(`start ${id}`);
+        await runs[id - 1].promise;
+        events.push(`end ${id}`);
+      });
 
-    store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'global' } });
-    store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
-    store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
+      store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'global' } });
+      store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
+      store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
 
-    for (const id of [1, 2, 3]) {
-      await vi.waitFor(() => expect(events.at(-1)).toBe(`start ${id}`));
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      runs[id - 1].resolve();
+      for (const id of [1, 2, 3]) {
+        await vi.waitFor(() => expect(events.at(-1)).toBe(`start ${id}`));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        runs[id - 1].resolve();
+      }
+      await vi.waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));
+
+      expect(events).toEqual([
+        ...cleanup,
+        'start 1',
+        'end 1',
+        ...cleanup,
+        'start 2',
+        'end 2',
+        ...cleanup,
+        'start 3',
+        'end 3',
+      ]);
+      expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(3);
     }
-    await vi.waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));
-
-    expect(events).toEqual(['start 1', 'end 1', 'start 2', 'end 2', 'start 3', 'end 3']);
-    expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(3);
-  });
+  );
 
   it('starts the next run when the run it cancels rejects', async () => {
     const provider = createProviderStore();

@@ -50,9 +50,11 @@ export class VitestManager {
 
   private testNameSeparator = ' ';
 
+  private cleanOnRerun = true;
+
   vitestStartupCounter = 0;
 
-  // Vitest wipes the coverage directory when a run starts, so a run waits for the previous one to end.
+  // Starting a run wipes the coverage directory, so a run waits for the previous one to end.
   private readonly withRunSetup = limitAsync((setup: () => Promise<void>) => setup(), 1);
 
   // Vitest may still be starting when cancelCurrentRun returns.
@@ -65,7 +67,11 @@ export class VitestManager {
 
   async startVitest({ coverage }: { coverage: boolean }) {
     const { createVitest, version } = await import('vitest/node');
-    this.testNameSeparator = Number.parseInt(version, 10) >= 5 ? ' > ' : ' ';
+    const isVitest5 = Number.parseInt(version, 10) >= 5;
+    this.testNameSeparator = isVitest5 ? ' > ' : ' ';
+    // With cleanOnRerun, Vitest also cleans up after each run. Vitest 5 only releases its coverage
+    // directory lock there, but Vitest 4 can delete files that a browser page is still writing.
+    this.cleanOnRerun = isVitest5;
 
     const storybookCoverageReporter: [string, StorybookCoverageReporterOptions] = [
       // Vitest resolves a package name from its own files, which may not see this addon.
@@ -80,7 +86,7 @@ export class VitestManager {
     const coverageOptions = {
       enabled: coverage,
       clean: true,
-      cleanOnRerun: true,
+      cleanOnRerun: this.cleanOnRerun,
       reportOnFailure: true,
       reporter: [['html', {}], storybookCoverageReporter],
       reportsDirectory: resolvePathInStorybookCache(COVERAGE_DIRECTORY),
@@ -214,7 +220,7 @@ export class VitestManager {
 
   async close() {
     await this.withRunSetup(async () => {
-      await this.cancelCurrentRun();
+      await this.cancelCurrentRun().catch(() => {});
       await this.vitest?.close();
     });
   }
@@ -399,7 +405,9 @@ export class VitestManager {
     const { config } = this.testManager.store.getState().currentRun;
     let run: Promise<unknown> | undefined;
     await this.withRunSetup(async () => {
-      await this.cancelCurrentRun();
+      // The previous run's own caller reports its error, which must not stop this run.
+      await this.cancelCurrentRun().catch(() => {});
+      await this.runningPromise?.catch(() => {});
       this.resetGlobalTestNamePattern();
       const specs = await prepare();
       this.vitest!.provide(STORYBOOK_TEST_PROVIDE_KEY, config);
@@ -432,6 +440,11 @@ export class VitestManager {
       await this.startVitest({ coverage: coverageShouldBeEnabled });
     } else {
       await this.setCoverage(coverageShouldBeEnabled);
+    }
+
+    if (coverageShouldBeEnabled && !this.cleanOnRerun) {
+      const provider = await this.vitest!.createCoverageProvider();
+      await provider?.clean();
     }
 
     const allStories = this.getStories();
@@ -481,12 +494,8 @@ export class VitestManager {
   }
 
   async cancelCurrentRun() {
-    const running = this.runningPromise;
-    // Vitest rethrows the error of the run it cancels. That run's own caller reports it.
-    await this.vitest?.cancelCurrentRun('keyboard-input').catch((error) => {
-      logger.debug(`Vitest run failed while cancelling: ${error}`);
-    });
-    await running?.catch(() => {});
+    await this.vitest?.cancelCurrentRun('keyboard-input');
+    await this.runningPromise;
   }
 
   /**

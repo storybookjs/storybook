@@ -288,5 +288,13 @@ describe('parseArgsParam', () => {
       expect(parseArgsParam('arr[0]:val;arr[1]:a!1;key:val')).toStrictEqual({ key: 'val' });
       expect(parseArgsParam('arr[0]:val;arr[2]:a!1;key:val')).toStrictEqual({ key: 'val' });
     });
+
+    it('allows valid dotted keys and rejects empty or unsafe segments', () => {
+      expect(parseArgsParam('user%2Ename:Bob')).toStrictEqual({ 'user.name': 'Bob' });
+      expect(parseArgsParam('%2Eleading:bad')).toStrictEqual({});
+      expect(parseArgsParam('trailing%2E:bad')).toStrictEqual({});
+      expect(parseArgsParam('a%2E%2Eb:bad')).toStrictEqual({});
+      expect(parseArgsParam('user%2Ebad!:bad')).toStrictEqual({});
+    });
   });
 });

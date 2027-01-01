@@ -1,12 +1,46 @@
 import type { ArgTypes, PreparedStory } from 'storybook/internal/types';
 import type { Args, StoryId } from 'storybook/internal/types';
 
+import { isPlainObject } from 'es-toolkit/predicate';
+
 import { DEEPLY_EQUAL, combineArgs, deepDiff, mapArgsToTypes, validateOptions } from './args.ts';
 import { inferArgTypes } from './inferArgTypes.ts';
 
 function deleteUndefined(obj: Record<string, any>) {
   Object.keys(obj).forEach((key) => obj[key] === undefined && delete obj[key]);
   return obj;
+}
+
+const MISSING = Symbol('missing');
+
+const readOwnPath = (obj: unknown, path: string[]): unknown =>
+  path.reduce<unknown>(
+    (cur, part) => (isPlainObject(cur) && Object.hasOwn(cur, part) ? cur[part] : MISSING),
+    obj
+  );
+
+// `parseArgsParam` parses dots with picoquery JS nesting (`nestingSyntax: 'js'`), splitting keys
+// like `user.name` into `{ user: { name } }`. Re-flatten declared dotted `argTypes` keys here.
+function resolveDottedPersistedArgs(persisted: Args, argTypes: ArgTypes): Args {
+  const dottedKeys = Object.keys(argTypes).filter((key) => key.includes('.'));
+  if (dottedKeys.length === 0) {
+    return persisted;
+  }
+
+  const resolved: Args = { ...persisted };
+
+  for (const dottedKey of dottedKeys) {
+    if (Object.hasOwn(resolved, dottedKey)) {
+      continue;
+    }
+
+    const value = readOwnPath(resolved, dottedKey.split('.'));
+    if (value !== MISSING) {
+      resolved[dottedKey] = value;
+    }
+  }
+
+  return resolved;
 }
 
 /**
@@ -67,7 +101,9 @@ export class ArgsStore {
   updateFromPersisted(story: PreparedStory<any>, persisted: Args) {
     // Use the argType to ensure we aren't persisting the wrong type of value to the type.
     // For instance you could try and set a string-valued arg to a number by changing the URL
-    const mappedPersisted = mapArgsToTypes(persisted, argTypesForValidation(story));
+    const argTypes = argTypesForValidation(story);
+    const resolvedPersisted = resolveDottedPersistedArgs(persisted, argTypes);
+    const mappedPersisted = mapArgsToTypes(resolvedPersisted, argTypes);
 
     return this.updateFromDelta(story, mappedPersisted);
   }

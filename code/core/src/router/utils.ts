@@ -82,12 +82,17 @@ const NUMBER_REGEXP = /^-?[0-9]+(\.[0-9]+)?$/;
 const HEX_REGEXP = /^#([a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i;
 const COLOR_REGEXP =
   /^(rgba?|hsla?)\(([0-9]{1,3}),\s?([0-9]{1,3})%?,\s?([0-9]{1,3})%?,?\s?([0-9](\.[0-9]{1,2})?)?\)$/i;
-const validateArgs = (key = '', value: unknown): boolean => {
+const validateArgs = (key = '', value: unknown, allowDottedKeys = false): boolean => {
   if (key === null) {
     return false;
   }
 
-  if (key === '' || !VALIDATION_REGEXP.test(key)) {
+  if (
+    !key ||
+    (allowDottedKeys
+      ? key.split('.').some((segment) => segment === '' || !VALIDATION_REGEXP.test(segment))
+      : !VALIDATION_REGEXP.test(key))
+  ) {
     return false;
   }
 
@@ -113,11 +118,13 @@ const validateArgs = (key = '', value: unknown): boolean => {
     );
   }
   if (Array.isArray(value)) {
-    return value.every((v) => validateArgs(key, v));
+    return value.every((v) => validateArgs(key, v, allowDottedKeys));
   }
 
   if (isPlainObject(value)) {
-    return Object.entries(value as Record<string, any>).every(([k, v]) => validateArgs(k, v));
+    return Object.entries(value as Record<string, any>).every(([k, v]) =>
+      validateArgs(k, v, false)
+    );
   }
   return false;
 };
@@ -186,7 +193,11 @@ const decodeKnownQueryChar = (chr: string) => {
 };
 const knownQueryChar = /%[0-9A-F]{2}/g;
 
-export const buildArgsParam = (initialArgs: Args | undefined, args: Args): string => {
+export const buildArgsParam = (
+  initialArgs: Args | undefined,
+  args: Args,
+  { allowDottedKeys = true }: { allowDottedKeys?: boolean } = {}
+): string => {
   const update = deepDiff(initialArgs, args);
 
   if (!update || update === DEEPLY_EQUAL) {
@@ -194,7 +205,7 @@ export const buildArgsParam = (initialArgs: Args | undefined, args: Args): strin
   }
 
   const object = Object.entries(update).reduce((acc, [key, value]) => {
-    if (validateArgs(key, value)) {
+    if (validateArgs(key, value, allowDottedKeys)) {
       return Object.assign(acc, { [key]: value });
     }
     once.warn(dedent`

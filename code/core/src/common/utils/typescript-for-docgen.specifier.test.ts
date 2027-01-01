@@ -1,13 +1,15 @@
 // Resolves real packages of the monorepo: a bare specifier goes through Node's own resolver, which
 // memfs cannot stand in for.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
 import type { Options } from 'storybook/internal/types';
 
-import { dirname, relative } from 'pathe';
+import { dirname, relative, resolve } from 'pathe';
 
 import {
   TypeScriptMissingForDocgenError,
@@ -15,7 +17,7 @@ import {
 } from '../../server-errors.ts';
 import {
   getTypeScriptForDocgenError,
-  getTypeScriptSpecifierForDocgen,
+  getDocgenTypeScriptOptions,
   isTypeScriptReadyForDocgen,
   readTypeScriptPackageForDocgen,
 } from './typescript-for-docgen.ts';
@@ -29,20 +31,68 @@ const BOTH_APIS = ['compiler', 'native'] as const;
 const presetsWith = (typescript: object) =>
   ({ apply: async () => typescript }) as unknown as Options['presets'];
 
-describe('getTypeScriptSpecifierForDocgen', () => {
-  it('is undefined when the main config sets no docgenSpecifier', async () => {
+describe('getDocgenTypeScriptOptions', () => {
+  it('is empty when the main config sets no docgen options', async () => {
     await expect(
-      getTypeScriptSpecifierForDocgen({ configDir, presets: presetsWith({}) })
-    ).resolves.toBeUndefined();
+      getDocgenTypeScriptOptions({ configDir, presets: presetsWith({}) })
+    ).resolves.toEqual({ typeScriptSpecifier: undefined, tsconfig: undefined });
   });
 
   it('pairs the docgenSpecifier with the config directory it resolves from', async () => {
     await expect(
-      getTypeScriptSpecifierForDocgen({
+      getDocgenTypeScriptOptions({
         configDir,
         presets: presetsWith({ docgenSpecifier: '@typescript/native' }),
       })
-    ).resolves.toEqual({ specifier: '@typescript/native', configDir });
+    ).resolves.toMatchObject({
+      typeScriptSpecifier: { specifier: '@typescript/native', configDir },
+    });
+  });
+
+  it('resolves the docgenTsconfig from the config directory', async () => {
+    await expect(
+      getDocgenTypeScriptOptions({
+        configDir,
+        presets: presetsWith({ docgenTsconfig: '../tsconfig.docgen.json' }),
+      })
+    ).resolves.toMatchObject({ tsconfig: resolve(configDir, '../tsconfig.docgen.json') });
+  });
+
+  it('passes the preview file of the config directory', async () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'sb-docgen-preview-'));
+    writeFileSync(resolve(dir, 'preview.ts'), 'export default {};\n');
+    try {
+      await expect(
+        getDocgenTypeScriptOptions({ configDir: dir, presets: presetsWith({}) })
+      ).resolves.toMatchObject({ previewFile: resolve(dir, 'preview.ts') });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('passes the stories entries as patterns relative to the working directory', async () => {
+    const presets = {
+      apply: async (key: string) => (key === 'stories' ? ['../src/**/*.sb.tsx'] : {}),
+    } as unknown as Options['presets'];
+    const { storyFiles } = await getDocgenTypeScriptOptions({ configDir, presets });
+
+    expect(storyFiles?.workingDir).toBe(process.cwd());
+    expect(
+      storyFiles?.patterns.some((pattern) =>
+        new RegExp(pattern).test(
+          `./${relative(process.cwd(), resolve(configDir, '../src/Button.sb.tsx'))}`
+        )
+      )
+    ).toBe(true);
+  });
+
+  it.each([
+    ['auto', { tsconfig: undefined, programRoots: undefined }],
+    ['full', { tsconfig: undefined, programRoots: 'full' }],
+  ])("maps '%s' to programRoots instead of resolving it as a path", async (value, expected) => {
+    await expect(
+      getDocgenTypeScriptOptions({ configDir, presets: presetsWith({ docgenTsconfig: value }) })
+    ).resolves.toMatchObject(expected);
   });
 });
 

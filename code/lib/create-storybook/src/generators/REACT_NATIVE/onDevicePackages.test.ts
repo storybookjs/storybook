@@ -3,41 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsPackageManager } from 'storybook/internal/common';
 import { ReactNativeOnDevicePeerMismatchError } from 'storybook/internal/server-errors';
 
-import {
-  assertReactNativeOnDevicePeers,
-  onDevicePackageSpecifier,
-  onDevicePeerAllowsCli,
-  reactNativeOnDeviceDistTag,
-} from './onDevicePackages.ts';
-
-describe('reactNativeOnDeviceDistTag', () => {
-  it.each([
-    ['11.0.0-alpha.6', 'next'],
-    ['11.0.0-beta.1', 'next'],
-    ['11.0.0-rc.1', 'next'],
-    ['11.0.0-next.0', 'next'],
-    ['11.0.0', 'latest'],
-    ['11.1.2', 'latest'],
-    ['10.6.2', 'latest'],
-  ] as const)('%s uses the %s dist-tag', (cliVersion, tag) => {
-    expect(reactNativeOnDeviceDistTag(cliVersion)).toBe(tag);
-  });
-
-  it('pins on-device packages to @next for a prerelease CLI and leaves stable installs untagged', () => {
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0-alpha.6')).toBe(
-      '@storybook/react-native@next'
-    );
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0-beta.1')).toBe(
-      '@storybook/react-native@next'
-    );
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0-rc.1')).toBe(
-      '@storybook/react-native@next'
-    );
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0')).toBe(
-      '@storybook/react-native'
-    );
-  });
-});
+import { onDevicePeerAllowsCli, resolveReactNativeOnDeviceVersion } from './onDevicePackages.ts';
 
 describe('onDevicePeerAllowsCli', () => {
   it('rejects a Storybook 10 peer for a Storybook 11 prerelease', () => {
@@ -55,7 +21,7 @@ describe('onDevicePeerAllowsCli', () => {
   });
 });
 
-describe('assertReactNativeOnDevicePeers', () => {
+describe('resolveReactNativeOnDeviceVersion', () => {
   const packageManager = {
     latestVersion: vi.fn<JsPackageManager['latestVersion']>(),
     getPublishedPeerDependencies: vi.fn<JsPackageManager['getPublishedPeerDependencies']>(),
@@ -63,49 +29,42 @@ describe('assertReactNativeOnDevicePeers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    packageManager.latestVersion.mockResolvedValue('11.0.0-next.0');
+    packageManager.latestVersion.mockResolvedValue('11.0.0-next.5');
+    packageManager.getPublishedPeerDependencies.mockResolvedValue({ storybook: '^11.0.0-beta.1' });
   });
 
-  const assertPeers = () =>
-    assertReactNativeOnDevicePeers(packageManager as unknown as JsPackageManager, '11.0.0-alpha.6');
+  const resolve = () =>
+    resolveReactNativeOnDeviceVersion(packageManager as unknown as JsPackageManager, '11.0.0-rc.2');
 
-  describe('when the resolved release peers Storybook 10', () => {
-    beforeEach(() => {
-      packageManager.getPublishedPeerDependencies.mockResolvedValue({ storybook: '^10.5.4' });
-    });
-
-    it('throws a categorized error naming the package and storybook peer', async () => {
-      const error = await assertPeers().catch((err) => err);
-
-      expect(error).toBeInstanceOf(ReactNativeOnDevicePeerMismatchError);
-      expect(error.message).toContain(
-        '@storybook/react-native@11.0.0-next.0 peers storybook@^10.5.4'
-      );
-      expect(packageManager.latestVersion).toHaveBeenCalledWith('@storybook/react-native@next');
-      expect(packageManager.getPublishedPeerDependencies).toHaveBeenCalledWith(
-        '@storybook/react-native',
-        '11.0.0-next.0'
-      );
-    });
+  it('resolves the highest release within the CLI major', async () => {
+    await expect(resolve()).resolves.toBe('11.0.0-next.5');
+    expect(packageManager.latestVersion).toHaveBeenCalledWith(
+      '@storybook/react-native',
+      '^11.0.0-0 || ^11.0.0'
+    );
   });
 
-  describe('when the resolved release allows the CLI', () => {
-    beforeEach(() => {
-      packageManager.getPublishedPeerDependencies.mockResolvedValue({ storybook: '>=11.0.0-0' });
-    });
+  it('throws when no release can be resolved', async () => {
+    packageManager.latestVersion.mockResolvedValue(null);
 
-    it('allows install', async () => {
-      await expect(assertPeers()).resolves.toBeUndefined();
-    });
+    await expect(resolve()).rejects.toThrow('^11.0.0-0 || ^11.0.0');
+    expect(packageManager.getPublishedPeerDependencies).not.toHaveBeenCalled();
   });
 
-  describe('when the peer lookup fails', () => {
-    beforeEach(() => {
-      packageManager.getPublishedPeerDependencies.mockResolvedValue(null);
-    });
+  it('throws a categorized error when the release peers another Storybook', async () => {
+    packageManager.getPublishedPeerDependencies.mockResolvedValue({ storybook: '^10.5.4' });
 
-    it('skips the peer check', async () => {
-      await expect(assertPeers()).resolves.toBeUndefined();
-    });
+    const error = await resolve().catch((err) => err);
+
+    expect(error).toBeInstanceOf(ReactNativeOnDevicePeerMismatchError);
+    expect(error.message).toContain(
+      '@storybook/react-native@11.0.0-next.5 peers storybook@^10.5.4'
+    );
+  });
+
+  it('skips the peer check when the peer lookup fails', async () => {
+    packageManager.getPublishedPeerDependencies.mockResolvedValue(null);
+
+    await expect(resolve()).resolves.toBe('11.0.0-next.5');
   });
 });

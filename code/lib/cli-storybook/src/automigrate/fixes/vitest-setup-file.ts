@@ -1,6 +1,7 @@
 import { existsSync } from 'fs';
 
 import {
+  findFilesUp,
   formatExistingFile,
   frameworkPackages,
   getAddonNames,
@@ -23,10 +24,9 @@ import {
 
 import path from 'path';
 import picocolors from 'picocolors';
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
-import { findFilesUp } from '../../util.ts';
 import type { Fix } from '../types.ts';
 
 const VITEST_ADDON_NAME = '@storybook/addon-vitest';
@@ -43,7 +43,6 @@ const CONFIG_FILE_PATTERNS = [
 interface VitestSetupFileInfo {
   path: string;
   transform:
-    // The `setProjectAnnotations()` call was removed but other statements remain; `code` is written back to the file
     | { kind: 'rewritten'; code: string }
     // Nothing remains after removing the call, so the file and its `setupFiles` entries are deleted
     | { kind: 'empty' }
@@ -115,7 +114,7 @@ export const vitestSetupFile: Fix<VitestSetupFileOptions> = {
 
     const vitestVersion = await packageManager.getInstalledVersion('vitest');
     const inheritsRootByDefault: ExtendsDefault =
-      vitestVersion === null ? 'unknown' : semver.major(vitestVersion) >= 5;
+      vitestVersion === null ? 'unknown' : verkit.getMajor(vitestVersion) >= 5;
 
     const candidateSetupFiles = new Set(
       SETUP_FILE_EXTENSIONS.map((extension) =>
@@ -194,11 +193,7 @@ export const vitestSetupFile: Fix<VitestSetupFileOptions> = {
         path: filePath,
         transform:
           transform.kind === 'empty' && references.length === 0 && unresolvedEntries.length === 0
-            ? {
-                kind: 'manual',
-                reason:
-                  'no Vitest or Vite config listing it in "setupFiles" was found, so it was left in place; delete it and remove its "setupFiles" entry yourself',
-              }
+            ? { kind: 'rewritten', code: '' }
             : transform,
       });
     }

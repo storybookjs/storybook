@@ -1,5 +1,6 @@
 <sb-expression-defaults
-    [rows]="8"
-    [timeoutMs]="1000"
-    (saved)="saved($event)">
+  [rows]="8"
+  [timeoutMs]="1000"
+  (saved)="saved($event)"
+>
 </sb-expression-defaults>

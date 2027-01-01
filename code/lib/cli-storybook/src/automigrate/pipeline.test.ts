@@ -17,7 +17,7 @@ vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/csf-tools', { spy: true });
 vi.mock('tinyglobby', async (importOriginal) =>
-  (await import('./fixes/__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
+  (await import('../__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
 );
 
 const project = {

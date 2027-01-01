@@ -1,6 +1,8 @@
-import type { ToolsetCtx } from 'storybook/open-service';
+import { getToolName, type ToolsetCtx } from 'storybook/open-service';
 
-import type { TestRunData, TestRunResult } from './definition.ts';
+import { isAbsolute, normalize, relative } from 'pathe';
+
+import type { TestReporter, TestRunData, TestRunResult, TestRunSelection } from './definition.ts';
 
 type ComponentTestStatus = TestRunResult['componentTestStatuses'][number];
 
@@ -122,10 +124,48 @@ export function summarizeTestRun(result: TestRunResult, a11y: boolean): TestRunS
   };
 }
 
-function formatPassingStoriesSection(passingStories: ComponentTestStatus[]): string {
-  return `## Passing Stories
+function formatStoryListSection(heading: string, statuses: ComponentTestStatus[]): string {
+  return `## ${heading}
 
-- ${passingStories.map((status) => status.storyId).join('\n- ')}`;
+- ${statuses.map((status) => status.storyId).join('\n- ')}`;
+}
+
+function formatStoryFilesSection(
+  passingStories: ComponentTestStatus[],
+  failingStories: ComponentTestStatus[],
+  importPaths: Record<string, string>
+): string | undefined {
+  const files = new Map<string, { passed: number; failed: number }>();
+  const count = (statuses: ComponentTestStatus[], outcome: 'passed' | 'failed') => {
+    for (const { storyId } of statuses) {
+      if (!importPaths[storyId]) {
+        continue;
+      }
+      const file = normalize(importPaths[storyId]);
+      const counts = files.get(file) ?? { passed: 0, failed: 0 };
+      counts[outcome]++;
+      files.set(file, counts);
+    }
+  };
+  count(passingStories, 'passed');
+  count(failingStories, 'failed');
+
+  if (files.size === 0) {
+    return undefined;
+  }
+
+  const lines = [...files]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([file, { passed, failed }]) => {
+      const counts = [
+        ...(passed > 0 ? [`${passed} passed`] : []),
+        ...(failed > 0 ? [`${failed} failed`] : []),
+      ];
+      return `- ${file}: ${counts.join(', ')}`;
+    });
+  return `## Story Files
+
+${lines.join('\n')}`;
 }
 
 const A11Y_CHECK_FAILED = 'The accessibility check failed; see Accessibility Violations below.';
@@ -146,70 +186,103 @@ ${details}`;
 ${entries.join('\n\n')}`;
 }
 
-function formatA11yReportsSection({
-  a11yReports,
-  origin,
-}: {
-  a11yReports: Record<string, A11yReport[]>;
-  origin?: string;
-}): string | undefined {
-  const a11yViolationSections: string[] = [];
+type A11yFinding = { storyId: string; violation: A11yViolation };
 
-  for (const [storyId, reports] of Object.entries(a11yReports)) {
+type A11yFindings = {
+  // Checks that could not run, which fail the run.
+  errors: { storyId: string; message: string }[];
+  failures: A11yFinding[];
+  warnings: A11yFinding[];
+};
+
+function groupA11yFindings(result: TestRunResult, failingStoryIds: Set<string>): A11yFindings {
+  const { errors, failures, warnings }: A11yFindings = { errors: [], failures: [], warnings: [] };
+
+  for (const [storyId, reports] of Object.entries(getA11yReports(result) ?? {})) {
     for (const report of reports) {
-      if ('error' in report && report.error) {
-        a11yViolationSections.push(`### ${storyId} - Error
-
-${report.error.message}`);
+      if (report.error) {
+        errors.push({ storyId, message: report.error.message });
         continue;
       }
+      const findings = failingStoryIds.has(storyId) ? failures : warnings;
+      findings.push(...getA11yViolations(report).map((violation) => ({ storyId, violation })));
+    }
+  }
 
-      const violations = getA11yViolations(report);
-      if (violations.length === 0) {
-        continue;
-      }
+  return { errors, failures, warnings };
+}
 
-      for (const violation of violations) {
-        const nodes = violation.nodes
-          .map((node) => {
-            const inspectLink = origin && node.linkPath ? `${origin}${node.linkPath}` : undefined;
-            const parts: string[] = [];
+function formatA11yFinding({ storyId, violation }: A11yFinding, origin?: string): string {
+  const nodes = violation.nodes.map((node) =>
+    [
+      ...(node.impact ? [`- **Impact**: ${node.impact}`] : []),
+      ...(node.failureSummary ? [`  **Message**: ${node.failureSummary}`] : []),
+      `  **Element**: ${node.html || '(no html available)'}`,
+      ...(origin && node.linkPath ? [`  **Inspect**: ${origin}${node.linkPath}`] : []),
+    ].join('\n')
+  );
 
-            if (node.impact) {
-              parts.push(`- **Impact**: ${node.impact}`);
-            }
-
-            if (node.failureSummary) {
-              parts.push(`  **Message**: ${node.failureSummary}`);
-            }
-
-            parts.push(`  **Element**: ${node.html || '(no html available)'}`);
-
-            if (inspectLink) {
-              parts.push(`  **Inspect**: ${inspectLink}`);
-            }
-
-            return parts.join('\n');
-          })
-          .join('\n');
-
-        a11yViolationSections.push(`### ${storyId} - ${violation.id}
+  return `### ${storyId} - ${violation.id}
 
 ${violation.description}
 
 #### Affected Elements
-${nodes}`);
-      }
-    }
-  }
+${nodes.join('\n')}`;
+}
 
-  if (a11yViolationSections.length === 0) {
-    return undefined;
-  }
-
+function formatA11yFailuresSection(
+  { errors, failures }: Pick<A11yFindings, 'errors' | 'failures'>,
+  origin?: string
+): string {
+  const entries = [
+    ...errors.map(({ storyId, message }) => `### ${storyId} - Error\n\n${message}`),
+    ...failures.map((finding) => formatA11yFinding(finding, origin)),
+  ];
   return `## Accessibility Violations
 
-${a11yViolationSections.join('\n\n')}`;
+${entries.join('\n\n')}`;
+}
+
+function formatStoryIdsByRule(findings: A11yFinding[]): string[] {
+  const storyIdsByRule = new Map<string, Set<string>>();
+  for (const { storyId, violation } of findings) {
+    const storyIds = storyIdsByRule.get(violation.id) ?? new Set();
+    storyIdsByRule.set(violation.id, storyIds.add(storyId));
+  }
+  return [...storyIdsByRule].map(([rule, storyIds]) => `- ${rule}: ${[...storyIds].join(', ')}`);
+}
+
+// Names one story file, so that nobody runs every story again for the details of a few.
+function formatVerboseRun(ctx: ToolsetCtx): string {
+  const tool = getToolName(ctx)('test.run');
+  return ctx.transport === 'cli'
+    ? `run ${code(`${tool} <story file> --reporter verbose`)}`
+    : `call ${code(tool)} with ${code('files: ["<story file>"], reporter: "verbose"')}`;
+}
+
+function formatA11yWarningsSection(
+  warnings: A11yFinding[],
+  reporter: TestReporter,
+  ctx: ToolsetCtx
+): string {
+  if (reporter === 'verbose') {
+    return `## Accessibility Warnings
+
+${warnings.map((finding) => formatA11yFinding(finding, ctx.origin)).join('\n\n')}`;
+  }
+
+  const lines =
+    reporter === 'default'
+      ? warnings.map(
+          ({ storyId, violation: { id, description, nodes } }) =>
+            `- ${storyId} - ${id}: ${description} (${pluralize(nodes.length, 'element')})`
+        )
+      : formatStoryIdsByRule(warnings);
+  return `## Accessibility Warnings
+
+${lines.join('\n')}
+
+For the affected elements, ${formatVerboseRun(ctx)}.`;
 }
 
 function formatUnhandledErrorsSection(errors: UnhandledError[]): string {
@@ -274,31 +347,126 @@ const FAILURE_LABELS: Record<keyof TestRunFailureCounts, (count: number) => stri
   unhandledErrors: (count) => pluralize(count, 'unhandled error'),
 };
 
+// Short relative paths read better and cost fewer tokens; a path outside the project stays absolute.
+export function displayPath(file: string): string {
+  if (!isAbsolute(file)) {
+    return file;
+  }
+  const fromCwd = relative(process.cwd(), file);
+  return fromCwd.startsWith('..') ? file : fromCwd;
+}
+
+function code(value: string): string {
+  return `\`${value}\``;
+}
+
+function sinceRef({ since }: NonNullable<TestRunSelection['changed']>): string {
+  return since === undefined ? '' : ` since ${code(since)}`;
+}
+
+// The notes `stories changed` gives about what its story list cannot show.
+function formatChangedConfigFiles(changed: TestRunSelection['changed']): string[] {
+  return [
+    ...(changed?.pendingFiles.length
+      ? [
+          `Change detection has not caught up with these changed files yet, so their stories may be missing: ${changed.pendingFiles.map(code).join(', ')}. Run this again in a moment.`,
+        ]
+      : []),
+    ...(changed?.changedConfigFiles.length
+      ? [
+          `Changed files in the Storybook config directory, which can affect every story: ${changed.changedConfigFiles.map(code).join(', ')}.`,
+        ]
+      : []),
+  ];
+}
+
+// One line: what each form matched, then what that selected.
+function formatSelection(selection: TestRunSelection): string | undefined {
+  const parts: string[] = [];
+  if (selection.files) {
+    const { filters, storyFileCount = 0 } = selection.files;
+    parts.push(
+      `${pluralize(storyFileCount, 'story file')} ${storyFileCount === 1 ? 'matches' : 'match'} ${filters.map((filter) => code(displayPath(filter))).join(', ')}`
+    );
+  }
+  if (selection.changed) {
+    parts.push(
+      `${pluralize(selection.changed.storyCount, 'changed story', 'changed stories')}${sinceRef(selection.changed)}`
+    );
+  }
+  const selected = selection.storyCount;
+  if (parts.length === 0 || selected === undefined) {
+    // `stories` alone: the ids say what was selected, and the verdict counts what ran.
+    return undefined;
+  }
+  return `${parts.join('; ')}: selected ${pluralize(selected, 'story', 'stories')}.`;
+}
+
+const A11Y_GUIDANCE =
+  'Accessibility violations: fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design.';
+
 function formatResultSection(
   result: TestRunResult,
-  { a11y, a11yEnabled }: { a11y: boolean; a11yEnabled: boolean }
+  {
+    a11y,
+    a11yEnabled,
+    passingStoryCount,
+    selection,
+    notFound = [],
+  }: {
+    a11y: boolean;
+    a11yEnabled: boolean;
+    passingStoryCount: number;
+    selection?: TestRunSelection;
+    notFound?: string[];
+  }
 ): string {
   const failures = countTestRunFailures(result, a11y);
-  const failureParts = (Object.keys(FAILURE_LABELS) as (keyof TestRunFailureCounts)[])
-    .filter((key) => failures[key] > 0)
-    .map((key) => FAILURE_LABELS[key](failures[key]));
+  const failureParts = [
+    ...(notFound.length > 0 ? [`${pluralize(notFound.length, 'argument')} not used`] : []),
+    ...(Object.keys(FAILURE_LABELS) as (keyof TestRunFailureCounts)[])
+      .filter((key) => failures[key] > 0)
+      .map((key) => FAILURE_LABELS[key](failures[key])),
+  ];
+  const passed = result.componentTestCount.success;
   const verdict =
     failureParts.length > 0
-      ? `Failed: ${failureParts.join(', ')}.`
-      : result.componentTestCount.success === 0
+      ? `Failed: ${failureParts.join(', ')}${passingStoryCount > 0 ? `; ${pluralize(passingStoryCount, 'story', 'stories')} passed` : ''}.`
+      : passed === 0
         ? 'No component tests ran.'
-        : `Passed: ${pluralize(result.componentTestCount.success, 'component test')} passed.`;
+        : `Passed: ${pluralize(passed, 'component test')} passed.`;
 
+  const lines = [
+    ...[selection && formatSelection(selection)].filter((line): line is string => Boolean(line)),
+    ...formatChangedConfigFiles(selection?.changed),
+    ...notFound,
+    verdict,
+    formatA11yResult(result, { a11y, a11yEnabled }),
+    ...(a11y && countA11yViolations(getA11yReports(result)) > 0 ? [A11Y_GUIDANCE] : []),
+  ];
   return `## Result
 
-${verdict}
-${formatA11yResult(result, { a11y, a11yEnabled })}`;
+${lines.join('\n')}`;
 }
 
 // Only the sections that carry information are emitted before the closing result.
 function formatCompletedRun(
   result: TestRunResult,
-  { a11y, a11yEnabled, origin }: { a11y: boolean; a11yEnabled: boolean; origin?: string }
+  {
+    a11y,
+    a11yEnabled,
+    reporter,
+    selection,
+    notFound,
+    ctx,
+  }: {
+    a11y: boolean;
+    a11yEnabled: boolean;
+    reporter: TestReporter;
+    selection?: TestRunSelection;
+    notFound?: string[];
+    ctx: ToolsetCtx;
+  }
 ): string {
   const sections: string[] = [];
   // An error-level accessibility result fails the run without failing the component test, so the
@@ -313,20 +481,39 @@ function formatCompletedRun(
     (status) => isFailing(status) || a11yFailingStoryIds.has(status.storyId)
   );
 
-  if (passingStories.length > 0) {
-    sections.push(formatPassingStoriesSection(passingStories));
+  const { errors, failures, warnings } = a11y
+    ? groupA11yFindings(result, a11yFailingStoryIds)
+    : { errors: [], failures: [], warnings: [] };
+
+  const storyFiles = formatStoryFilesSection(
+    passingStories,
+    failingStories,
+    result.importPaths ?? {}
+  );
+  if (reporter === 'default' && storyFiles) {
+    sections.push(storyFiles);
+  }
+
+  if (reporter === 'verbose') {
+    const passingChecks = a11y ? result.a11yStatuses.filter(isPassing) : [];
+    if (passingStories.length > 0) {
+      sections.push(formatStoryListSection('Passing Stories', passingStories));
+    }
+    if (passingChecks.length > 0) {
+      sections.push(formatStoryListSection('Passing Accessibility Checks', passingChecks));
+    }
   }
 
   if (failingStories.length > 0) {
     sections.push(formatFailingStoriesSection(failingStories));
   }
 
-  const a11yReports = getA11yReports(result);
-  if (a11y && a11yReports && Object.keys(a11yReports).length > 0) {
-    const a11ySection = formatA11yReportsSection({ a11yReports, origin });
-    if (a11ySection) {
-      sections.push(a11ySection);
-    }
+  if (warnings.length > 0) {
+    sections.push(formatA11yWarningsSection(warnings, reporter, ctx));
+  }
+
+  if (errors.length > 0 || failures.length > 0) {
+    sections.push(formatA11yFailuresSection({ errors, failures }, ctx.origin));
   }
 
   if (result.unhandledErrors.length > 0) {
@@ -334,9 +521,73 @@ function formatCompletedRun(
   }
 
   // Last, because agents mostly read this report through `tail`.
-  sections.push(formatResultSection(result, { a11y, a11yEnabled }));
+  sections.push(
+    formatResultSection(result, {
+      a11y,
+      a11yEnabled,
+      passingStoryCount: passingStories.length,
+      selection,
+      notFound,
+    })
+  );
 
   return sections.join('\n\n');
+}
+
+// How to spell an argument for the transport the agent uses.
+function argument(ctx: ToolsetCtx, cli: string, mcp: string): string {
+  return code(ctx.transport === 'cli' ? cli : mcp);
+}
+
+function formatNoStories(
+  { notFoundMessages, selection }: Extract<TestRunData, { status: 'no-stories' }>,
+  ctx: ToolsetCtx
+): string {
+  if (notFoundMessages.length > 0) {
+    return `No stories found matching the provided input.
+
+${notFoundMessages.join('\n')}`;
+  }
+  if (selection?.files?.storyFileCount === 0) {
+    // Only under `changed`, which passes with no tests, as in Vitest; otherwise it failed above.
+    return `No story files found for ${selection.files.filters.map((filter) => code(displayPath(filter))).join(', ')}, so no tests ran.`;
+  }
+  if (selection?.changed) {
+    const what = `${
+      selection.changed.storyCount > 0
+        ? 'None of the selected stories changed'
+        : 'No stories changed'
+    }${sinceRef(selection.changed)}`;
+    // A run that selected nothing passes, as in Vitest; the last line names what the caller has not
+    // passed yet. Without a ref only the uncommitted changes count, so after a commit nothing has
+    // changed.
+    const more = [
+      ...(selection.changed.since === undefined
+        ? [`a ref (${argument(ctx, '--changed main', 'changed: "main"')})`]
+        : []),
+      ...(selection.files ? [] : ['story files']),
+    ];
+    return [
+      `${what}, so no tests ran.`,
+      ...formatChangedConfigFiles(selection.changed),
+      ...(more.length > 0 ? [`To test more, pass ${more.join(' or ')}.`] : []),
+    ].join('\n');
+  }
+  if (selection?.files && selection.inputStoryCount) {
+    return 'None of the given story IDs is in the matched story files, so no tests ran.';
+  }
+  return 'No stories were given, so no tests ran.';
+}
+
+function formatError({
+  message,
+  error,
+}: Extract<TestRunData, { status: 'error' }>['error']): string {
+  const lines = [`Error: ${message}`];
+  for (let cause = error; cause; cause = cause.cause) {
+    lines.push(`Caused by: ${cause.name || 'Error'}: ${cause.message}`);
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -348,23 +599,22 @@ function formatCompletedRun(
 export function formatTestRun(
   data: TestRunData,
   ctx: ToolsetCtx,
-  { a11yEnabled }: { a11yEnabled: boolean }
+  { a11yEnabled, reporter }: { a11yEnabled: boolean; reporter: TestReporter }
 ): string {
   switch (data.status) {
     case 'no-stories':
-      return data.notFoundMessages.length === 0
-        ? 'No stories were given, so no tests ran. Pass story IDs in `stories`, or omit it to run every story test.'
-        : `No stories found matching the provided input.
-
-${data.notFoundMessages.join('\n')}`;
+      return formatNoStories(data, ctx);
     case 'completed':
       return formatCompletedRun(data.result, {
         a11y: data.a11y,
         a11yEnabled,
-        origin: ctx.origin,
+        reporter,
+        selection: data.selection,
+        notFound: data.notFoundMessages,
+        ctx,
       });
     case 'error':
-      return `Error: ${data.error.message}`;
+      return formatError(data.error);
     case 'cancelled':
       return 'Error: Test run was cancelled';
     default: {

@@ -22,12 +22,11 @@ export interface ComponentMetaBackend<
 export function createComponentMetaBackend<
   CompilerProject extends ComponentMetaProjectBase,
   NativeProject extends ComponentMetaProjectBase,
+  CompilerCommandLine extends ProjectCommandLine = ts.ParsedCommandLine,
 >(
   loaded: LoadedDocgenTypeScript,
   create: {
-    compiler: (
-      typescript: typeof ts
-    ) => ComponentMetaBackend<CompilerProject, ts.ParsedCommandLine>;
+    compiler: (typescript: typeof ts) => ComponentMetaBackend<CompilerProject, CompilerCommandLine>;
     native: (
       modules: NativeTypeScriptModules
     ) => ComponentMetaBackend<NativeProject, NativeCommandLine>;

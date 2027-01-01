@@ -82,7 +82,9 @@ const CHECKOUT_REGISTRY_INFO_SANDBOX_PATH = path.posix.join(
 // The CLIs `create storybook` and `storybook upgrade` run, the React + Vite framework, and the
 // addons `create storybook` installs. `storybook upgrade` bumps every Storybook package a project
 // has, so the registry also serves the MCP addon, which agents add when they upgrade through a
-// published 10.x on the way to 11. The registry also serves the monorepo packages these depend on.
+// published 10.x on the way to 11, and the Themes addon, which the setup skill adds (with
+// `storybook add`, at the checkout's version) when the app switches themes. The registry also
+// serves the monorepo packages these depend on.
 const CHECKOUT_REGISTRY_PACKAGES = [
   'create-storybook',
   '@storybook/cli',
@@ -92,6 +94,7 @@ const CHECKOUT_REGISTRY_PACKAGES = [
   '@storybook/addon-docs',
   '@storybook/addon-mcp',
   '@storybook/addon-onboarding',
+  '@storybook/addon-themes',
   '@storybook/addon-vitest',
   'eslint-plugin-storybook',
 ];
@@ -452,7 +455,7 @@ async function installAmazonLinuxPackages(sandbox: Sandbox, packageNames: string
   }
 }
 
-// Point every `workspace:*` dependency in the sandbox manifests at a `yarn pack` tarball of this
+// Point every `workspace:*` dependency in the sandbox manifests at a `pnpm pack` tarball of this
 // checkout, and force the packed packages onto their tarballs through the root `overrides`,
 // including the ones only reached through another monorepo package. Returns the packages to pack.
 export async function pointStorybookAtCheckout(
@@ -568,24 +571,22 @@ let storybookWorkspace: Promise<StorybookWorkspace> | undefined;
 
 export function readStorybookWorkspace(): Promise<StorybookWorkspace> {
   storybookWorkspace ??= (async () => {
-    const { stdout } = await execYarn(['workspaces', 'list', '--json'], { cwd: REPO_ROOT });
+    const { stdout } = await execPnpm(['m', 'ls', '--json', '--depth', '-1'], { cwd: REPO_ROOT });
+    const workspacePackages = JSON.parse(stdout) as { path: string }[];
     const manifests = await Promise.all(
-      stdout
-        .trim()
-        .split('\n')
-        .map(async (line) => {
-          const { location } = JSON.parse(line) as { location: string };
-          const manifest = JSON.parse(
-            await fs.readFile(path.join(REPO_ROOT, location, 'package.json'), 'utf8')
-          ) as {
-            name: string;
-            private?: boolean;
-            dependencies?: Record<string, string>;
-            peerDependencies?: Record<string, string>;
-            peerDependenciesMeta?: Record<string, { optional?: boolean }>;
-          };
-          return { location, manifest };
-        })
+      workspacePackages.map(async (workspacePackage) => {
+        const location = path.relative(REPO_ROOT, workspacePackage.path).split(path.sep).join('/');
+        const manifest = JSON.parse(
+          await fs.readFile(path.join(REPO_ROOT, location, 'package.json'), 'utf8')
+        ) as {
+          name: string;
+          private?: boolean;
+          dependencies?: Record<string, string>;
+          peerDependencies?: Record<string, string>;
+          peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+        };
+        return { location, manifest };
+      })
     );
     const published = manifests.filter(({ manifest }) => !manifest.private);
     const names = new Set(published.map(({ manifest }) => manifest.name));
@@ -770,8 +771,8 @@ export async function compileCheckoutPackages(packages: WorkspacePackage[]): Pro
   const projects = packages.map((pkg) => pkg.project).join(',');
   try {
     // Only the production build emits the type declarations a published package ships.
-    await execYarn(
-      ['nx', 'run-many', '-t', 'compile', '-c', 'production', '--projects', projects],
+    await execPnpm(
+      ['exec', 'nx', 'run-many', '-t', 'compile', '-c', 'production', '--projects', projects],
       {
         cwd: REPO_ROOT,
         maxBuffer: 64 * 1024 * 1024,
@@ -788,14 +789,14 @@ export async function compileCheckoutPackages(packages: WorkspacePackage[]): Pro
   }
 }
 
-// `yarn pack` applies the package's `files` list and rewrites its `workspace:` ranges, exactly
+// `pnpm pack` applies the package's `files` list and rewrites its `workspace:` ranges, exactly
 // like a publish. The sandbox only takes text files and core ships binary assets, so the tarball
 // travels base64-encoded.
 async function packCheckoutPackage(pkg: WorkspacePackage): Promise<string> {
   const packDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agent-eval-packages-'));
   try {
     const tarballPath = path.join(packDir, path.posix.basename(checkoutTarballPath(pkg.name)));
-    await execYarn(['pack', '--out', tarballPath], {
+    await execPnpm(['pack', '--out', tarballPath], {
       cwd: path.join(REPO_ROOT, pkg.dir),
     });
     return (await fs.readFile(tarballPath)).toString('base64');
@@ -804,11 +805,11 @@ async function packCheckoutPackage(pkg: WorkspacePackage): Promise<string> {
   }
 }
 
-// Windows only finds `yarn.cmd` through a shell, which then needs paths with spaces quoted.
-function execYarn(args: string[], options: { cwd: string; maxBuffer?: number }) {
+// Windows only finds `pnpm.cmd` through a shell, which then needs paths with spaces quoted.
+function execPnpm(args: string[], options: { cwd: string; maxBuffer?: number }) {
   const isWindows = process.platform === 'win32';
   return execFileAsync(
-    'yarn',
+    'pnpm',
     isWindows ? args.map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg)) : args,
     { ...options, shell: isWindows }
   );
@@ -938,19 +939,14 @@ export async function writeMcpAgentInstructions(sandbox: Sandbox): Promise<void>
     path.join(
       AGENT_EVAL_ROOT,
       '..',
-      'code/core/src/cli/skills/content/build-server-instructions.ts'
+      'code/core/src/cli/skills/content/build-workflow-instructions.ts'
     )
   )) as {
-    buildServerInstructions: (options: {
-      devEnabled: boolean;
-      testSupported: boolean;
-      docsEnabled: boolean;
-    }) => string;
+    buildServerInstructions: (options: { testSupported: boolean; docsEnabled: boolean }) => string;
   };
-  // The MCP fixtures are all react-vite with addon-vitest, docs and MCP, so every toolset is on.
   await writeStorybookAgentInstructions(
     sandbox,
-    `${buildServerInstructions({ devEnabled: true, testSupported: true, docsEnabled: true })}\n`
+    `${buildServerInstructions({ testSupported: true, docsEnabled: true })}\n`
   );
 }
 
@@ -995,6 +991,26 @@ export async function writeCodexLunaTestRules(sandbox: Sandbox, model: string): 
   await sandbox.writeFiles({
     [CODEX_CONFIG_PATH]: `model_instructions_file = ${JSON.stringify(result.stdout.trim())}\n\n${rest}`,
   });
+  await trustCodexProject(sandbox);
+}
+
+// Codex reads a project's `.codex/config.toml` only when the user trusts the project, so without
+// this it starts without the MCP server and the instructions that the config names. The harness
+// copies a Vercel sandbox to `/workspace` before the agent runs, so that path is trusted too.
+async function trustCodexProject(sandbox: Sandbox): Promise<void> {
+  const result = await sandbox.runCommand('bash', [
+    '-c',
+    [
+      'mkdir -p ~/.codex',
+      'for project in "$(pwd -P)" /workspace; do',
+      '  grep -qsF "[projects.\\"$project\\"]" ~/.codex/config.toml && continue',
+      '  printf \'[projects."%s"]\\ntrust_level = "trusted"\\n\\n\' "$project" >> ~/.codex/config.toml',
+      'done',
+    ].join('\n'),
+  ]);
+  if (result.exitCode !== 0) {
+    throw new Error(`Failed to trust the project in Codex: ${result.stderr || result.stdout}`);
+  }
 }
 
 async function appendCodexConfig(sandbox: Sandbox, section: string): Promise<void> {
@@ -1013,6 +1029,7 @@ async function appendCodexConfig(sandbox: Sandbox, section: string): Promise<voi
   await sandbox.writeFiles({
     [CODEX_CONFIG_PATH]: config,
   });
+  await trustCodexProject(sandbox);
 }
 
 // The section that `create storybook` and `storybook upgrade` add next to the skills, which makes

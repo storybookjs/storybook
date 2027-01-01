@@ -233,7 +233,7 @@ export default createStorybookRule({
 
     function findAddonsPropAndReport(node: TSESTree.ObjectExpression) {
       const addonsProp = node.properties.find(
-        (prop): prop is TSESTree.Property =>
+        (prop): prop is Extract<typeof prop, TSESTree.Property> =>
           isProperty(prop) && isIdentifier(prop.key) && prop.key.name === 'addons'
       );
 

@@ -74,7 +74,7 @@ Storybook for Next.js supports many Next.js features including:
 - 🔀 [Routing and navigation](#nextjs-routing)
 - 🌐 [`next/head`](#nextjs-head)
 - ⤵️ [Absolute imports](#imports)
-- 🎨 [Styling](#styling)
+- 🎨 [Styling](#nextjs-styling)
 - 🎭 [Module mocking](#mocking-modules)
 - ☁️ [React Server Component (experimental)](#react-server-components-rsc)
 
@@ -551,9 +551,9 @@ Calls to `getConfig` would return the following object when called within Storyb
 
 Next.js comes with a lot of things for free out of the box like Sass support, but sometimes you add [custom Webpack config modifications to Next.js](https://nextjs.org/docs/pages/api-reference/next-config-js/webpack). This framework takes care of most of the Webpack modifications you would want to add. If Next.js supports a feature out of the box, then that feature will work out of the box in Storybook. If Next.js doesn't support something out of the box, but makes it easy to configure, then this framework will do the same for that thing for Storybook.
 
-Any Webpack modifications desired for Storybook should be made in [`.storybook/main.js|ts`](../../builders/webpack.mdx#override-the-default-configuration).
+Any Webpack modifications desired for Storybook should be made in [`.storybook/main.js|mjs|ts`](../../builders/webpack.mdx#override-the-default-configuration).
 
-Note: Not all Webpack modifications are copy/paste-able between `next.config.js` and `.storybook/main.js|ts`. It is recommended to do your research on how to properly make your modification to Storybook's Webpack config and on how [Webpack works](https://webpack.js.org/concepts/).
+Note: Not all Webpack modifications are copy/paste-able between `next.config.js` and `.storybook/main.js|mjs|ts`. It is recommended to do your research on how to properly make your modification to Storybook's Webpack config and on how [Webpack works](https://webpack.js.org/concepts/).
 
 Below is an example of how to add SVGR support to Storybook with this framework.
 
@@ -580,7 +580,7 @@ Storybook handles most [Typescript](https://www.typescriptlang.org/) configurati
 
 If your app uses [React Server Components (RSC)](https://nextjs.org/docs/app/building-your-application/rendering/server-components), Storybook can render them in stories in the browser.
 
-To enable this set the `experimentalRSC` feature flag in your `.storybook/main.js|ts` config:
+To enable this set the `experimentalRSC` feature flag in your `.storybook/main.js|mjs|ts` config:
 
 <CodeSnippets path="rsc-feature-flag.md" />
 
@@ -609,7 +609,15 @@ This is because those versions of Yarn have different package resolution rules t
 
 ## Component documentation
 
-Storybook 11 reads React component props on the server by default, with the [`typescript`](../../configure/integration/typescript.mdx) package (TypeScript 5.9 or 6, even in JavaScript projects, where it reads types from JSDoc comments). New projects need no docgen configuration and no extra packages.
+Storybook reads your components' props and JSDoc comments, a step called docgen, to generate [controls](../../essentials/controls.mdx) and [documentation](../../writing-docs/autodocs.mdx), and to improve [skill output](../../ai/skills/component-docs.mdx). New projects need no docgen configuration and no extra packages.
+
+This framework supports three docgen engines:
+
+| Docgen engine             | Runs         | Status                         |
+| ------------------------- | ------------ | ------------------------------ |
+| `react-component-meta`    | Server-side  | Recommended, AI-ready, default |
+| `react-docgen`            | Builder-side | Deprecated                     |
+| `react-docgen-typescript` | Builder-side | Deprecated                     |
 
 <Callout variant="info">
 
@@ -626,7 +634,7 @@ The Storybook 10 builder-based docgen is still available, but it is deprecated. 
 
 When a docgen package is missing, Storybook stops and prints the install command. To run without docgen instead, set `typescript.reactDocgen: false`.
 
-Projects on TypeScript 7.0 cannot use server-side docgen. Projects on TypeScript 7.1 or newer can. See [TypeScript 7](../../configure/integration/typescript.mdx#typescript-7).
+Projects on TypeScript 7.0 cannot use server-side docgen. Upgrade to TypeScript 7.1 or newer, as described in [TypeScript 7](../../configure/integration/typescript.mdx#typescript-7).
 
 </Callout>
 
@@ -638,7 +646,7 @@ First, install the framework:
 
 <CodeSnippets path="nextjs-install.md" />
 
-Then, update your `.storybook/main.js|ts` to change the framework property:
+Then, update your `.storybook/main.js|mjs|ts` to change the framework property:
 
 <CodeSnippets path="nextjs-add-framework.md" />
 
@@ -744,7 +752,7 @@ The `@storybook/nextjs` package exports several modules that enable you to [mock
 
 Type: `{ getPackageAliases: ({ useESM?: boolean }) => void }`
 
-`getPackageAliases` is a helper for generating the aliases needed to set up [portable stories](#portable-stories).
+`getPackageAliases` is a helper for generating the aliases needed to set up [portable stories](../../api/portable-stories/portable-stories-jest.mdx).
 
 ```ts title="jest.config.ts"
 import type { Config } from 'jest';

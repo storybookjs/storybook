@@ -1,9 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  type ResolveComponentNode,
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
 import { storyNameFromExport, toId } from 'storybook/internal/csf';
 import {
+  type CsfFile,
   type ESTreeNode as Node,
   type ImportBinding,
   type ResolvedStoryArgs,
@@ -24,6 +29,9 @@ import {
 import { prependToTemplate } from 'storybook/internal/docs-tools';
 import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
 
+import { parseSvelteSource } from '../../svelte-csf/indexer/parser.ts';
+import { extractComponentComment } from '../component-docgen/component-comment.ts';
+import { resolveCsfComponent } from '../component-docgen/resolve-component/resolve-component.ts';
 import { printTemplate } from './print-template.ts';
 import { buildSnippetImportBlock } from './snippet-imports.ts';
 import { type StoryFile, readSvelteCsfFile } from './svelte-csf-file.ts';
@@ -32,8 +40,10 @@ const openStoryReferences = createStoryReferenceResolver({ extensions: ['.svelte
 
 const RENDER_WARNING = 'The render function is not reflected in this snippet.';
 
+// `resolveNode` is the resolver of the call that reads this story file with others.
 export async function buildStoryDocsPayload(
-  input: StoryDocsProviderInput
+  input: StoryDocsProviderInput,
+  resolveNode?: ResolveComponentNode
 ): Promise<StoryDocsPayload | undefined> {
   const path = getStoryImportPathFromEntry(input.entry);
   if (!path) return undefined;
@@ -59,7 +69,10 @@ export async function buildStoryDocsPayload(
     component && /^[A-Z][\w$]*(?:\.[\w$]+)*$/.test(textOf(component))
       ? textOf(component)
       : undefined;
-  const importStatement = meta ? jsDocTagsForNode(meta, csf.editor).import?.[0] : undefined;
+  const importStatement =
+    componentName &&
+    ((meta && jsDocTagsForNode(meta, csf.editor).import?.[0]) ??
+      (await componentImportTag(filename, csf, resolveNode)));
   const context: StoryContext = {
     file,
     bindings: collectImportBindings(csf.program),
@@ -76,13 +89,13 @@ export async function buildStoryDocsPayload(
     const id = svelte
       ? toId(csf.meta.id ?? csf.meta.title ?? input.entry.title, storyNameFromExport(exportName))
       : story.id;
+    const markup = file.stories.get(exportName);
     const doc: StoryDoc = {
       id,
       name: story.name ?? storyNameFromExport(exportName),
-      ...extractStoryJSDocInfo(csf._storyStatements[exportName], csf.editor),
-      ...(file.stories.get(exportName)?.description
-        ? { description: file.stories.get(exportName)!.description }
-        : {}),
+      ...(markup
+        ? { description: markup.description, summary: markup.summary }
+        : extractStoryJSDocInfo(csf._storyStatements[exportName], csf.editor)),
     };
     try {
       stories[id] = { ...doc, ...storySnippet(exportName, resolver.resolve(exportName), context) };
@@ -97,6 +110,21 @@ export async function buildStoryDocsPayload(
     path,
     stories,
   };
+}
+
+async function componentImportTag(
+  storyPath: string,
+  csf: CsfFile,
+  resolveNode?: ResolveComponentNode
+): Promise<string | undefined> {
+  try {
+    const component = resolveCsfComponent(storyPath, csf, resolveNode);
+    if (!component) return undefined;
+    const { ast } = parseSvelteSource(await readFile(component.componentPath, 'utf8'));
+    return extractComponentComment(ast)?.tags.import?.[0];
+  } catch {
+    return undefined;
+  }
 }
 
 interface StoryContext {

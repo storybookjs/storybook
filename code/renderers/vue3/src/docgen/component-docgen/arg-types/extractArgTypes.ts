@@ -228,8 +228,16 @@ export const convertVueComponentMetaProp = (
         return { name: 'boolean', required };
       }
 
-      if (isSelectableUnionSchema(definedSchemas)) {
-        return { name: 'enum', value: definedSchemas.map(selectableValue), required };
+      // `null` is offered last, as it is usually declared, whatever order the schema lists it in.
+      const selectableSchemas = definedSchemas.filter((item) => item !== 'null');
+      // A switch cannot reach `null`, so a nullable boolean offers all three values.
+      if (selectableSchemas.length < definedSchemas.length && isBooleanSchema(selectableSchemas)) {
+        return { name: 'enum', value: [true, false, null], required };
+      }
+      if (selectableSchemas.length > 0 && isSelectableUnionSchema(selectableSchemas)) {
+        const values = selectableSchemas.map(selectableValue);
+        const hasNull = selectableSchemas.length < definedSchemas.length;
+        return { name: 'enum', value: hasNull ? [...values, null] : values, required };
       }
 
       // Some unresolved type references stringify with a dot ("typeof Config.alpha") without

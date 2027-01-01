@@ -23,7 +23,7 @@ vi.mock('node:fs', { spy: true });
 vi.mock('node:fs/promises', { spy: true });
 
 vi.mock('tinyglobby', async (importOriginal) =>
-  (await import('./__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
+  (await import('../../__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
 );
 
 vi.mock('storybook/internal/node-logger', { spy: true });

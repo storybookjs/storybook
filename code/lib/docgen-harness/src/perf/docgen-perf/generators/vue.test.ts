@@ -65,16 +65,15 @@ describe('vueProjectFiles', () => {
             "ESNext",
             "DOM"
           ],
-          "baseUrl": ".",
           "paths": {
             "@bench/types": [
-              "packages/types/index.ts"
+              "./packages/types/index.ts"
             ],
             "@bench/pkg0": [
-              "packages/pkg0/types.ts"
+              "./packages/pkg0/types.ts"
             ],
             "@bench/pkg1": [
-              "packages/pkg1/types.ts"
+              "./packages/pkg1/types.ts"
             ]
           }
         }

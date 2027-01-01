@@ -20,7 +20,7 @@ import ArgsReferencesButton from './ArgsReferencesButton.vue';
 </script>
 
 <template>
-  <ArgsReferencesButton⟦attr label ~" "⟫ label="Declared label"⟧⟦props * except=["label"] ~" "⟫⟧ />
+  <ArgsReferencesButton⟦attr label ~" "⟫ label="Declared label"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
 </template>",
     },
     "forms-args-references--spread-object-arg": {
@@ -50,7 +50,7 @@ const options = ⟦value options in="script"⟫{
 </script>
 
 <template>
-  <ArgsReferencesButton :options="options"⟦props * except=["options"] ~" "⟫⟧ />
+  <ArgsReferencesButton :options="options"⟦props * except=["options"] separator=" " ~" "⟫⟧ />
 </template>",
     },
     "forms-args-references--unreadable-spread-arg": {

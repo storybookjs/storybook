@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenPayload, DocgenProvider, IndexEntry } from 'storybook/internal/types';
 
@@ -12,6 +13,7 @@ const { analyzer } = vi.hoisted(() => {
     startWatching = vi.fn();
     recycleIfHeapPressured = vi.fn();
     extractComponentMeta = vi.fn();
+    ensureFiles = vi.fn();
     typescript: unknown;
 
     constructor(typescript: unknown) {
@@ -37,7 +39,10 @@ vi.mock('@storybook/angular-cm', () => ({
   AngularComponentMetaManager: analyzer.FakeAngularComponentMetaManager,
 }));
 // These tests cover the middleware chain, not payload building.
-vi.mock('./build-docgen.ts', () => ({ buildDocgenPayload: vi.fn() }));
+vi.mock('./build-docgen.ts', () => ({
+  buildDocgenPayload: vi.fn(),
+  componentFilesOf: vi.fn((input: { entry: IndexEntry }) => [`/src/${input.entry.title}.ts`]),
+}));
 vi.mock(import('storybook/internal/node-logger'), { spy: true });
 
 beforeEach(() => {
@@ -83,14 +88,14 @@ const errored: DocgenPayload = {
   error: { name: 'AngularComponentMetaNotFound', message: 'no metadata' },
 };
 
-const passthrough: DocgenProvider = async () => undefined;
+const passthrough: DocgenProvider = forEachInput(async () => undefined);
 
 describe('createDocgenProvider', () => {
   it('falls through for a file that is not a story, without creating the analyzer', async () => {
     const next = vi.fn(passthrough);
 
     await expect(
-      createDocgenProvider({ propsTable: 'api' })(next)({
+      forOneInput(createDocgenProvider({ propsTable: 'api' })(next))({
         entry: { ...entry, importPath: './button.component.ts' },
       })
     ).resolves.toBeUndefined();
@@ -103,10 +108,14 @@ describe('createDocgenProvider', () => {
   it('merges over downstream output on success', async () => {
     vi.mocked(buildDocgenPayload).mockReturnValue(ours);
 
-    const payload = await createDocgenProvider({ propsTable: 'api' })(async () => ({
-      ...downstream,
-      somethingElse: 'kept',
-    }))({ entry });
+    const payload = await forOneInput(
+      createDocgenProvider({ propsTable: 'api' })(
+        forEachInput(async () => ({
+          ...downstream,
+          somethingElse: 'kept',
+        }))
+      )
+    )({ entry });
 
     expect(payload).toMatchObject({ name: 'ButtonComponent', somethingElse: 'kept' });
     expect(payload?.argTypes?.label).toBeDefined();
@@ -115,11 +124,11 @@ describe('createDocgenProvider', () => {
 
   it('keeps another provider`s payload when our own extraction fails', async () => {
     vi.mocked(buildDocgenPayload).mockReturnValue(errored);
-    const next = vi.fn<DocgenProvider>(async () => downstream);
+    const next = vi.fn<DocgenProvider>(forEachInput(async () => downstream));
 
-    await expect(createDocgenProvider({ propsTable: 'api' })(next)({ entry })).resolves.toEqual(
-      downstream
-    );
+    await expect(
+      forOneInput(createDocgenProvider({ propsTable: 'api' })(next))({ entry })
+    ).resolves.toEqual(downstream);
     expect(next).toHaveBeenCalledOnce();
   });
 
@@ -127,17 +136,17 @@ describe('createDocgenProvider', () => {
     vi.mocked(buildDocgenPayload).mockReturnValue(errored);
 
     await expect(
-      createDocgenProvider({ propsTable: 'api' })(passthrough)({ entry })
+      forOneInput(createDocgenProvider({ propsTable: 'api' })(passthrough))({ entry })
     ).resolves.toEqual(errored);
   });
 
   it('delegates downstream when it has no payload for the component', async () => {
     vi.mocked(buildDocgenPayload).mockReturnValue(undefined);
-    const next = vi.fn<DocgenProvider>(async () => downstream);
+    const next = vi.fn<DocgenProvider>(forEachInput(async () => downstream));
 
-    await expect(createDocgenProvider({ propsTable: 'api' })(next)({ entry })).resolves.toEqual(
-      downstream
-    );
+    await expect(
+      forOneInput(createDocgenProvider({ propsTable: 'api' })(next))({ entry })
+    ).resolves.toEqual(downstream);
     expect(next).toHaveBeenCalledOnce();
   });
 
@@ -147,14 +156,14 @@ describe('createDocgenProvider', () => {
       throw failure;
     });
 
-    await expect(createDocgenProvider({ propsTable: 'api' })(passthrough)({ entry })).rejects.toBe(
-      failure
-    );
+    await expect(
+      forOneInput(createDocgenProvider({ propsTable: 'api' })(passthrough))({ entry })
+    ).rejects.toBe(failure);
   });
 
   it('owns one watching analyzer for its lifetime and recycles after each extraction', async () => {
     vi.mocked(buildDocgenPayload).mockReturnValue(ours);
-    const provider = createDocgenProvider({ propsTable: 'api' })(passthrough);
+    const provider = forOneInput(createDocgenProvider({ propsTable: 'api' })(passthrough));
 
     await provider({ entry });
     await provider({ entry });
@@ -175,10 +184,12 @@ describe('createDocgenProvider', () => {
     });
 
     it('runs the analyzer on the TypeScript it names', async () => {
-      const provider = createDocgenProvider({
-        propsTable: 'api',
-        typeScriptSpecifier: { specifier: 'typescript-native', configDir: import.meta.dirname },
-      })(passthrough);
+      const provider = forOneInput(
+        createDocgenProvider({
+          propsTable: 'api',
+          typeScriptSpecifier: { specifier: 'typescript-native', configDir: import.meta.dirname },
+        })(passthrough)
+      );
 
       await provider({ entry });
 
@@ -189,7 +200,9 @@ describe('createDocgenProvider', () => {
   it('threads a structured-cloneable options bag and the manager into the payload builder', async () => {
     vi.mocked(buildDocgenPayload).mockReturnValue(ours);
 
-    await createDocgenProvider(structuredClone({ propsTable: 'inputs' } as const))(passthrough)({
+    await forOneInput(
+      createDocgenProvider(structuredClone({ propsTable: 'inputs' } as const))(passthrough)
+    )({
       entry,
     });
 
@@ -202,6 +215,9 @@ describe('createDocgenProvider', () => {
           warn: expect.any(Function),
           debug: expect.any(Function),
         }),
+        // What the components of the call share.
+        resolveMetaComponent: expect.any(Function),
+        compared: expect.any(Map),
       }
     );
   });
@@ -209,8 +225,8 @@ describe('createDocgenProvider', () => {
   it('passes through permanently when the analyzer cannot be created', async () => {
     analyzer.failConstruction = true;
     vi.mocked(logger.warn).mockImplementation(() => {});
-    const next = vi.fn<DocgenProvider>(async () => downstream);
-    const provider = createDocgenProvider({ propsTable: 'api' })(next);
+    const next = vi.fn<DocgenProvider>(forEachInput(async () => downstream));
+    const provider = forOneInput(createDocgenProvider({ propsTable: 'api' })(next));
 
     await expect(provider({ entry })).resolves.toEqual(downstream);
     await expect(provider({ entry })).resolves.toEqual(downstream);
@@ -225,5 +241,20 @@ describe('createDocgenProvider', () => {
         ],
       ]
     `);
+  });
+
+  it('gives the analyzer the component files of the components of a call, once, and shares what they read', async () => {
+    vi.mocked(buildDocgenPayload).mockReturnValue(ours);
+    const provider = createDocgenProvider({ propsTable: 'api' })(passthrough);
+
+    await provider(['Button', 'Card'].map((title) => ({ entry: { ...entry, title } })));
+
+    expect(analyzer.instances[0].ensureFiles.mock.calls).toEqual([
+      [['/src/Button.ts', '/src/Card.ts']],
+    ]);
+    const [button, card] = vi.mocked(buildDocgenPayload).mock.calls.map(([, context]) => context);
+    expect(card.resolveMetaComponent).toBe(button.resolveMetaComponent);
+    expect(card.compared).toBe(button.compared);
+    expect(logger.debug).not.toHaveBeenCalled();
   });
 });

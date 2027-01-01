@@ -1,12 +1,5 @@
 {
-  "ArgsDefaultRender": "<lit-events value="default event &amp; &lt;changed>"></lit-events>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('my-change', () => {});
-    host.addEventListener('my-close', () => {});
-  }
-</script>",
+  "ArgsDefaultRender": "html`<lit-events value="default event &amp; &lt;changed>" @my-change=${() => {}} @my-close=${() => {}}></lit-events>`",
   "DomNode": "const DomNode = () => {
   const el = document.createElement('lit-events');
   el.setAttribute('value', String('changed & <changed>'));

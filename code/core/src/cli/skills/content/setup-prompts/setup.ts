@@ -179,7 +179,7 @@ export function instructions(projectInfo: ProjectInfo): string {
       providers wrap the component tree.
     - Identify global CSS or style imports required for components to look correct.
     - Note any path aliases configured in tsconfig or bundler config.
-    - Read \`${configDir}/main.ts\` (or \`main.js\`) to find the \`stories\` glob patterns.
+    - Read \`${configDir}/${projectInfo.mainConfigFile}\` to find the \`stories\` glob patterns.
       Your story files must match those patterns to be picked up by Storybook.
 
     ### Step 2: Configure \`${configDir}/preview.tsx\` with decorators
@@ -217,7 +217,7 @@ export function instructions(projectInfo: ProjectInfo): string {
 
     For each component, create a \`<ComponentName>.stories.tsx\` file next to the component.
     Each file must have at least 2 story exports covering the component's main states.
-    Make sure the file location and naming matches the \`stories\` patterns in \`${configDir}/main.ts\`.
+    Make sure the file location and naming matches the \`stories\` patterns in \`${configDir}/${projectInfo.mainConfigFile}\`.
 
     #### Story tags
 
@@ -279,7 +279,7 @@ export function instructions(projectInfo: ProjectInfo): string {
     ### Checklist
 
     - [ ] Analyzed codebase for providers, global styles, and path aliases
-    - [ ] Read story patterns from \`${configDir}/main.ts\`
+    - [ ] Read story patterns from \`${configDir}/${projectInfo.mainConfigFile}\`
     - [ ] Configured \`${configDir}/preview.tsx\` with necessary decorators
     - [ ] Simple component 1: story written and passing
     - [ ] Simple component 2: story written and passing

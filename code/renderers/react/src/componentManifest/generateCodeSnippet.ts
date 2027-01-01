@@ -22,8 +22,14 @@ import {
   walk,
 } from 'storybook/internal/csf-tools';
 import {
+  type OpeningTag,
+  SNIPPET_INDENT,
+  type TagAttribute,
   type SnippetTemplate,
   createHoleMarks,
+  fitsOnLine,
+  layOutWrittenTag,
+  printOpeningTag,
   stripHoles,
   withHoleSpace,
 } from 'storybook/internal/docs-tools';
@@ -73,7 +79,7 @@ export function getCodeSnippet(
   const marks = createHoleMarks<ReactHolePlace>(sources, (mark) => `/*${mark}*/`);
   const marked = importedBind
     ? importedBind.print(marks.mark)
-    : buildSnippet(csf, storyName, componentName, args, resolver, marks.mark);
+    : buildSnippet(csf, storyName, componentName, args, resolver, marks.mark, marks.unmark);
   const holes = marks.toTemplate(marked);
   invariant(holes, 'A place an arg prints was printed inside another.');
   const template = withHoleSpace(
@@ -146,7 +152,8 @@ function buildSnippet(
   componentName: string | undefined,
   merged: Args,
   resolver: StoryArgsResolver,
-  mark: Mark
+  mark: Mark,
+  measure: (code: string) => string
 ): string {
   const editor = csf.editor;
   const storyDeclaration = csf._storyExports[storyName];
@@ -194,20 +201,56 @@ function buildSnippet(
       storyFn,
       isMethod(editor.parentOf(storyFn)),
       merged,
-      mark
+      mark,
+      measure
     );
   }
 
   // No function: synthesize `<Component {...attrs}/>`
   invariant(componentName, 'Could not generate snippet without component name.');
-  const print = valuePrinter('');
-  const attrs = injectedAttributes(merged, new Set(), print, mark);
-  const added = addedAttributes(injectedNames(merged, new Set()), Boolean(merged.children), mark);
-  const opening = `<${[componentName, ...attrs].join(' ')}${added}`;
-  const element = merged.children
-    ? `${opening}>${childrenHole(merged.children, print, mark)}</${componentName}>`
-    : `${opening} />`;
-  return `const ${storyName} = () => ${element};`;
+  return synthesizedSnippet(storyName, componentName, merged, mark, measure);
+}
+
+// `<Component {...args} />` on the story's line while it fits, else in parentheses on lines of its
+// own, as Prettier prints it.
+function synthesizedSnippet(
+  storyName: string,
+  componentName: string,
+  merged: Args,
+  mark: Mark,
+  measure: (code: string) => string
+) {
+  const declaration = `const ${storyName} = () => `;
+  const contentIndent = `${SNIPPET_INDENT}${SNIPPET_INDENT}`;
+  // Printed for the lines of the parentheses: on the story's line only what spans no line fits.
+  const print = valuePrinter(contentIndent);
+  const tag: OpeningTag = {
+    open: `<${componentName}`,
+    attributes: [
+      ...injectedAttributes(merged, new Set(), print, mark),
+      (separator) =>
+        addedAttributes(
+          injectedNames(merged, new Set()),
+          Boolean(merged.children),
+          mark,
+          separator
+        ),
+    ],
+    close: merged.children ? '>' : '/>',
+  };
+  const closing = `</${componentName}>`;
+
+  const content = merged.children ? childrenHole(merged.children, print, mark) : '';
+  const inline = `${printOpeningTag(tag, { broken: false }).text}${merged.children ? `${content}${closing}` : ''}`;
+  if (fitsOnLine(measure(`${declaration}${inline};`))) {
+    return `${declaration}${inline};`;
+  }
+  const opening = printOpeningTag(tag, { indent: SNIPPET_INDENT, measure }).text;
+  const line = `\n${contentIndent}`;
+  const children = merged.children
+    ? `${childrenHole(merged.children, print, mark, { written: line, space: line })}\n${SNIPPET_INDENT}${closing}`
+    : '';
+  return `${declaration}(\n${SNIPPET_INDENT}${opening}${children}\n);`;
 }
 
 const isMethod = (parent: Node | null) =>
@@ -220,16 +263,23 @@ function functionSnippet(
   fn: FunctionNode,
   method: boolean,
   merged: Args,
-  mark: Mark
+  mark: Mark,
+  measure: (code: string) => string
 ): string {
   const asyncPrefix = fn.async ? 'async ' : '';
   const params = fn.params.length
     ? code.slice(fn.params[0].start, fn.params[fn.params.length - 1].end)
     : '';
   const edits: Edit[] = [];
+  const bodyStart = fn.body?.start ?? fn.start;
+  const layout: Layout = {
+    measure,
+    base: lineIndent(code, bodyStart),
+    first: { start: bodyStart, prefix: `const ${storyName} = () => ` },
+  };
 
   if (fn.type === 'ArrowFunctionExpression' && isJsx(fn.body)) {
-    if (rewriteJsx(code, fn.body, merged, edits, mark)) {
+    if (rewriteJsx(code, fn.body, merged, edits, mark, layout)) {
       const body = printRange(code, fn.body, edits);
       const kept = readsArgs(`${asyncPrefix}() => (${body});`) ? params : '';
       return `const ${storyName} = ${asyncPrefix}(${kept}) => ${body};`;
@@ -238,7 +288,7 @@ function functionSnippet(
     let changed = false;
     for (const statement of fn.body.body) {
       if (statement.type === 'ReturnStatement' && isJsx(statement.argument)) {
-        changed = rewriteJsx(code, statement.argument, merged, edits, mark) || changed;
+        changed = rewriteJsx(code, statement.argument, merged, edits, mark, layout) || changed;
       }
     }
     if (changed) {
@@ -341,18 +391,106 @@ const injectedAttributes = (
 
 // Where a spread passes the args a control sets, but those the element prints already: by name,
 // or `children` where it has content.
-const addedAttributes = (printed: string[], hasContent: boolean, mark: Mark) =>
+const addedAttributes = (printed: string[], hasContent: boolean, mark: Mark, separator: string) =>
   mark(
-    { kind: 'attrs', spread: true, except: hasContent ? [...printed, 'children'] : printed },
-    ''
+    {
+      kind: 'attrs',
+      spread: true,
+      except: hasContent ? [...printed, 'children'] : printed,
+      separator,
+    },
+    '',
+    separator
   );
 
 // The `children` arg as content, in a hole for it.
-const childrenHole = (node: Node, print: ValuePrinter, mark: Mark) =>
-  mark({ kind: 'text', arg: 'children' }, toJsxChildren(node, print));
+// The `children` arg as content, in a hole for it. Content on a line of its own starts its hole
+// with the line break, as `written`, and holds it as `space`, as the snippet prints it after the
+// body's indent goes, so a control that clears the content leaves no empty line.
+const childrenHole = (
+  node: Node,
+  print: ValuePrinter,
+  mark: Mark,
+  { written, space }: { written: string; space: string } = { written: '', space: '' }
+) => mark({ kind: 'text', arg: 'children' }, `${written}${toJsxChildren(node, print)}`, space);
 
 const toJsxChildren = (node: Node | null | undefined, print: ValuePrinter) =>
   node ? printChildren(toJsxValue(node, print)) : '';
+
+// The attributes an `{...args}` spread prints, at `index` among the element's attributes, and the
+// hole for those a control adds, given the whitespace before each.
+interface SpreadPieces {
+  index: number;
+  attributes: (indent: string) => string[];
+  added: (separator: string) => string;
+}
+
+// The edits of an opening tag the story writes on one line, with each attribute on a line of its own
+// once the args its spread prints make the line too long; `broken` says where the tag then stands.
+function layOutOpening(
+  code: string,
+  opening: E.JSXOpeningElement,
+  spread: SpreadPieces,
+  own: Edit[],
+  { measure, base, first }: Layout
+): { edits: Edit[]; broken?: { indent: string; closeStart: number } } {
+  const close = opening.selfClosing ? '/>' : '>';
+  const closeStart = opening.end - close.length;
+  const nameEnd = (opening.typeArguments ?? opening.name).end;
+  const indent = lineIndent(code, opening.start);
+  const attributes = opening.attributes.flatMap((attribute, index): TagAttribute[] => {
+    if (index === spread.index) {
+      // Printed for a line of its own: on the tag's line only what spans no line fits.
+      return [
+        ...spread.attributes(`${indent}${SNIPPET_INDENT}`),
+        (separator) =>
+          spread.added(
+            separator.startsWith('\n')
+              ? `\n${indent.slice(base.length)}${SNIPPET_INDENT}`
+              : separator
+          ),
+      ];
+    }
+    const removed = own.some(
+      (edit) => edit.text === '' && edit.start < attribute.start && edit.end >= attribute.end
+    );
+    const text = own
+      .filter((edit) => edit.start >= attribute.start && edit.end <= attribute.end)
+      .sort((a, b) => b.start - a.start)
+      .reduce(
+        (printed, edit) =>
+          printed.slice(0, edit.start - attribute.start) +
+          edit.text +
+          printed.slice(edit.end - attribute.start),
+        code.slice(attribute.start, attribute.end)
+      );
+    return removed || text === '' ? [] : [text];
+  });
+
+  const onFirstLine = code.lastIndexOf('\n', opening.start - 1) + 1 <= first.start;
+  const text = layOutWrittenTag(
+    code,
+    { start: opening.start, nameEnd, closeStart, close },
+    attributes,
+    {
+      measure,
+      before: (written) =>
+        onFirstLine
+          ? `${first.prefix}${code.slice(first.start, opening.start)}`
+          : written.slice(base.length),
+    }
+  );
+  if (text === undefined) {
+    return { edits: own };
+  }
+  return {
+    edits: [
+      ...own.filter((edit) => edit.start < nameEnd || edit.end > closeStart),
+      { start: nameEnd, end: closeStart, text },
+    ],
+    broken: { indent, closeStart },
+  };
+}
 
 /** Return `key` if expression is `args.key` (incl. optional chaining), else `null`. */
 function getArgsMemberKey(expr: Node) {
@@ -373,6 +511,15 @@ function getArgsMemberKey(expr: Node) {
   return null;
 }
 
+// How a rewritten element measures its opening tag: `measure` reads code that holds marks, `base`
+// is the indent the snippet drops from every line of the story's body, and `first.prefix` what the
+// snippet prints before the body, which starts at `first.start`.
+interface Layout {
+  measure: (code: string) => string;
+  base: string;
+  first: { start: number; prefix: string };
+}
+
 // Records edits expanding `{...args}` and inlining `args.foo` reads; returns whether any were made.
 // A read of an arg the story does not set is kept as written, and only marked.
 function rewriteJsx(
@@ -380,7 +527,8 @@ function rewriteJsx(
   node: E.JSXElement | E.JSXFragment,
   merged: Args,
   edits: Edit[],
-  mark: Mark
+  mark: Mark,
+  layout: Layout
 ): boolean {
   let changed = false;
   const printAt = (offset: number) => valuePrinter(lineIndent(code, offset));
@@ -395,6 +543,8 @@ function rewriteJsx(
     const firstSpread = attrs.findIndex(isArgsSpread);
     const tagEnd = (opening.typeArguments ?? opening.name).end;
 
+    const elementEdits = edits.length;
+    let spread: SpreadPieces | undefined;
     if (firstSpread !== -1) {
       changed = true;
       const existing = new Set(
@@ -402,15 +552,20 @@ function rewriteJsx(
           a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' ? [a.name.name] : []
         )
       );
-      const print = printAt(attrs[firstSpread].start);
       const injected = injectedNames(merged, existing);
+      spread = {
+        index: firstSpread,
+        attributes: (indent) => injectedAttributes(merged, existing, valuePrinter(indent), mark),
+        added: (separator) =>
+          addedAttributes(
+            [...existing, ...injected],
+            Boolean(merged.children) || node.children.length > 0,
+            mark,
+            separator
+          ),
+      };
       const pieces =
-        injectedAttributes(merged, existing, print, mark).join(' ') +
-        addedAttributes(
-          [...existing, ...injected],
-          Boolean(merged.children) || node.children.length > 0,
-          mark
-        );
+        spread.attributes(lineIndent(code, attrs[firstSpread].start)).join(' ') + spread.added(' ');
       attrs.forEach((a, index) => {
         if (!isArgsSpread(a)) {
           return;
@@ -422,18 +577,6 @@ function rewriteJsx(
           edits.push({ start, end: a.end, text: index === firstSpread ? pieces : '' });
         }
       });
-
-      // The `children` arg the story sets is the content of an element that has none.
-      if (node.children.length === 0 && merged.children) {
-        const name = code.slice(opening.name.start, opening.name.end);
-        const children = childrenHole(merged.children, printAt(opening.start), mark);
-        if (opening.selfClosing) {
-          const start = attrs.length > 0 ? attrs[attrs.length - 1].end : tagEnd;
-          edits.push({ start, end: opening.end, text: `>${children}</${name}>` });
-        } else {
-          edits.push({ start: opening.end, end: opening.end, text: children });
-        }
-      }
     }
 
     // Each attribute that reads an arg is a hole for it. A spread writes over the attributes before
@@ -461,11 +604,44 @@ function rewriteJsx(
       });
       changed ||= set;
     });
+
+    if (spread) {
+      const { edits: laidOut, broken } = layOutOpening(
+        code,
+        opening,
+        spread,
+        edits.splice(elementEdits),
+        layout
+      );
+      edits.push(...laidOut);
+      // The `children` arg the story sets is the content of an element that has none, on a line of
+      // its own below a broken tag.
+      if (node.children.length === 0 && merged.children) {
+        const name = code.slice(opening.name.start, opening.name.end);
+        const inner = broken && `${broken.indent}${SNIPPET_INDENT}`;
+        const children = inner
+          ? `${childrenHole(merged.children, valuePrinter(inner), mark, {
+              written: `\n${inner}`,
+              space: `\n${inner.slice(layout.base.length)}`,
+            })}\n${broken.indent}`
+          : childrenHole(merged.children, printAt(opening.start), mark);
+        const start = broken
+          ? broken.closeStart
+          : attrs.length > 0
+            ? attrs[attrs.length - 1].end
+            : tagEnd;
+        edits.push(
+          opening.selfClosing
+            ? { start, end: opening.end, text: `>${children}</${name}>` }
+            : { start: opening.end, end: opening.end, text: children }
+        );
+      }
+    }
   }
 
   for (const child of node.children) {
     if (isJsx(child)) {
-      changed = rewriteJsx(code, child, merged, edits, mark) || changed;
+      changed = rewriteJsx(code, child, merged, edits, mark, layout) || changed;
     } else if (child.type === 'JSXExpressionContainer') {
       // A read of an arg the story sets is filled in; one of an arg it does not set stays as written.
       const key = getArgsMemberKey(child.expression);

@@ -36,18 +36,23 @@ export async function webpackFinal(baseConfig: webpack.Configuration, options: P
 
   webpackConfig.plugins = webpackConfig.plugins ?? [];
 
-  // Change the generated css filename to include the contenthash for cache busting
   const miniCssPlugin = webpackConfig?.plugins?.find(
     (plugin: any) => plugin?.constructor?.name === 'MiniCssExtractPlugin'
   ) as any;
 
   if (miniCssPlugin && 'options' in miniCssPlugin) {
-    miniCssPlugin.options.filename = '[name].[contenthash].css';
-    miniCssPlugin.options.chunkFilename = '[name].iframe.[contenthash].css';
+    // CSS hot updates must reuse the existing stylesheet URL in development.
+    const isDevelopment = options.configType === 'DEVELOPMENT';
+    miniCssPlugin.options.filename = isDevelopment ? '[name].css' : '[name].[contenthash].css';
+    miniCssPlugin.options.chunkFilename = isDevelopment
+      ? '[name].iframe.css'
+      : '[name].iframe.[contenthash].css';
   }
 
   webpackConfig.plugins.push(
     new WebpackDefinePlugin({
+      // The Angular CLI defines this global for browser builds; @angular/core reads it unguarded.
+      ngServerMode: 'false',
       STORYBOOK_ANGULAR_OPTIONS: JSON.stringify({
         experimentalZoneless: builderOptions.experimentalZoneless,
       }),

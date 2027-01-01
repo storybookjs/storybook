@@ -44,25 +44,38 @@ export const getAutoRefs = async (options: Options): Promise<Record<string, Ref>
   );
 };
 
+// The manager page, or a static build, waits for the check. A ref that does not answer in time is
+// left `unknown`, which the manager loads with credentials, as it does a private ref.
+const REF_CHECK_TIMEOUT_MS = 3_000;
+
 export const checkRef = async (url: string) => {
+  // Also aborted once the answer is known, so the other request does not stay open: an open
+  // request would keep the process alive until the timeout.
+  const done = new AbortController();
+  const signal = AbortSignal.any([done.signal, AbortSignal.timeout(REF_CHECK_TIMEOUT_MS)]);
   try {
-    const { ok, status } = await fetch(`${url}/iframe.html`);
+    // Both at once. A private Storybook answers 200, but asked for JSON it returns a `loginUrl`;
+    // that answer only counts when the plain request is a 200.
+    const [{ ok, status }, data] = await Promise.all([
+      fetch(`${url}/iframe.html`, { signal }),
+      fetch(`${url}/iframe.html`, { headers: { Accept: 'application/json' }, signal }),
+    ]);
     if (!ok || status !== 200) {
       return false;
     }
-
-    // so the status is ok, but if we'd ask for JSON we might get a response saying we need to authenticate.
-    const data = await fetch(`${url}/iframe.html`, {
-      headers: { Accept: 'application/json' },
-    });
     if (!data.ok) {
       return true;
     }
     // we might receive non-JSON as a response, because the service ignored our request for JSON response type.
-    const json = await data.json().catch(() => ({}));
+    const json = await data.json().catch(() => {
+      signal.throwIfAborted();
+      return {};
+    });
     return !json.loginUrl;
   } catch {
     return false;
+  } finally {
+    done.abort();
   }
 };
 
@@ -78,7 +91,7 @@ export const toTitle = (input: string) => {
   return `${result.substring(0, 1).toUpperCase()}${result.substring(1)}`.trim();
 };
 
-export async function getRefs(options: Options) {
+export async function getUncheckedRefs(options: Options): Promise<Record<string, Ref>> {
   if (options.test) {
     return {};
   }
@@ -89,7 +102,7 @@ export async function getRefs(options: Options) {
   );
 
   // Ref ids must be lowercase: the router lowercases the URL before extracting refId (router/utils.ts).
-  const refs: Record<string, Ref> = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(configured)
       .filter(([, value]) => !value.disable)
       .map(([key, value]): [string, Ref] => {
@@ -105,15 +118,16 @@ export async function getRefs(options: Options) {
         ];
       })
   );
-
-  // verify the refs are publicly reachable, if they are not we'll fetch stories.json at runtime, otherwise the ref won't work
-  await Promise.all(
-    Object.entries(refs).map(async ([k, value]) => {
-      const ok = await checkRef(value.url);
-
-      refs[k] = { ...value, type: ok ? 'server-checked' : 'unknown' };
-    })
-  );
-
-  return refs;
 }
+
+// Never rejects: a ref that is not publicly reachable is `unknown`, and the manager then loads it
+// with credentials.
+export const checkRefs = async (refs: Record<string, Ref>): Promise<Record<string, Ref>> =>
+  Object.fromEntries(
+    await Promise.all(
+      Object.entries(refs).map(async ([id, ref]): Promise<[string, Ref]> => [
+        id,
+        { ...ref, type: (await checkRef(ref.url)) ? 'server-checked' : 'unknown' },
+      ])
+    )
+  );

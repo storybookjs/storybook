@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 
 import { readFileSync } from 'node:fs';
@@ -68,10 +69,12 @@ describe('createDocgenProvider', () => {
       }),
       '/workspace/input.stories.ts': "export default { title: 'Fixture', component: 'x-card' };",
     });
-    const next = vi.fn(async () => ({ id: 'downstream' }));
-    const provider = createDocgenProvider({
-      manifestPaths: ['/workspace/custom-elements.json'],
-    })(next as never);
+    const next = vi.fn(forEachInput(async () => ({ id: 'downstream' })));
+    const provider = forOneInput(
+      createDocgenProvider({
+        manifestPaths: ['/workspace/custom-elements.json'],
+      })(next as never)
+    );
 
     await expect(provider({ entry })).resolves.toMatchObject({
       id: 'fixture',
@@ -100,9 +103,11 @@ describe('createDocgenProvider', () => {
       }),
       '/workspace/input.stories.ts': "export default { title: 'Fixture', component: 'x-card' };",
     });
-    const provider = createDocgenProvider({
-      manifestPaths: ['/workspace/custom-elements.json'],
-    })(async () => undefined);
+    const provider = forOneInput(
+      createDocgenProvider({
+        manifestPaths: ['/workspace/custom-elements.json'],
+      })(forEachInput(async () => undefined))
+    );
 
     await expect(provider({ entry })).resolves.toMatchObject({
       name: 'x-card',
@@ -124,11 +129,14 @@ describe('createDocgenProvider', () => {
     vol.fromNestedJSON({
       '/workspace/input.stories.ts': "export default { title: 'Fixture', component: 'x-card' };",
     });
-    const next = vi.fn(async () => ({ id: 'downstream' }));
-    const provider = createDocgenProvider({
-      manifestPaths: [],
-      previewFilePath: '/workspace/.storybook/preview.ts',
-    })(next as never);
+    const next = vi.fn(forEachInput(async () => ({ id: 'downstream' })));
+    const provider = forOneInput(
+      createDocgenProvider({
+        manifestPaths: [],
+        previewFilePath: '/workspace/.storybook/preview.ts',
+        tsconfig: '/workspace/tsconfig.docgen.json',
+      })(next as never)
+    );
 
     await expect(provider({ entry })).resolves.toMatchObject({
       id: 'fixture',
@@ -142,7 +150,8 @@ describe('createDocgenProvider', () => {
     expect(SourceManager).toHaveBeenCalledWith(
       typescript,
       generator,
-      '/workspace/.storybook/preview.ts'
+      '/workspace/.storybook/preview.ts',
+      '/workspace/tsconfig.docgen.json'
     );
     expect(sourceFind).toHaveBeenCalledWith('x-card', {
       storyFilePath: '/workspace/input.stories.ts',
@@ -162,9 +171,11 @@ describe('createDocgenProvider', () => {
       }),
       '/workspace/input.stories.ts': "export default { title: 'Fixture', component: 'x-card' };",
     });
-    const provider = createDocgenProvider({
-      manifestPaths: ['/workspace/custom-elements.json'],
-    })(async () => undefined);
+    const provider = forOneInput(
+      createDocgenProvider({
+        manifestPaths: ['/workspace/custom-elements.json'],
+      })(forEachInput(async () => undefined))
+    );
 
     await expect(provider({ entry })).resolves.toMatchObject({ name: 'x-card' });
     expect(logger.warn).not.toHaveBeenCalled();
@@ -175,8 +186,8 @@ describe('createDocgenProvider', () => {
 
   it('passes through when the source tools fail to load and no manifest is configured', async () => {
     vi.mocked(loadGenerator).mockRejectedValue(new Error('broken install'));
-    const next = vi.fn(async () => ({ id: 'downstream' }));
-    const provider = createDocgenProvider({ manifestPaths: [] })(next as never);
+    const next = vi.fn(forEachInput(async () => ({ id: 'downstream' })));
+    const provider = forOneInput(createDocgenProvider({ manifestPaths: [] })(next as never));
 
     await expect(provider({ entry })).resolves.toEqual({ id: 'downstream' });
     expect(logger.warn).toHaveBeenCalledWith(

@@ -6,9 +6,9 @@ import { ShapeButtonComponent } from './shape-button.component.ts';
   imports: [ShapeButtonComponent],
   template: `
     <sb-shape-button
-        [label]="'it\\'s &quot;quoted&quot; & Tom &amp;amp; Jerry'"
-        [count]="9"
-        (clicked)="clicked($event)"
+      [label]="'it\\'s &quot;quoted&quot; & Tom &amp;amp; Jerry'"
+      [count]="9"
+      (clicked)="clicked($event)"
     />`,
 })
 export class DemoComponent {

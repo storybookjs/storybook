@@ -134,6 +134,24 @@ ruleTester.run('prefer-pascal-case', rule, {
       ],
     },
     {
+      code: 'export const size_s = {}',
+      errors: [
+        {
+          messageId: 'usePascalCase',
+          data: {
+            name: 'size_s',
+          },
+          type: AST_NODE_TYPES.Identifier,
+          suggestions: [
+            {
+              messageId: 'convertToPascalCase',
+              output: 'export const SizeS = {}',
+            },
+          ],
+        },
+      ],
+    },
+    {
       code: dedent`
         export default {
           title: 'MyComponent',

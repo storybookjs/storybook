@@ -270,18 +270,10 @@ describe('Version', () => {
       );
       expect(fspExtra.writeFile).toHaveBeenCalledWith(
         A11Y_PACKAGE_JSON_PATH,
-        expect.stringContaining(
-          JSON.stringify(
-            {
-              // should update package version
-              version: expectedVersion,
-            },
-            null,
-            2
-          )
-        )
+        // The build writes a trailing newline too; without one here, publishing leaves a dirty tree.
+        `${JSON.stringify({ version: expectedVersion }, null, 2)}\n`
       );
-      expect(execaCommand).toHaveBeenCalledWith('yarn install --mode=update-lockfile', {
+      expect(execaCommand).toHaveBeenCalledWith('pnpm install --lockfile-only', {
         cwd: join(CODE_DIR_PATH),
         cleanup: true,
         stdio: undefined,

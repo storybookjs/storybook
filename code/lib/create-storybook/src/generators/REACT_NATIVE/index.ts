@@ -27,8 +27,7 @@ import {
 } from './metroConfig.ts';
 import {
   REACT_NATIVE_ON_DEVICE_PACKAGES,
-  assertReactNativeOnDevicePeers,
-  onDevicePackageSpecifier,
+  resolveReactNativeOnDeviceVersion,
 } from './onDevicePackages.ts';
 
 let lastMetroCodemodResult: MetroCodemodResult | undefined;
@@ -130,20 +129,19 @@ export default defineGeneratorModule({
       Object.keys(scriptDerivationResult.scriptsToAdd).length > 0 &&
       !packageManager.getDependencyVersion('cross-env');
 
+    const onDeviceVersion = await resolveReactNativeOnDeviceVersion(
+      packageManager,
+      versions.storybook
+    );
+
     const packagesToResolve = [
       ...peerDependencies,
       ...(needsCrossEnv ? ['cross-env'] : []),
-      ...REACT_NATIVE_ON_DEVICE_PACKAGES.map((packageName) =>
-        onDevicePackageSpecifier(packageName, versions.storybook)
-      ),
+      ...REACT_NATIVE_ON_DEVICE_PACKAGES.map((packageName) => `${packageName}@^${onDeviceVersion}`),
       'storybook',
     ];
 
-    await assertReactNativeOnDevicePeers(packageManager, versions.storybook);
-
-    const versionedPackages = await packageManager.getVersionedPackages(packagesToResolve, {
-      storybookVersionSpecifier: context.storybookVersionSpecifier,
-    });
+    const versionedPackages = await packageManager.getVersionedPackages(packagesToResolve);
 
     const packages: string[] = [
       ...versionedPackages,
@@ -171,6 +169,7 @@ export default defineGeneratorModule({
     await copyTemplateFiles({
       packageManager: packageManager as any,
       templateLocation: SupportedRenderer.REACT_NATIVE,
+      templateVersion: onDeviceVersion,
       language: SupportedLanguage.TYPESCRIPT,
       destination: RN_STORYBOOK_DIR,
       features: context.features,

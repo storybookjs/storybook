@@ -1,7 +1,6 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { basename, dirname, join, relative } from 'pathe';
 import picocolors from 'picocolors';
@@ -11,6 +10,7 @@ import type TS from 'typescript';
 
 import type { BuildEntries } from './entry-utils.ts';
 import { createPackageMatcher, getExternal } from './entry-utils.ts';
+import { rolldownHoistedModulePaths } from './hoisted-module-paths.ts';
 
 const DIR_CODE = join(import.meta.dirname, '..', '..', '..', 'code');
 const DIR_ROOT = join(DIR_CODE, '..');
@@ -301,17 +301,6 @@ function emitPackageDeclarations(wrapperTsconfig: string, outDir: string): void 
   copyHandwrittenDeclarations(parsed.fileNames, outDir);
 }
 
-// The package's `exports` map only exposes the new API entry points, so resolve the package root
-// via package.json and use the helper behind its tsc launcher to locate the native binary, which
-// then runs without an intermediate node process.
-async function resolveNativeTscPath(): Promise<string> {
-  const packageRoot = dirname(require.resolve('typescript-native/package.json'));
-  const { default: getExePath } = await import(
-    pathToFileURL(join(packageRoot, 'lib', 'getExePath.js')).href
-  );
-  return getExePath();
-}
-
 /**
  * Like `Promise.all`, but waits for every operation to settle before rethrowing the first failure,
  * so the `finally` cleanup never deletes files a still-running native emit reads or writes.
@@ -337,19 +326,19 @@ async function allSettledOrThrow<T extends readonly unknown[]>(
  * whole-program pass over the package, like the TS 6 path.
  */
 async function emitPackageDeclarationsNative(
-  tscPath: string,
   emitTsconfig: string,
   wrapperTsconfig: string,
   outDir: string
 ): Promise<void> {
   // Spawned before anything else is awaited, so the esbuild bundle, the TypeScript load and the
   // config parse all overlap with the emit.
-  const emit = x(tscPath, ['--project', emitTsconfig, '--pretty', 'false']);
+  const tscPath = join(dirname(require.resolve('typescript-native/package.json')), 'bin', 'tsc');
+  const emit = x(process.execPath, [tscPath, '--project', emitTsconfig, '--pretty', 'false']);
   let fileNames: readonly string[];
   try {
     ({ fileNames } = parseWrapperTsconfig(wrapperTsconfig));
   } catch (error) {
-    emit.kill();
+    // Wait for the compiler before cleaning up. On Windows, killing the launcher leaves tsc running.
     await Promise.allSettled([emit]);
     throw error;
   }
@@ -470,18 +459,15 @@ export async function generateTypesFiles(
   try {
     let nativeEmit: Promise<void> | undefined;
     if (useTsgo) {
-      const [tscPath] = await Promise.all([
-        resolveNativeTscPath(),
-        writeFile(
-          emitTsconfig,
-          JSON.stringify({
-            compilerOptions: { ...compilerOptions, ...dtsEmitCompilerOptions(emitDir) },
-            include,
-            exclude,
-          })
-        ),
-      ]);
-      nativeEmit = emitPackageDeclarationsNative(tscPath, emitTsconfig, wrapperTsconfig, emitDir);
+      await writeFile(
+        emitTsconfig,
+        JSON.stringify({
+          compilerOptions: { ...compilerOptions, ...dtsEmitCompilerOptions(emitDir) },
+          include,
+          exclude,
+        })
+      );
+      nativeEmit = emitPackageDeclarationsNative(emitTsconfig, wrapperTsconfig, emitDir);
     } else {
       emitPackageDeclarations(wrapperTsconfig, emitDir);
     }
@@ -535,6 +521,7 @@ export async function generateTypesFiles(
             emitDtsOnly: true,
             resolver: resolver === 'tsc' ? 'tsc' : 'oxc',
           }),
+          rolldownHoistedModulePaths,
         ],
         logLevel: 'warn',
       });

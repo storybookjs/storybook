@@ -1,5 +1,9 @@
 import type { ChannelLike } from 'storybook/internal/channels';
-import { getStoryImportPathFromEntry } from '../../../../common/utils/select-component-entry.ts';
+import { forEachInput, settleList } from '../../../../common/utils/provider-list.ts';
+import {
+  getStoryImportPathFromEntry,
+  isManifestEntry,
+} from '../../../../common/utils/select-component-entry.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import {
   type ExtractionInput,
@@ -7,14 +11,14 @@ import {
   subscribeExtractionServiceToModuleGraphChanges,
   toExtractionError,
 } from '../extraction-service.server.ts';
-import { storyDocsServiceDef } from './definition.ts';
+import { type StoryDocsServiceState, storyDocsServiceDef } from './definition.ts';
 import {
   isSnippetTemplate,
   prependToTemplate,
   stripHoles,
 } from '../../../../docs-tools/snippetTemplate.ts';
 import { importPrefix } from './snippet.ts';
-import type { StoryDoc, StoryDocsPayload, StoryDocsProvider } from './types.ts';
+import type { StoryDoc, StoryDocsById, StoryDocsPayload, StoryDocsProvider } from './types.ts';
 
 export type RegisterStoryDocsServiceOptions = {
   /**
@@ -23,10 +27,10 @@ export type RegisterStoryDocsServiceOptions = {
    */
   getIndex: () => Promise<StoryIndex>;
   /**
-   * Fully composed story-docs provider chain from
+   * `extract` of the fully composed story-docs provider chain from
    * `presets.apply('experimental_storyDocsProvider', ...)`.
    */
-  storyDocsProvider: StoryDocsProvider;
+  storyDocsProvider: StoryDocsProvider['extract'];
   /**
    * `features.experimentalLiveServerSnippets`. Without it the story docs carry no templates, so
    * agents and the components manifest read what they read before live snippets.
@@ -73,21 +77,46 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
   };
 }
 
-// CSF files that share a title share a component id, but `entry` stands for only one of them.
-function withStoriesFromEveryFile(provider: StoryDocsProvider, liveSnippets: boolean) {
-  return async ({ entry, storyEntries }: ExtractionInput) => {
-    const fileEntries = [
-      ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
-    ];
+// The story files of a component. CSF files that share a title share a component id, but `entry`
+// stands for only one of them.
+const storyFilesOf = ({ entry, storyEntries }: ExtractionInput): IndexEntry[] => {
+  const fileEntries = [
+    ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
+  ];
+  return fileEntries.length < 2 ? [entry] : fileEntries;
+};
+
+// One call of the provider for every story file of the components that are asked for together.
+function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSnippets: boolean) {
+  return async (inputs: readonly ExtractionInput[]) => {
+    const fileEntries = inputs.flatMap(storyFilesOf);
+    const results = await settleList(
+      fileEntries.map((entry) => ({ entry })),
+      provider
+    );
+    const resultOf = new Map(fileEntries.map((entry, index) => [entry, results[index]]));
+    const extractFile = async (fileEntry: IndexEntry) => {
+      const result = resultOf.get(fileEntry);
+      if (result?.status === 'rejected') {
+        throw result.reason;
+      }
+      return withoutUnfillableTemplates(result?.value, liveSnippets);
+    };
+    return forEachInput(storiesFromEveryFile(extractFile))(inputs);
+  };
+}
+
+function storiesFromEveryFile(
+  extractFile: (fileEntry: IndexEntry) => Promise<StoryDocsPayload | undefined>
+) {
+  return async (input: ExtractionInput) => {
+    const { entry, storyEntries } = input;
+    const fileEntries = storyFilesOf(input);
     if (fileEntries.length < 2) {
-      return withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
+      return extractFile(entry);
     }
 
-    const results = await Promise.allSettled(
-      fileEntries.map(async (fileEntry) =>
-        withoutUnfillableTemplates(await provider({ entry: fileEntry }), liveSnippets)
-      )
-    );
+    const results = await Promise.allSettled(fileEntries.map(extractFile));
     const resultByFile = Object.fromEntries(
       fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
     );
@@ -114,6 +143,32 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider, liveSnippets: boo
   };
 }
 
+function writeComponent(
+  state: StoryDocsServiceState,
+  key: string,
+  extracted: { payload: StoryDocsPayload; input: ExtractionInput } | undefined
+) {
+  if (!extracted) {
+    delete state.components[key];
+    delete state.nonManifestStories[key];
+    return;
+  }
+  const { payload, input } = extracted;
+  const manifestStoryIds = new Set(input.storyEntries.filter(isManifestEntry).map(({ id }) => id));
+  const manifestStories: StoryDocsById = {};
+  const nonManifestStories: StoryDocsById = {};
+  for (const [id, story] of Object.entries(payload.stories)) {
+    const target = manifestStoryIds.has(id) ? manifestStories : nonManifestStories;
+    target[id] = story;
+  }
+  state.components[key] = { ...payload, stories: manifestStories };
+  if (Object.keys(nonManifestStories).length > 0) {
+    state.nonManifestStories[key] = nonManifestStories;
+  } else {
+    delete state.nonManifestStories[key];
+  }
+}
+
 /** Registers the `core/story-docs` open service against the process-global registry. */
 export function registerStoryDocsService(options: RegisterStoryDocsServiceOptions) {
   return registerExtractionService(storyDocsServiceDef, {
@@ -128,7 +183,11 @@ export function registerStoryDocsService(options: RegisterStoryDocsServiceOption
     }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
+    extractManyCommand: 'extractManyStoryDocs',
     extractAllCommand: 'extractAllStoryDocs',
+    toQueryInput: (id) => ({ id, scope: 'all' as const }),
+    writeComponent,
+    storySignature: (entry) => `${entry.id} manifest=${isManifestEntry(entry)}`,
   });
 }
 
@@ -139,8 +198,7 @@ export function subscribeStoryDocsToModuleGraphChanges(options: {
 }) {
   subscribeExtractionServiceToModuleGraphChanges(storyDocsServiceDef, {
     ...options,
-    queryName: 'storyDocs',
     allQueryName: 'storyDocsForAllComponents',
-    extractCommand: 'extractStoryDocs',
+    extractManyCommand: 'extractManyStoryDocs',
   });
 }

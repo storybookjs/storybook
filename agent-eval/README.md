@@ -1,5 +1,7 @@
 # Agent Evaluation Suite
 
+For benchmark setup and story-writing runs on real repos, see [`scripts/eval/`](../scripts/eval/README.md); for upgrade QA of real projects across operating systems, see [`ecosystem-qa/`](../ecosystem-qa/README.md).
+
 Runs coding agents (Claude Code and Codex) against fixture projects in
 sandboxes and asserts that they follow the Storybook workflows this repo
 ships — writing stories, previewing or reviewing them, and running story
@@ -9,8 +11,12 @@ tests through the MCP server or the plugin skills.
 
 1. **Install dependencies:**
 
+   `agent-eval` is its own pnpm project with its own `pnpm-lock.yaml`, so a `pnpm install` at the
+   repository root leaves its dependencies out. Install both, the root first:
+
    ```bash
-   yarn install
+   pnpm install
+   pnpm --dir agent-eval install
    ```
 
 2. **Configure environment variables:**
@@ -32,7 +38,7 @@ Run the commands below from inside `agent-eval/`.
 See what will run without making API calls:
 
 ```bash
-yarn eval:dry
+pnpm eval:dry
 ```
 
 ### Run Experiments
@@ -40,13 +46,13 @@ yarn eval:dry
 Run the default experiments:
 
 ```bash
-yarn eval
+pnpm eval
 ```
 
 Run a single experiment:
 
 ```bash
-yarn exec agent-eval cc-mcp-haiku-5.5-low
+pnpm exec agent-eval cc-mcp-haiku-5.5-medium
 ```
 
 AI agents validate their changes locally: only the evals affected by the change
@@ -61,15 +67,25 @@ workflow evals on every experiment plus the lifecycle 82x evals
 or `EVAL_ONLY=<name>[,<name>]` to debug specific evals one at a time:
 
 ```bash
-EVAL_ALL=1 yarn eval
-EVAL_ONLY=803-edit-component yarn eval
+EVAL_ALL=1 pnpm eval
+EVAL_ONLY=803-edit-component pnpm eval
 ```
 
-A full `EVAL_ALL=1` run (14 workflow evals × 4 experiments + 4
-lifecycle evals × 2 plugin experiments) costs roughly **$0.45** in agent
-tokens, as measured in November 2026: about $0.007 per eval on
-Haiku 5.5 low and on gpt-6-luna low with Sol's test rules, against about
-$0.11 per eval on gpt-6.1-sol low. The budget guardrail is **$75 per full run** — check the
+Every eval runs once, so one result says little about an eval that passes most
+of the time. `EVAL_RUNS=<n>` runs each selected eval `n` times, to the end, and
+the summary gives the pass rate. Measure it before and after a change to a text
+that an eval covers:
+
+```bash
+EVAL_RUNS=5 EVAL_ONLY=803-edit-component pnpm exec agent-eval cc-plugin-haiku-5.5-medium
+```
+
+A full `EVAL_ALL=1` run (15 workflow evals × 4 experiments + 6
+lifecycle evals × 2 plugin experiments) costs roughly **$0.50** in agent
+tokens: about $0.007 per eval on Haiku 5.5 medium and on gpt-6-luna low with
+Sol's test rules, against about $0.11 per eval on gpt-6.1-sol low. The
+November 2026 measurement gave $0.45 with four lifecycle evals; the two
+theme evals add four plugin runs. The budget guardrail is **$75 per full run** — check the
 usage metadata in the results playground before growing the eval set past it
 (see [storybookjs/mcp#324](https://github.com/storybookjs/mcp/pull/324)).
 
@@ -87,9 +103,9 @@ effort explicitly, so a CLI default change cannot silently change what runs.
 Sandbox setup installs every Storybook package from the checkout under test,
 so an eval run measures the code of the branch it runs on. Template and fixture
 manifests list those packages as `workspace:*`. Setup compiles each of them
-with `yarn nx run-many -t compile -c production`, the build a publish uses
+with `pnpm exec nx run-many -t compile -c production`, the build a publish uses
 (only it emits type declarations), together with the monorepo packages they
-depend on, packs them with `yarn pack`
+depend on, packs them with `pnpm pack`
 into `local-packages/`, and points the sandbox manifests and the root
 `overrides` at those tarballs. The sandbox `postinstall` then fails the install
 if `package-lock.json` resolves any of those packages from the registry,
@@ -99,16 +115,16 @@ records the commit the run used and whether the working tree was dirty, under
 `metadata.checkout`.
 
 Setup runs inside each eval's timeout, so warm the nx cache before a run,
-as CI does. A plain `yarn nx run-many -t compile` does not warm it, because the
+as CI does. A plain `pnpm exec nx run-many -t compile` does not warm it, because the
 production build is cached separately:
 
 ```bash
-yarn workspace agent-eval run compile:checkout
+pnpm compile:checkout
 ```
 
 This covers what the sandbox installs up front. In the lifecycle evals
-(820–823) the agent installs Storybook itself, with `npm create storybook` or
-`storybook upgrade`. Their fixtures set `"checkoutRegistry": true` under
+(820–825) the agent installs Storybook packages itself, with `npm create storybook`,
+`storybook upgrade` or `storybook add`. Their fixtures set `"checkoutRegistry": true` under
 `evals` in `package.json`, and setup then starts a small npm registry inside
 the sandbox (`lib/checkout-registry-server.mjs`) and points the user-level npm
 config at it. The registry:
@@ -120,7 +136,8 @@ config at it. The registry:
   `latest` as well. It serves
   `create-storybook`, `@storybook/cli`, `storybook`, the React + Vite
   framework, the addons `create storybook` installs, the MCP addon (which an
-  upgrade through 10.x adds), and the monorepo packages those depend on;
+  upgrade through 10.x adds), the Themes addon (which the setup skill sometimes
+  adds), and the monorepo packages those depend on;
 - withholds the published versions of the checkout's `major.minor` and up,
   so nothing in that line can come from npm;
 - redirects every other request to npm.
@@ -153,21 +170,21 @@ every Storybook package instead, to check whether a behavior change (e.g. in
 the documentation tooling) regressed since the last stable release:
 
 ```bash
-EVAL_STORYBOOK_LATEST=1 yarn eval
+EVAL_STORYBOOK_LATEST=1 pnpm eval
 ```
 
 Configured experiments (Claude Code experiments use the direct Anthropic API
 via `ANTHROPIC_API_KEY`; Codex experiments use the direct Codex API via
 `OPENAI_API_KEY`):
 
-- `cc-mcp-haiku-5.5-low`: Claude Code (Haiku 5.5 at low effort) with project-local Storybook MCP config in `.mcp.json` and the Storybook MCP server instructions in `AGENTS.md` (none with `EVAL_STORYBOOK_LATEST=1`).
-- `cc-plugin-haiku-5.5-low`: Claude Code (Haiku 5.5 at low effort) with Storybook plugin skills copied to `.claude/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
+- `cc-mcp-haiku-5.5-medium`: Claude Code (Haiku 5.5 at medium effort) with project-local Storybook MCP config in `.mcp.json` and the Storybook MCP server instructions in `AGENTS.md` (none with `EVAL_STORYBOOK_LATEST=1`).
+- `cc-plugin-haiku-5.5-medium`: Claude Code (Haiku 5.5 at medium effort) with Storybook plugin skills copied to `.claude/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
 - `codex-mcp-gpt-6-luna-low`: Codex (gpt-6-luna at low reasoning effort) with project-local Storybook MCP config in `.codex/config.toml` and the Storybook MCP server instructions in `AGENTS.md` (none with `EVAL_STORYBOOK_LATEST=1`).
 - `codex-plugin-gpt-6-luna-low`: Codex (gpt-6-luna at low reasoning effort) with Storybook plugin skills copied to `.agents/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
 
 The two Codex experiments give gpt-6-luna the test rules of gpt-6.1-sol in its system prompt: Luna's own rules say not to run tests unless asked. They stand in for gpt-6.1-sol in CI at about 1/12 of the cost.
 
-These four are the default set: a bare `yarn eval`, which is what CI runs, runs them and they have to stay green. Five more experiments run only when you name them by their exact file name (a glob does not select them), for example `yarn exec agent-eval codex-plugin-gpt-6.1-sol-low`:
+These four are the default set: a bare `pnpm eval`, which is what CI runs, runs them and they have to stay green. Five more experiments run only when you name them by their exact file name (a glob does not select them), for example `pnpm exec agent-eval codex-plugin-gpt-6.1-sol-low`:
 
 - `cc-plugin-sonnet-5.5-low`: Claude Code (Sonnet 5.5 at low effort).
 - `cc-plugin-opus-5.5-medium`: Claude Code (Opus 5.5 at medium effort).
@@ -187,7 +204,7 @@ CI in two cases:
   label.
 
 Every run costs money in agent tokens. The default smoke eval is cheap, a
-run of all evals costs roughly $0.45.
+run of all evals costs roughly $0.50.
 
 ### When to use
 
@@ -319,16 +336,16 @@ run — so it lives behind its own command rather than running as part of
 `results:analyze`:
 
 ```bash
-yarn results:analyze --recompute   # builds the baselines and node census first
-yarn judge:ds-misuse --latest      # then judges; roughly $0.10-0.15 per run
-yarn results:analyze --misuse      # reads the artifacts and prints the tables
+pnpm results:analyze --recompute   # builds the baselines and node census first
+pnpm judge:ds-misuse --latest      # then judges; roughly $0.10-0.15 per run
+pnpm results:analyze --misuse      # reads the artifacts and prints the tables
 ```
 
 It needs `ANTHROPIC_API_KEY` and aborts naming it if absent. Each run's
 judgement is cached in its run directory as `ds-misuse.json` and reused until
 the guidelines pin or `metricsVersion` moves; `--recompute` re-judges.
 
-`--dry` (or `yarn judge:ds-misuse:dry`) resolves the same selection, runs every
+`--dry` (or `pnpm judge:ds-misuse:dry`) resolves the same selection, runs every
 local check the real pass runs, and prints which runs it would judge, reuse from
 cache, or skip.
 
@@ -363,7 +380,10 @@ Three templates exist today:
   lifecycle fixtures use it directly (820 init) or layer an old Storybook on
   top (821/822 upgrades and 823 setup-on-outdated, which list exact versions
   instead of `workspace:*`, so the harness keeps them); 812 layers a full
-  Storybook setup with zero stories on top.
+  Storybook setup with zero stories on top, and 824/825 a current Storybook plus a
+  themed app for the setup skill: 824 switches CSS variables by a data attribute,
+  825 writes literal colors per theme under an `html.dark` class, with the
+  light theme being the absence of that class.
 - `monorepo`: an npm-workspaces repo where the runnable Storybook lives in the
   `packages/ui` leaf, so evals can cover agents working inside a workspace
   package. `workspace:*` works in workspace package.json files too.
@@ -411,7 +431,7 @@ Much of agentic reference eval is about comparing these different MCP contents
 to see which ones perform a set of workflows best. This is configured in
 `lib/agentic-reference/cases.ts`, where `storybookMcpPackage` or `storybookMcpUrl`
 can be passed to point to a published MCP package or deployed Chromatic MCP.
-Experiments are generated with the `yarn gen:agentic-ref` command, into a git
+Experiments are generated with the `pnpm gen:agentic-ref` command, into a git
 ignored folder, to avoid having to hand maintain dozens of experiments.
 
 Control cases to compare against the Storybook MCP can choose to not provide any
@@ -425,15 +445,15 @@ See below for options for this command. Runs can cost up to $25 each for larger
 workflows.
 
 ```bash
-yarn eval:agentic-ref:dry
+pnpm eval:agentic-ref:dry
 ```
 
 If you have run capture in the cloud via the GitHub action, you'll need to
-download data locally with `yarn results:download`.
+download data locally with `pnpm results:download`.
 
 Once runs have been captured, the agentic reference post-analysis computes
 metrics for a control case and Storybook cases. This happens in
-`scripts/analyze-results.ts`, via `yarn results:analyze`.
+`scripts/analyze-results.ts`, via `pnpm results:analyze`.
 
 Its tables cover one comparable set each — every stored run measuring the same
 thing, however many result directories they were collected in, since a plan tops
@@ -461,7 +481,7 @@ it.
 
 Once all metrics have been computed, a separate script compares them for
 statistical significance between experiments. The command for that is
-`yarn results:compare`.
+`pnpm results:compare`.
 
 ### Selecting what runs
 
@@ -481,8 +501,8 @@ beats its env var.
 `--experiments` and `--evals` have alternative names to account for how we talk about them in the day to day (`--cases` and `--flows`).
 These options take comma-separated values. Each value can be a full name, or a glob pattern. For evals, a number can also be passed.
 
-The same options drive `yarn eval:agentic-ref:dry`, `yarn results:analyze` and
-`yarn results:compare`. `results:analyze` adds `--since <ISO date>`, `--latest`,
+The same options drive `pnpm eval:agentic-ref:dry`, `pnpm results:analyze` and
+`pnpm results:compare`. `results:analyze` adds `--since <ISO date>`, `--latest`,
 `--recompute`, `--superseded` and the `--general`/`--complexity`/`--coverage`
 table flags, each with the same `AGENTIC_REF_` fallback.
 
@@ -493,28 +513,28 @@ would go on to rebuild every committed baseline in the next analysis pass.
 
 ```bash
 # Preview any invocation below at zero cost
-yarn eval:agentic-ref:dry
+pnpm eval:agentic-ref:dry
 
 # Everything: every experiment × its evals
-yarn eval:agentic-ref
+pnpm eval:agentic-ref
 
 # One experiment, all of its evals
-yarn eval:agentic-ref --experiments agentic-ref-cc-control-none-opus-high
+pnpm eval:agentic-ref --experiments agentic-ref-cc-control-none-opus-high
 
 # A group of experiments, by glob (make sure to quote it)
-yarn eval:agentic-ref --experiments "agentic-ref-cc-*"
+pnpm eval:agentic-ref --experiments "agentic-ref-cc-*"
 
 # One eval across every experiment that includes it
-yarn eval:agentic-ref --evals 703
+pnpm eval:agentic-ref --evals 703
 
 # One cell: one experiment against one eval
-yarn eval:agentic-ref --experiments agentic-ref-cc-control-none-opus-high --evals 703
+pnpm eval:agentic-ref --experiments agentic-ref-cc-control-none-opus-high --evals 703
 
 # Research sample: repeat every selected cell once
-yarn eval:agentic-ref --experiments "agentic-ref-cc-*" --runs 1
+pnpm eval:agentic-ref --experiments "agentic-ref-cc-*" --runs 1
 
 # Spend guard: run only if this selection is exactly the size expected
-yarn eval:agentic-ref --experiments "agentic-ref-cc-*" --evals 703 --runs 1 --expect 3
+pnpm eval:agentic-ref --experiments "agentic-ref-cc-*" --evals 703 --runs 1 --expect 3
 ```
 
 Completed (experiment, eval) cells are fingerprint-cached: re-running a
@@ -529,12 +549,12 @@ verdicts at 5%, and ECDF curves. Reproducible: everything derives from
 `results/` alone.
 
 ```shell
-yarn results:compare:setup                   # one-time: installs uv + Python deps
-yarn results:compare                        # control-none vs all cases, auto workflows
-yarn results:compare --cases=do-dont --workflows=701          # one pair, one workflow
-yarn results:compare --cases=do-dont,full --workflows=701,703 # aggregation mode
-yarn results:compare --plan=1-levels-create                   # one plan's cases and workflows
-yarn results:compare --min-runs=5                             # quick look at a smaller gate
+pnpm results:compare:setup                   # one-time: installs uv + Python deps
+pnpm results:compare                        # control-none vs all cases, auto workflows
+pnpm results:compare --cases=do-dont --workflows=701          # one pair, one workflow
+pnpm results:compare --cases=do-dont,full --workflows=701,703 # aggregation mode
+pnpm results:compare --plan=1-levels-create                   # one plan's cases and workflows
+pnpm results:compare --min-runs=5                             # quick look at a smaller gate
 ```
 
 `--plan` scopes the comparison to one collection plan (`plans/<name>.plan.ts`,
@@ -551,12 +571,12 @@ Output lands in `comparisons/<slug>/`: `report.md`, `estimates.csv|json`,
 `curves/`, `dataset.csv`, `manifest.json`. When usable data is missing —
 never collected, superseded, or not yet analyzed by the current metrics
 code — the command exits and prints the exact
-`yarn eval:agentic-ref` / `yarn results:analyze` commands to run.
+`pnpm eval:agentic-ref` / `pnpm results:analyze` commands to run.
 
 ### View Results
 
 ```bash
-yarn playground
+pnpm playground
 ```
 
 Open [http://localhost:3000](http://localhost:3000) to browse results.
@@ -568,8 +588,8 @@ Pull the eval results produced by recent CI runs into the local
 and inspected by analysis tooling:
 
 ```bash
-yarn results:download        # latest 20 agent-eval-results artifacts
-yarn results:download 5      # or any count between 1 and 100
+pnpm results:download        # latest 20 agent-eval-results artifacts
+pnpm results:download 5      # or any count between 1 and 100
 ```
 
 Requires an authenticated GitHub CLI (`gh auth login`) and a `tar` binary
@@ -586,17 +606,17 @@ container — still leaves a `run-N` directory behind, holding a transcript of h
 far it got and no `project` tree. There is nothing in it to measure, so the
 analysis skips it and the plan runner does not count it towards a cell's sample.
 
-`yarn results:prune` is what removes them:
+`pnpm results:prune` is what removes them:
 
 ```bash
-yarn results:prune                                  # list them, delete nothing
-yarn results:prune --experiments "agentic-ref-cc-*" # same selection grammar as the runner
-yarn results:prune --delete                         # remove them
+pnpm results:prune                                  # list them, delete nothing
+pnpm results:prune --experiments "agentic-ref-cc-*" # same selection grammar as the runner
+pnpm results:prune --delete                         # remove them
 ```
 
 It reports what stopped each run (billing, timeout, network), and `--delete`
 removes the directories, along with any eval or result directory they leave
-empty. Re-run `yarn eval:plan --dry` afterwards to see the gaps they were
+empty. Re-run `pnpm eval:plan --dry` afterwards to see the gaps they were
 hiding.
 
 ### Deploy Results Playground
@@ -617,7 +637,7 @@ workflow status still fails when the eval, build, or deploy step fails.
 The workflow links the Vercel project at runtime instead of committing
 `.vercel/project.json`. It uses the same Vercel access token for the Sandbox
 evals and the Vercel CLI preview deployment, but those are separate steps:
-Sandbox auth happens in `yarn eval`, while the preview playground deployment
+Sandbox auth happens in `pnpm eval`, while the preview playground deployment
 runs `vercel link`, `vercel pull`, `vercel build`, and
 `vercel deploy --prebuilt`.
 
@@ -629,4 +649,4 @@ Configure these GitHub secrets before enabling the workflow:
 
 The thin app wrapper in `agent-eval/app` re-exports routes from
 `@vercel/agent-eval-playground` so Next.js can discover them from this package.
-Run `yarn playground:check-routes` after upgrading the playground package.
+Run `pnpm playground:check-routes` after upgrading the playground package.

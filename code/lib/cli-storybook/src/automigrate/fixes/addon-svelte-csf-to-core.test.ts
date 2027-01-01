@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import { type JsPackageManager, getProjectRoot, removeAddon } from 'storybook/in
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { fs, vol } from 'memfs';
+import { relative } from 'pathe';
 import { dedent } from 'ts-dedent';
 
 import { createFixFiles } from '../fix-files.ts';
@@ -22,7 +23,7 @@ vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 // The pipeline globs the config directory; real tinyglobby, reading the in-memory file system.
 vi.mock('tinyglobby', async (importOriginal) =>
-  (await import('./__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
+  (await import('../../__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
 );
 
 const MAIN = resolve('/project/.storybook/main.ts');

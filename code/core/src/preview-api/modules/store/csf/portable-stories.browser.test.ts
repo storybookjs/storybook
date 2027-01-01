@@ -1,13 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { composeStory } from './portable-stories.ts';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-it('removes animation listeners when afterEach throws', async () => {
+it('removes animation listeners and observer when afterEach throws', async () => {
   const canvasElement = document.createElement('div');
   const getAnimations = vi.fn(() => []);
   vi.stubGlobal('document', {
@@ -15,6 +11,14 @@ it('removes animation listeners when afterEach throws', async () => {
     querySelectorAll: document.querySelectorAll.bind(document),
     getAnimations,
   });
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    'MutationObserver',
+    class {
+      observe() {}
+      disconnect = disconnect;
+    }
+  );
   vi.stubGlobal('__vitest_browser__', true);
   const error = new Error('afterEach failed');
 
@@ -36,4 +40,5 @@ it('removes animation listeners when afterEach throws', async () => {
   dispatchEvent(new Event('transitionrun'));
 
   expect(getAnimations).toHaveBeenCalledOnce();
+  expect(disconnect).toHaveBeenCalledOnce();
 });

@@ -1,18 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getStorybookInfo } from 'storybook/internal/common';
 import { SourceEditor, parseModule, walk } from 'storybook/internal/csf-tools';
+import { SupportedBuilder, SupportedFramework } from 'storybook/internal/types';
+
+import { fs, vol } from 'memfs';
+import { resolve } from 'pathe';
 
 import {
   ANGULAR_VITEST_PLUGIN_CALL,
   injectAngularVitestIntoConfig,
   injectAngularVitestIntoEditor,
 } from './angular-vitest-postinstall.ts';
-import { getTemplateConfigDir, isConfigAlreadySetup } from './postinstall.ts';
+import {
+  getFrameworkAndBuilder,
+  getTemplateConfigDir,
+  isConfigAlreadySetup,
+} from './postinstall.ts';
 import { loadTemplate, updateConfigFile } from './updateVitestFile.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+vi.mock('storybook/internal/common', { spy: true });
+vi.mock('node:fs', { spy: true });
+vi.mock('node:fs/promises', { spy: true });
 
 /**
  * Returns the callee names of the plugins array that holds the (possibly aliased) storybookTest
@@ -56,6 +71,93 @@ describe('getTemplateConfigDir', () => {
 
   it('supports a custom config dir name', () => {
     expect(getTemplateConfigDir('apps/x/vitest.config.ts', 'apps/x/sb-config')).toBe('sb-config');
+  });
+});
+
+describe('getFrameworkAndBuilder', () => {
+  const configDir = resolve('/project/.storybook');
+  const mainPath = resolve(configDir, 'main.ts');
+
+  beforeEach(() => {
+    vol.reset();
+    vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
+    vi.mocked(readFile).mockImplementation(fs.promises.readFile as typeof readFile);
+    vi.mocked(getStorybookInfo).mockResolvedValue({
+      framework: SupportedFramework.VUE3_VITE,
+      builder: SupportedBuilder.VITE,
+    } as Awaited<ReturnType<typeof getStorybookInfo>>);
+  });
+
+  it('reads the framework from a main config whose framework package is not installed', async () => {
+    vol.fromJSON({
+      [mainPath]: `
+        import { defineMain } from '@storybook/sveltekit/node';
+
+        export default defineMain({
+          framework: '@storybook/sveltekit',
+          stories: ['../src/**/*.stories.@(js|ts|svelte)'],
+          addons: ['@storybook/addon-vitest'],
+        });
+      `,
+    });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.SVELTEKIT,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).not.toHaveBeenCalled();
+  });
+
+  it('reads a framework given as an object with a wrapped name', async () => {
+    vol.fromJSON({
+      [mainPath]: `
+        const config = {
+          framework: { name: getAbsolutePath('@storybook/react-vite'), options: {} },
+        };
+        export default config;
+      `,
+    });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.REACT_VITE,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a spread of a shared config',
+      `import { sharedConfig } from '../../shared/storybook.ts';
+       export default { ...sharedConfig };`,
+    ],
+    [
+      'read from an environment variable',
+      `export default { framework: process.env.STORYBOOK_FRAMEWORK };`,
+    ],
+    [
+      'a wrapped name that is no framework package',
+      `const resolvePackage = (name) => dirname(require.resolve(name));
+       export default { framework: resolvePackage('@storybook/vue3-vite/package.json') };`,
+    ],
+  ])('evaluates the main config when its framework is %s', async (_, code) => {
+    vol.fromJSON({ [mainPath]: code });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.VUE3_VITE,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).toHaveBeenCalledWith(configDir, undefined, { skipCache: true });
+  });
+
+  it('evaluates the main config when the config dir has no main file', async () => {
+    vol.fromJSON({ [resolve(configDir, 'preview.ts')]: 'export default {};' });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.VUE3_VITE,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).toHaveBeenCalledWith(configDir, undefined, { skipCache: true });
   });
 });
 

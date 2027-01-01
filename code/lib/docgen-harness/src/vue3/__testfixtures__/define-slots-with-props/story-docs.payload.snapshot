@@ -20,7 +20,7 @@ import DefineSlotsWithProps from './DefineSlotsWithProps.vue';
 </script>
 
 <template>
-  <DefineSlotsWithProps⟦attr disabled ~" "⟫ disabled⟧⟦attr label ~" "⟫ label="Save"⟧⟦props * except=["label","disabled","default","icon"] ~" "⟫⟧⟦slots * slots=["default","icon"] indent="    " tag="DefineSlotsWithProps"⟫ />⟧
+  <DefineSlotsWithProps⟦attr disabled ~" "⟫ disabled⟧⟦attr label ~" "⟫ label="Save"⟧⟦props * except=["label","disabled","default","icon"] separator=" " ~" "⟫⟧⟦slots * slots=["default","icon"] indent="    " tag="DefineSlotsWithProps" closing=" />"⟫ />⟧
 </template>",
     },
   },

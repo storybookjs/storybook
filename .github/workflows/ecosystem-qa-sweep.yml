@@ -96,14 +96,14 @@ jobs:
     steps:
       - name: Checkout
         if: ${{ inputs.from_runs == '' || inputs.kind != 'static' || inputs.build != '' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
         if: ${{ inputs.from_runs == '' || inputs.kind != 'static' || inputs.build != '' }}
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -282,13 +282,13 @@ jobs:
       discussions: write # create the manual QA discussion
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -319,7 +319,7 @@ jobs:
       image: ${{ steps.image.outputs.image }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -378,13 +378,13 @@ jobs:
       # runs out of memory hands over no result at all. It still does so with its file monitoring
       # switched off.
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -500,7 +500,7 @@ jobs:
 
       - name: Upload the run result
         if: ${{ always() && steps.redact.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-result-${{ matrix.repo }}-${{ matrix.os }}-${{ matrix.engine }}${{ matrix.part && format('-part-{0}', matrix.part) || '' }}
           path: ecosystem-qa/results/
@@ -538,13 +538,13 @@ jobs:
       QA_RESULTS: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -553,7 +553,7 @@ jobs:
 
       - name: Download the run results
         if: ${{ needs.plan.outputs.from_runs == '' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: qa-result-*
           path: ecosystem-qa/results
@@ -582,7 +582,7 @@ jobs:
 
       - name: Upload the results of earlier runs for the filing jobs
         if: ${{ needs.plan.outputs.from_runs != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-earlier-results
           path: ecosystem-qa/results/qa-earlier-results/
@@ -614,7 +614,7 @@ jobs:
           ${QA_UNREVIEWED:+--unreviewed-grouping} ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
 
       - name: Upload the proposals
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-proposals
           path: |
@@ -633,24 +633,32 @@ jobs:
       issues: read # list the internal-qa issues
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
         run: bash ecosystem-qa/tools/install-harness.sh
 
-      - name: Download the run results and proposals
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      # download-artifact extracts a single match directly into the destination. Match the
+      # same results as collect so the evidence paths in proposals still resolve.
+      - name: Download the run results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: qa-*
-          path: ecosystem-qa/results
+          pattern: ${{ needs.plan.outputs.from_runs != '' && 'qa-earlier-results' || 'qa-result-*' }}
+          path: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
+
+      - name: Download the proposals
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qa-proposals
+          path: ecosystem-qa/results/qa-proposals
 
       - name: Write proposals to the Step Summary
         env:
@@ -688,24 +696,30 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
         run: bash ecosystem-qa/tools/install-harness.sh
 
-      - name: Download the run results and proposals
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Download the run results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: qa-*
-          path: ecosystem-qa/results
+          pattern: ${{ needs.plan.outputs.from_runs != '' && 'qa-earlier-results' || 'qa-result-*' }}
+          path: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
+
+      - name: Download the proposals
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qa-proposals
+          path: ecosystem-qa/results/qa-proposals
 
       - name: List the catalog repos to push to, per org
         id: catalog-repos
@@ -715,7 +729,7 @@ jobs:
         id: storybookjs-push-token
         # Without repositories, the token would cover every repo of the installation
         if: steps.catalog-repos.outputs.storybookjs != ''
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
           private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
@@ -729,7 +743,7 @@ jobs:
         id: storybook-tmp-push-token
         # Without repositories, the token would cover every repo of the installation
         if: steps.catalog-repos.outputs.storybook-tmp != ''
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
           private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
@@ -790,13 +804,13 @@ jobs:
       discussions: write # write the tracking discussion and the comment of the batch
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -815,12 +829,19 @@ jobs:
           node ecosystem-qa/track.ts --ended "$QA_ENDED" --plan "$QA_PLAN" --batch "$QA_BATCH"
           --hash "$QA_PLAN_HASH" --runs "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
-      - name: Download the run results and proposals
+      - name: Download the run results
         if: ${{ needs.plan.outputs.ended == '' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: qa-*
-          path: ecosystem-qa/results
+          pattern: ${{ needs.plan.outputs.from_runs != '' && 'qa-earlier-results' || 'qa-result-*' }}
+          path: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
+
+      - name: Download the proposals
+        if: ${{ needs.plan.outputs.ended == '' && needs.collect.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qa-proposals
+          path: ecosystem-qa/results/qa-proposals
 
       - name: Report the batch and start the next one
         if: ${{ needs.plan.outputs.ended == '' }}

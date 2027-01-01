@@ -14,6 +14,25 @@ import { getCodeWorkspaces } from './workspace.ts';
 const readRootFile = (fileName: string) => readFileSync(join(ROOT_DIRECTORY, fileName), 'utf8');
 
 describe('workspace config', () => {
+  it('limits trust exceptions to exact versions still in the lockfile', () => {
+    const { trustPolicyExclude = [] } = yml.parse(readRootFile('pnpm-workspace.yaml'));
+    const { packages } = yml.parse(readRootFile('pnpm-lock.yaml'));
+    const seen = new Set<string>();
+
+    for (const selector of trustPolicyExclude) {
+      const separator = selector.lastIndexOf('@');
+      expect(separator, `Pin ${selector} to an exact version`).toBeGreaterThan(0);
+      const name = selector.slice(0, separator);
+      expect(seen.has(name), `Combine the versions of ${name} in one entry with ||`).toBe(false);
+      seen.add(name);
+
+      for (const version of selector.slice(separator + 1).split('||')) {
+        const key = `${name}@${version.trim()}`;
+        expect(Object.hasOwn(packages, key), `No locked package for ${key}`).toBe(true);
+      }
+    }
+  });
+
   // The published `storybook link` runs `yarn link --all` against this monorepo, and Yarn reads its
   // packages from package.json `workspaces`. scripts/ci/global-inputs.ts reads them there too,
   // because the CI config generator runs before any install and has no YAML parser.

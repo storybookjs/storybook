@@ -52,7 +52,7 @@
     "srvx": "^0.8.16",
     "storybook": "workspace:*",
     "tinyexec": "^1.0.2",
-    "typescript": "^6.0.3"
+    "typescript": "catalog:"
   },
   "publishConfig": {
     "access": "public"

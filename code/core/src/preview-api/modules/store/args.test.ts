@@ -84,6 +84,14 @@ describe('mapArgsToTypes', () => {
     });
   });
 
+  it('keeps array items that do not fit the item type only if there are options', () => {
+    const type: SBType = { name: 'array', value: functionType };
+    expect(mapArgsToTypes({ a: ['x'] }, { a: { type } })).toStrictEqual({ a: new Array(1) });
+    expect(mapArgsToTypes({ a: ['x'] }, { a: { type, options: ['x'] } })).toStrictEqual({
+      a: ['x'],
+    });
+  });
+
   it('omits functions', () => {
     expect(mapArgsToTypes({ a: 'something' }, { a: { type: functionType } })).toStrictEqual({});
   });
@@ -296,6 +304,21 @@ describe('validateOptions', () => {
     expect(validateOptions({ a: [1, 2, 4] }, { a: { options: [2, 3] } })).toStrictEqual({});
     expect(once.warn).toHaveBeenCalledWith(
       "Received illegal value for 'a[0]'. Supported options: 2, 3"
+    );
+  });
+
+  // https://github.com/storybookjs/storybook/issues/19760
+  it('includes arrays with empty and undefined items', () => {
+    const argTypes = { a: { options: [1, 2] } };
+    expect(validateOptions({ a: [, 2] }, argTypes)).toStrictEqual({ a: [, 2] });
+    expect(validateOptions({ a: [2, undefined] }, argTypes)).toStrictEqual({ a: [2, undefined] });
+    expect(once.warn).not.toHaveBeenCalled();
+  });
+
+  it('omits arrays with empty items and warns about the item that is not one of options', () => {
+    expect(validateOptions({ a: [, 4] }, { a: { options: [1, 2] } })).toStrictEqual({});
+    expect(once.warn).toHaveBeenCalledWith(
+      "Received illegal value for 'a[1]'. Supported options: 1, 2"
     );
   });
 });

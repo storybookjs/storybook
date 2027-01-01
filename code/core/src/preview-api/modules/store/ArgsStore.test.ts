@@ -210,6 +210,46 @@ describe('ArgsStore', () => {
       expect(store.get('id')).toEqual({ a: 'a' });
     });
 
+    // https://github.com/storybookjs/storybook/issues/19760
+    describe('restores selected options', () => {
+      const getSelected = (type: unknown, initial: string[] | undefined, url: string) => {
+        const store = new ArgsStore();
+        store.setInitial({ id: 'id', initialArgs: { x: initial } } as any);
+        const story = { id: 'id', argTypes: { x: { type, options: ['a', 'b', 'c'] } } } as any;
+        store.updateFromPersisted(story, parseArgsParam(url));
+        return store.get('id').x;
+      };
+
+      it.each([
+        { change: 'one added', initial: ['a'], url: 'x[1]:b', expected: ['a', 'b'] },
+        {
+          change: 'the last removed',
+          initial: ['a', 'b'],
+          url: 'x[1]:!undefined',
+          expected: ['a'],
+        },
+        {
+          change: 'the first removed',
+          initial: ['a', 'b'],
+          url: 'x[0]:b;x[1]:!undefined',
+          expected: ['b'],
+        },
+        { change: 'no initial array', initial: undefined, url: 'x[1]:b', expected: ['b'] },
+      ])('$change', ({ initial, url, expected }) => {
+        const stringArray = { name: 'array', value: { name: 'string' } };
+        expect(getSelected(stringArray, initial, url)).toStrictEqual(expected);
+      });
+
+      it.each([
+        { type: 'a union', value: { name: 'union', value: [{ name: 'string' }] } },
+        { type: 'a list, as builder docgen has it', value: [{ name: 'string' }] },
+      ])('when the item type is $type', ({ value }) => {
+        const type = { name: 'array', value };
+        expect(getSelected(type, ['a', 'b'], 'x[0]:b;x[1]:!undefined')).toStrictEqual(['b']);
+        expect(getSelected(type, ['a'], 'x[1]:random')).toStrictEqual(['a']);
+      });
+    });
+
     it('keeps numeric strings of args parsed from the URL', () => {
       const store = new ArgsStore();
 

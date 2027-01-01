@@ -1,7 +1,19 @@
 // @vitest-environment happy-dom
 
 import type { NgModule, Type } from '@angular/core';
-import { Component, Directive, EventEmitter, Input, Output, inject } from '@angular/core';
+import {
+  Component,
+  Directive,
+  EventEmitter,
+  Input,
+  Output,
+  computed,
+  contentChildren,
+  inject,
+  isSignal,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { describe, expect, it } from 'vitest';
 
 import { TestBed } from '@angular/core/testing';
@@ -452,6 +464,138 @@ describe('StorybookModule', () => {
       fixture.detectChanges();
 
       expect(fixture.nativeElement.innerHTML).toEqual('');
+    });
+
+    describe('with signal-based queries and readonly properties', () => {
+      it('preserves contentChildren() signal when story props share the same property name', async () => {
+        @Component({
+          selector: 'test-option',
+          template: '<span class="option"><ng-content></ng-content></span>',
+        })
+        class OptionComponent {}
+
+        @Component({
+          selector: 'test-select',
+          template: '<p id="count">{{ options().length }}</p><ng-content></ng-content>',
+        })
+        class SelectComponent {
+          options = contentChildren(OptionComponent);
+        }
+
+        const props = {
+          options: ['First', 'Second'],
+        };
+        const storyProps$ = new BehaviorSubject<ICollection | undefined>(props);
+        const analyzedMetadata = new PropertyExtractor(
+          { imports: [OptionComponent] },
+          SelectComponent
+        );
+        await analyzedMetadata.init();
+
+        const application = getApplication({
+          storyFnAngular: {
+            props,
+            template: `
+              <test-select>
+                @for (option of options; track option) {
+                  <test-option>{{ option }}</test-option>
+                }
+              </test-select>
+            `,
+            moduleMetadata: { imports: [OptionComponent] },
+          },
+          component: SelectComponent,
+          targetSelector: 'my-selector',
+          analyzedMetadata,
+        });
+
+        const { fixture } = await configureTestingModule({
+          imports: [application],
+          providers: [storyPropsProvider(storyProps$)],
+        });
+        fixture.detectChanges();
+
+        const selectInstance = fixture.debugElement.children[0]
+          .componentInstance as SelectComponent;
+        expect(isSignal(selectInstance.options)).toBe(true);
+        expect(Array.isArray(selectInstance.options())).toBe(true);
+        expect(fixture.nativeElement.querySelector('#count').textContent).toBe('0');
+        expect(fixture.nativeElement.querySelectorAll('.option').length).toBe(2);
+
+        storyProps$.next({ options: ['First', 'Second', 'Third'] });
+        fixture.detectChanges();
+
+        expect(isSignal(selectInstance.options)).toBe(true);
+        expect(Array.isArray(selectInstance.options())).toBe(true);
+        expect(fixture.nativeElement.querySelectorAll('.option').length).toBe(3);
+      });
+
+      it('preserves viewChildren, computed, writable signal, and getter-only properties against matching props', async () => {
+        @Component({
+          selector: 'test-item',
+          template: '<span>item</span>',
+        })
+        class ItemComponent {}
+
+        @Component({
+          selector: 'test-host',
+          imports: [ItemComponent],
+          template: `
+            <test-item></test-item>
+            <p id="view-count">{{ items().length }}</p>
+            <p id="computed">{{ doubled() }}</p>
+            <p id="writable">{{ count() }}</p>
+            <p id="getter">{{ label }}</p>
+          `,
+        })
+        class HostComponent {
+          items = viewChildren(ItemComponent);
+          count = signal(3);
+          doubled = computed(() => this.count() * 2);
+
+          get label() {
+            return `count:${this.count()}`;
+          }
+        }
+
+        const props: ICollection = {
+          items: ['not-a-signal'],
+          doubled: 999,
+          count: 100,
+          label: 'overwritten',
+        };
+        const storyProps$ = new BehaviorSubject<ICollection | undefined>(props);
+        const analyzedMetadata = new PropertyExtractor({}, HostComponent);
+        await analyzedMetadata.init();
+
+        const application = getApplication({
+          storyFnAngular: { props },
+          component: HostComponent,
+          targetSelector: 'my-selector',
+          analyzedMetadata,
+        });
+
+        const { fixture } = await configureTestingModule({
+          imports: [application],
+          providers: [storyPropsProvider(storyProps$)],
+        });
+        fixture.detectChanges();
+
+        const hostInstance = fixture.debugElement.children[0].componentInstance as HostComponent;
+        expect(isSignal(hostInstance.items)).toBe(true);
+        expect(Array.isArray(hostInstance.items())).toBe(true);
+        expect(isSignal(hostInstance.doubled)).toBe(true);
+        expect(isSignal(hostInstance.count)).toBe(true);
+        expect(fixture.nativeElement.querySelector('#view-count').textContent).toBe('0');
+        expect(fixture.nativeElement.querySelector('#computed').textContent).toBe('6');
+        expect(fixture.nativeElement.querySelector('#writable').textContent).toBe('3');
+        expect(fixture.nativeElement.querySelector('#getter').textContent).toBe('count:3');
+
+        storyProps$.next({ count: signal(5) });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#writable').textContent).toBe('5');
+        expect(fixture.nativeElement.querySelector('#getter').textContent).toBe('count:5');
+      });
     });
   });
 

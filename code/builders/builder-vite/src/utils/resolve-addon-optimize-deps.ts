@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+
+import { dirname, isAbsolute, join } from 'pathe';
 
 import { isDynamicPattern } from 'tinyglobby';
 
@@ -74,16 +75,16 @@ export function resolveAddonOptimizeDeps(
   });
 
   return entries.map((entry) => {
-    // Explicit chains, absolute paths, glob patterns and non-package IDs are not ours.
-    const match = /^(?<name>(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*)(?:\/[^>]+)?$/.exec(entry);
+    const head = entry.split('>', 1)[0].trim();
+    const match = /^(?<name>(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*)(?:\/[^>]+)?$/.exec(head);
     const name = match?.groups?.name;
     if (
       !name ||
       isDynamicPattern(entry) ||
       aliases.some((alias) =>
         typeof alias === 'string'
-          ? entry === alias || entry.startsWith(`${alias}/`)
-          : new RegExp(alias).test(entry)
+          ? head === alias || head.startsWith(`${alias}/`)
+          : new RegExp(alias).test(head)
       ) ||
       findPackageDirectory(name, projectRoot)
     ) {
@@ -91,7 +92,9 @@ export function resolveAddonOptimizeDeps(
     }
 
     const origins = new Set(
-      presetPaths.map((preset) => findPresetPackage(name, preset)).filter(Boolean)
+      presetPaths
+        .map((preset) => findPresetPackage(name, preset))
+        .filter((path): path is string => path !== undefined)
     );
     if (origins.size !== 1) {
       return entry;

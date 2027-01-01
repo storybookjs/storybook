@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+
+import { dirname, join } from 'pathe';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -59,9 +60,18 @@ describe('resolveAddonOptimizeDeps', () => {
     ]);
   });
 
+  it('resolves addon-rooted chains through the shared configuration dependency', () => {
+    const entries = [`${addon} > axe-core`, `${addon}/blocks > @mdx-js/react`];
+    expect(resolveAddonOptimizeDeps(entries, project, [preset])).toEqual(
+      entries.map((entry) => `${configPackage} > ${entry}`)
+    );
+  });
+
   it('preserves directly installed dependencies', () => {
     link(join(fixture, 'store', 'addon'), join(project, 'node_modules', addon));
-    expect(resolveAddonOptimizeDeps([specifier], project, [preset])).toEqual([specifier]);
+    expect(resolveAddonOptimizeDeps([specifier, `${addon} > axe-core`], project, [preset])).toEqual(
+      [specifier, `${addon} > axe-core`]
+    );
   });
 
   it('does not select a different copy of the addon', () => {

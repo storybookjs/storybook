@@ -6,7 +6,7 @@ import { generateProjectAnnotationsCode } from '../codegen-project-annotations.t
 import { getResolvedVirtualModuleId } from '../virtual-file-names.ts';
 
 export const VIRTUAL_ID = 'virtual:/@storybook/builder-vite/project-annotations.js';
-const RESOLVED_VIRTUAL_ID = getResolvedVirtualModuleId(VIRTUAL_ID);
+export const RESOLVED_VIRTUAL_ID = getResolvedVirtualModuleId(VIRTUAL_ID);
 
 /**
  * A Vite plugin that serves the project annotations virtual module.

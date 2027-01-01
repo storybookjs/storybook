@@ -11,7 +11,6 @@ import {
   type DocgenResult,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
-  traceDocgenInput,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import path from 'pathe';
@@ -192,10 +191,7 @@ async function extractEach(
   const results: DocgenResult[] = [];
   for (const input of inputs) {
     try {
-      results.push({
-        status: 'fulfilled',
-        value: await traceDocgenInput(input, () => extractOne(input)),
-      });
+      results.push({ status: 'fulfilled', value: await extractOne(input) });
     } catch (reason) {
       results.push({ status: 'rejected', reason });
     }

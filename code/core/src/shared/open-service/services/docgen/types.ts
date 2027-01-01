@@ -92,7 +92,23 @@ export interface DocgenSubcomponent {
  * What a provider has for one component: a complete {@link DocgenPayload}, `undefined` when no
  * docgen is available for the file, or the reason its extraction failed.
  */
-export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined>;
+export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined> & {
+  /**
+   * What the result was read from. With it, the dev server reuses the payload until one of the
+   * files changes. Leave it out when the list may be incomplete: the component is then extracted on
+   * every request. A provider that adds to a downstream payload adds its own files to this list.
+   */
+  dependencies?: DocgenDependencies;
+};
+
+export interface DocgenDependencies {
+  /**
+   * Absolute paths of the local files, without those in `node_modules`. Results of one call can
+   * share one list. A path that is not on disk, such as that of an import that found no file, keeps
+   * the payload from being reused.
+   */
+  files: readonly string[];
+}
 
 /**
  * A docgen provider: given the index entries of the components that a caller asks for together,

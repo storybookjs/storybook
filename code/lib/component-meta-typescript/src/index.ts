@@ -12,8 +12,10 @@ export {
   type RefreshHost,
   createLanguageServiceRefreshHost,
   importClosure,
+  markIncomplete,
   refreshImports,
 } from './import-closure.ts';
+export { docgenDependencies } from './docgen-dependencies.ts';
 export { type HiddenProps, getParentDeclaration, hideBulkProps } from './hidden-props.ts';
 export { NativeFacades } from './native/native-facades.ts';
 export {

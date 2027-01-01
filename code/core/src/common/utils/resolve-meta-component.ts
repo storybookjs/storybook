@@ -111,9 +111,10 @@ interface Snapshot<TResolver> {
   /**
    * A resolver for the components that one call resolves together. It reads each module once, so
    * the barrel that they all import from is read once for them all. It sees the files as they are
-   * when it first reads them: make one per call, and do not keep it after the call.
+   * when it first reads them: make one per call, and do not keep it after the call. `filesRead`
+   * collects what it reads, as {@link createExportIndex} does.
    */
-  snapshot: () => TResolver;
+  snapshot: (filesRead?: Set<string>) => TResolver;
 }
 
 /**
@@ -137,9 +138,9 @@ export function createComponentNodeResolver(
       exportName === 'default' && !!options.extensions?.some((ext) => filePath.endsWith(ext)),
   };
   // A reader that is an index already is the snapshot of its caller.
-  const snapshot = () =>
+  const snapshot = (filesRead?: Set<string>) =>
     componentNodeResolver(
-      sourceReader.exportNames ? sourceReader : createExportIndex(sourceReader)
+      sourceReader.exportNames ? sourceReader : createExportIndex(sourceReader, filesRead)
     );
   return Object.assign<ResolveComponentNode, Snapshot<ResolveComponentNode>>(
     (module, node) => snapshot()(module, node),
@@ -292,6 +293,6 @@ export function createMetaComponentResolver(
     };
   return Object.assign<ResolveMetaComponent, Snapshot<ResolveMetaComponent>>(
     resolverWith(resolveComponentNode),
-    { snapshot: () => resolverWith(resolveComponentNode.snapshot()) }
+    { snapshot: (filesRead) => resolverWith(resolveComponentNode.snapshot(filesRead)) }
   );
 }

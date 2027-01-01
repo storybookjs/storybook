@@ -6,7 +6,6 @@
 import {
   type FileChange,
   type FileSnapshotCache,
-  type ProjectCommandLine,
   ProgramBackedProject,
   ProjectFileTracker,
 } from 'storybook/internal/component-meta';
@@ -58,7 +57,7 @@ export class ComponentMetaProject
 
   constructor(
     private typescript: typeof ts,
-    private commandLine: ts.ParsedCommandLine & Pick<ProjectCommandLine, 'getOwnedFileNames'>,
+    private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
     /** Shared snapshot cache owned by ComponentMetaManager. */
     fsFileSnapshots: FileSnapshotCache<ts.IScriptSnapshot> = new Map(),
@@ -144,13 +143,7 @@ export class ComponentMetaProject
       typescript,
       this.service,
       this.files,
-      () => this.commandLine.options,
-      {
-        configFileName: this.configFileName,
-        getFileNames: () => this.commandLine.fileNames,
-        getOwnedFileNames: () =>
-          this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
-      }
+      () => this.commandLine.options
     );
   }
 
@@ -215,8 +208,7 @@ export class ComponentMetaProject
       this.docgenTypeScript,
       this.refreshHost,
       [...allFiles, ...requestFiles],
-      compared,
-      this
+      compared
     );
     const program = this.service.getProgram();
     if (!program) {

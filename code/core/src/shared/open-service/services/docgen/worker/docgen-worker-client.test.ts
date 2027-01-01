@@ -1,6 +1,6 @@
-import type { ForkOptions } from 'node:child_process';
 import { totalmem } from 'node:os';
 import { type HeapInfo, getHeapStatistics } from 'node:v8';
+import type { WorkerOptions } from 'node:worker_threads';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,17 +8,12 @@ import type { DocgenProviderDescriptor } from '../types.ts';
 import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 interface FakeWorker {
-  options: ForkOptions | undefined;
+  options: WorkerOptions | undefined;
   posted: DocgenWorkerRequest[];
-  send: ReturnType<typeof vi.fn>;
-  kill: ReturnType<typeof vi.fn>;
-  disconnect: ReturnType<typeof vi.fn>;
-  connected: boolean;
-  exitCode: number | null;
-  signalCode: NodeJS.Signals | null;
+  postMessage: ReturnType<typeof vi.fn>;
+  terminate: ReturnType<typeof vi.fn>;
   unref: ReturnType<typeof vi.fn>;
   ref: ReturnType<typeof vi.fn>;
-  channel: { ref: ReturnType<typeof vi.fn>; unref: ReturnType<typeof vi.fn> };
   /** `message` listeners registered at the moment `unref()` ran; see the ordering test below. */
   messageListenersAtUnref: number;
   emit: (event: string, ...args: unknown[]) => boolean;
@@ -26,31 +21,22 @@ interface FakeWorker {
 
 const fakeWorkers: FakeWorker[] = [];
 
-vi.mock('node:child_process', async () => {
+vi.mock('node:worker_threads', async () => {
   const { EventEmitter: NodeEventEmitter } = await import('node:events');
 
-  class FakeChildProcess extends NodeEventEmitter {
+  class FakeWorkerImpl extends NodeEventEmitter {
     posted: DocgenWorkerRequest[] = [];
-    connected = true;
-    exitCode: number | null = null;
-    signalCode: NodeJS.Signals | null = null;
-    channel = { ref: vi.fn(), unref: vi.fn() };
-    constructor(public options?: ForkOptions) {
+    constructor(
+      _scriptPath: string,
+      public options?: WorkerOptions
+    ) {
       super();
       fakeWorkers.push(this as unknown as FakeWorker);
     }
-    send = vi.fn((msg: DocgenWorkerRequest) => {
+    postMessage = vi.fn((msg: DocgenWorkerRequest) => {
       this.posted.push(msg);
-      return true;
     });
-    disconnect = vi.fn(() => {
-      this.connected = false;
-    });
-    kill = vi.fn(() => {
-      this.exitCode = 0;
-      this.emit('exit', 0, null);
-      return true;
-    });
+    terminate = vi.fn(async () => 0);
     messageListenersAtUnref = -1;
     unref = vi.fn(() => {
       this.messageListenersAtUnref = this.listenerCount('message');
@@ -58,11 +44,7 @@ vi.mock('node:child_process', async () => {
     ref = vi.fn();
   }
 
-  return {
-    fork: vi.fn((_scriptPath: string, _args?: readonly string[], options?: ForkOptions) => {
-      return new FakeChildProcess(options);
-    }),
-  };
+  return { Worker: FakeWorkerImpl };
 });
 
 vi.mock('node:fs', () => ({ existsSync: vi.fn(() => true) }));
@@ -313,13 +295,6 @@ describe('DocgenWorkerClient.extract', () => {
       'docgen worker is no longer running: worker ran out of memory'
     );
     expect(fakeWorkers).toHaveLength(1);
-
-    // An idle terminate() after a pre-serve crash must preserve the dead-worker guard too.
-    await client.terminate();
-    await expect(client.extract([{ entry: { id: 'z' } as any }])).rejects.toThrow(
-      'docgen worker is no longer running: worker ran out of memory'
-    );
-    expect(fakeWorkers).toHaveLength(1);
   });
 
   it('spawns a replacement once a dead worker had served requests', async () => {
@@ -351,133 +326,21 @@ describe('DocgenWorkerClient.extract', () => {
     } satisfies DocgenWorkerResponse);
     await expect(second).resolves.toMatchObject([{ value: { id: 'y' } }]);
   });
-
-  it('terminates an idle worker silently and spawns a fresh worker on the next extract', async () => {
-    const { logger } = await import('storybook/internal/node-logger');
-    const warn = vi.mocked(logger.warn);
-    warn.mockClear();
-
-    const { createDocgenWorkerClient } = await loadModule();
-    const client = createDocgenWorkerClient(DESCRIPTORS)!;
-
-    const first = client.extract([{ entry: { id: 'x' } as any }]);
-    ackInit(fakeWorkers[0]);
-    await Promise.resolve();
-    const firstMsg = fakeWorkers[0].posted.find((m) => m.type === 'extract') as { id: number };
-    fakeWorkers[0].emit('message', {
-      type: 'extract',
-      id: firstMsg.id,
-      results: [{ payload: { id: 'x', name: 'X', path: './x.stories.ts', jsDocTags: {} } }],
-    } satisfies DocgenWorkerResponse);
-    await first;
-
-    await client.terminate();
-
-    expect(fakeWorkers[0].kill).toHaveBeenCalledTimes(1);
-    expect(warn).not.toHaveBeenCalled();
-
-    const second = client.extract([{ entry: { id: 'y' } as any }]);
-    expect(fakeWorkers).toHaveLength(2);
-    ackInit(fakeWorkers[1]);
-    await Promise.resolve();
-    const secondMsg = fakeWorkers[1].posted.find((m) => m.type === 'extract') as { id: number };
-    fakeWorkers[1].emit('message', {
-      type: 'extract',
-      id: secondMsg.id,
-      results: [{ payload: { id: 'y', name: 'Y', path: './y.stories.ts', jsDocTags: {} } }],
-    } satisfies DocgenWorkerResponse);
-    await expect(second).resolves.toMatchObject([{ value: { id: 'y' } }]);
-  });
-
-  it('does not terminate while an extract is still in flight', async () => {
-    const { createDocgenWorkerClient } = await loadModule();
-    const client = createDocgenWorkerClient(DESCRIPTORS)!;
-
-    const pending = client.extract([{ entry: { id: 'x' } as any }]);
-    await client.terminate();
-
-    expect(fakeWorkers[0].kill).not.toHaveBeenCalled();
-
-    ackInit(fakeWorkers[0]);
-    await Promise.resolve();
-    const msg = fakeWorkers[0].posted.find((m) => m.type === 'extract') as { id: number };
-    fakeWorkers[0].emit('message', {
-      type: 'extract',
-      id: msg.id,
-      results: [{ payload: { id: 'x', name: 'X', path: './x.stories.ts', jsDocTags: {} } }],
-    } satisfies DocgenWorkerResponse);
-    await expect(pending).resolves.toMatchObject([{ value: { id: 'x' } }]);
-  });
 });
 
 describe('docgen worker heap limit', () => {
-  beforeEach(() => {
-    vi.spyOn(process, 'execArgv', 'get').mockReturnValue([]);
-    vi.stubEnv('NODE_OPTIONS', '');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   async function spawnWorker() {
     const { createDocgenWorkerClient } = await loadModule();
     void createDocgenWorkerClient(DESCRIPTORS)!.extract([{ entry: { id: 'x' } as any }]);
     return fakeWorkers[0];
   }
 
-  it('strips inspect and eval flags inherited from the parent process', async () => {
-    vi.spyOn(process, 'execArgv', 'get').mockReturnValue([
-      '--inspect=9229',
-      '--inspect-brk',
-      '-e',
-      'console.log(1)',
-      '--eval=1',
-      '--enable-source-maps',
-    ]);
+  it('gives the worker half of the machine memory', async () => {
     setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2144 });
 
     const worker = await spawnWorker();
 
-    expect(worker.options?.execArgv).toEqual(['--enable-source-maps', '--max-old-space-size=6144']);
-  });
-
-  it('preserves --inspect-port and its separate value without stranding the port token', async () => {
-    vi.spyOn(process, 'execArgv', 'get').mockReturnValue([
-      '--inspect-port',
-      '9229',
-      '--inspect-brk=9229',
-      '--max-old-space-size=4096',
-    ]);
-    setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 4096 });
-
-    const worker = await spawnWorker();
-
-    expect(worker.options?.execArgv).toEqual([
-      '--inspect-port',
-      '9229',
-      '--max-old-space-size=4096',
-    ]);
-  });
-
-  it('respects an explicit --max-old-space-size in NODE_OPTIONS and strips pausing debugger/watch flags from child env', async () => {
-    vi.stubEnv('NODE_OPTIONS', '--inspect-brk=9229 --watch --max-old-space-size=2048');
-    setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2048 });
-
-    const worker = await spawnWorker();
-
-    expect(worker.options?.execArgv).toEqual([]);
-    expect(worker.options?.env?.NODE_OPTIONS?.trim()).toBe('--max-old-space-size=2048');
-  });
-
-  it('gives the worker half of the machine memory and routes child stdout to stderr', async () => {
-    setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2144 });
-
-    const worker = await spawnWorker();
-
-    expect(worker.options?.execArgv).toContain('--max-old-space-size=6144');
-    expect(worker.options?.serialization).toBe('advanced');
-    expect(worker.options?.stdio).toEqual(['ignore', process.stderr, 'inherit', 'ipc']);
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 6144 } });
   });
 
   it('gives the worker half of the machine memory when the platform reports no limit', async () => {
@@ -485,7 +348,7 @@ describe('docgen worker heap limit', () => {
 
     const worker = await spawnWorker();
 
-    expect(worker.options?.execArgv).toContain('--max-old-space-size=6144');
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 6144 } });
   });
 
   it('caps the limit at 8 GB on a large machine', async () => {
@@ -493,7 +356,7 @@ describe('docgen worker heap limit', () => {
 
     const worker = await spawnWorker();
 
-    expect(worker.options?.execArgv).toContain('--max-old-space-size=8192');
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 8192 } });
   });
 
   it("takes half of a container's limit, not of the machine", async () => {
@@ -501,7 +364,7 @@ describe('docgen worker heap limit', () => {
 
     const worker = await spawnWorker();
 
-    expect(worker.options?.execArgv).toContain('--max-old-space-size=4096');
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 4096 } });
   });
 
   it("keeps the inherited limit when half of a container's limit is not higher", async () => {
@@ -509,9 +372,7 @@ describe('docgen worker heap limit', () => {
 
     const worker = await spawnWorker();
 
-    expect(worker.options?.execArgv?.some((arg) => arg.includes('--max-old-space-size'))).toBe(
-      false
-    );
+    expect(worker.options).toBeUndefined();
   });
 
   it('keeps the inherited limit when the process already has a higher one', async () => {
@@ -519,8 +380,69 @@ describe('docgen worker heap limit', () => {
 
     const worker = await spawnWorker();
 
-    expect(worker.options?.execArgv?.some((arg) => arg.includes('--max-old-space-size'))).toBe(
-      false
-    );
+    expect(worker.options).toBeUndefined();
+  });
+});
+
+describe('idle docgen worker', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    return () => vi.useRealTimers();
+  });
+
+  const answer = async (worker: FakeWorker, promise: Promise<unknown>) => {
+    await vi.advanceTimersByTimeAsync(0);
+    const { id } = worker.posted.findLast((m) => m.type === 'extract') as { id: number };
+    worker.emit('message', { type: 'extract', id, results: [{}] } satisfies DocgenWorkerResponse);
+    await promise;
+  };
+  const input = { entry: { id: 'x' } as any };
+
+  it('stops once idle, and is spawned again by the next extract', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS, { idleTimeoutMs: 1000 })!;
+    const first = client.extract([input]);
+    ackInit(fakeWorkers[0]);
+    await answer(fakeWorkers[0], first);
+
+    vi.advanceTimersByTime(999);
+    expect(fakeWorkers[0].terminate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fakeWorkers[0].terminate).toHaveBeenCalledOnce();
+
+    const { logger } = await import('storybook/internal/node-logger');
+    fakeWorkers[0].emit('exit', 1);
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    const second = client.extract([input]);
+    expect(fakeWorkers).toHaveLength(2);
+    ackInit(fakeWorkers[1]);
+    await answer(fakeWorkers[1], second);
+  });
+
+  it('keeps running while an extract runs, however long it takes', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS, { idleTimeoutMs: 1000 })!;
+    const first = client.extract([input]);
+    ackInit(fakeWorkers[0]);
+    await answer(fakeWorkers[0], first);
+
+    vi.advanceTimersByTime(500);
+    const second = client.extract([input]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fakeWorkers[0].terminate).not.toHaveBeenCalled();
+    await answer(fakeWorkers[0], second);
+  });
+
+  it('is not spawned again after the timeout when it died without serving', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS, { idleTimeoutMs: 1000 })!;
+    const first = client.extract([input]);
+    fakeWorkers[0].emit('error', new Error('no such module'));
+    await expect(first).rejects.toThrow('no such module');
+    vi.advanceTimersByTime(1000);
+
+    await expect(client.extract([input])).rejects.toThrow('no such module');
+    expect(fakeWorkers).toHaveLength(1);
   });
 });

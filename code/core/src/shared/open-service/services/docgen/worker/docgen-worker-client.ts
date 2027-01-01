@@ -1,14 +1,12 @@
-import { type ChildProcess, fork } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { getHeapStatistics } from 'node:v8';
+import { Worker } from 'node:worker_threads';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import type { DocgenSnapshotFileNode } from '../../../../../common/utils/docgen-trace.ts';
 import { importMetaResolve } from '../../../../utils/module.ts';
-import { sanitizeForkExecArgv, withoutPausingOptions } from '../../../../utils/process-options.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
 import type {
   DocgenProvider,
@@ -16,11 +14,7 @@ import type {
   DocgenProviderInput,
   DocgenResult,
 } from '../types.ts';
-import type {
-  DocgenResultCacheMeta,
-  DocgenWorkerRequest,
-  DocgenWorkerResponse,
-} from './protocol.ts';
+import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 // Resolved via the export map, not a hard-coded dist path, so strict layouts like pnpm's work.
 const WORKER_SPECIFIER = 'storybook/internal/docgen-worker';
@@ -29,9 +23,11 @@ const MB = 1024 * 1024;
 // Twice Node's default ceiling, so a leaking worker still hits a limit.
 const MAX_WORKER_HEAP_MB = 8192;
 
-const MAX_OLD_SPACE_FLAG = /--max[-_]old[-_]space[-_]size(?:=|\s|$)/;
+// As long as addon-vitest keeps an idle test runner.
+const IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 
-// Half, because the worker shares machine memory with the dev server.
+// Half, because the worker shares the memory with the dev server. An explicit
+// `--max-old-space-size` needs no check: V8 applies it to every isolate, over `resourceLimits`.
 function getWorkerHeapLimitMb(): number | undefined {
   const machine = totalmem();
   const available = Math.min(machine, process.constrainedMemory() || machine);
@@ -39,44 +35,8 @@ function getWorkerHeapLimitMb(): number | undefined {
   return limitMb > getHeapStatistics().heap_size_limit / MB ? limitMb : undefined;
 }
 
-function buildWorkerExecArgv(sanitizedNodeOptions: string | undefined): string[] {
-  const execArgv = sanitizeForkExecArgv(process.execArgv);
-  const hasExplicitLimit =
-    execArgv.some((arg) => MAX_OLD_SPACE_FLAG.test(arg)) ||
-    MAX_OLD_SPACE_FLAG.test(sanitizedNodeOptions ?? '');
-  if (!hasExplicitLimit) {
-    const limitMb = getWorkerHeapLimitMb();
-    if (limitMb !== undefined) {
-      execArgv.push(`--max-old-space-size=${limitMb}`);
-    }
-  }
-  return execArgv;
-}
-
-export interface DocgenWorkerBatchResult {
-  results: DocgenResult[];
-  /** Parallel to `results`; present when the corresponding result is cacheable. */
-  cache: (DocgenResultCacheMeta | undefined)[];
-  /** True when the worker's composed provider chain is fully traced and safe to cache. */
-  chainCacheable: boolean;
-  /** Monotonic worker instance id so the store scopes `snapshotId`s per spawned worker. */
-  workerGeneration: number;
-  /** Append-only file-node deltas per `snapshotId`. */
-  snapshots?: Record<number, Record<string, DocgenSnapshotFileNode>>;
-  /** Project-wide shared roots per `snapshotId` (tsconfig chain + local ambient `.d.ts`). */
-  snapshotRoots?: Record<number, string[]>;
-  /** Superseded snapshot ids that will never receive further deltas or references. */
-  retiredSnapshots?: number[];
-  projects?: Record<string, string[]>;
-}
-
-export interface DocgenWorkerExtractOptions {
-  /** Normalized tsconfig paths whose `fileNames` the store already holds. */
-  knownProjects?: string[];
-}
-
 interface Pending {
-  resolve: (batch: DocgenWorkerBatchResult) => void;
+  resolve: (results: DocgenResult[]) => void;
   reject: (error: unknown) => void;
 }
 
@@ -86,17 +46,6 @@ export interface DocgenWorkerClient {
    * together. It rejects when the worker cannot answer at all.
    */
   extract: DocgenProvider;
-  /** Same as {@link extract}, plus optional freshness and tsconfig metadata for caching. */
-  extractWithMeta: (
-    inputs: readonly DocgenProviderInput[],
-    options?: DocgenWorkerExtractOptions
-  ) => Promise<DocgenWorkerBatchResult>;
-  /**
-   * Terminates an idle worker process so the OS reclaims its V8 isolate and TypeScript programs.
-   * No-op if no worker is running or if an extract is currently in flight; the next extract spawns
-   * a fresh worker lazily.
-   */
-  terminate: () => Promise<void>;
 }
 
 function errorLikeToError(errorLike: ErrorLike): Error {
@@ -110,51 +59,28 @@ function errorLikeToError(errorLike: ErrorLike): Error {
   return error;
 }
 
-// One forked child process, never a pool: extraction serializes on a single warm TypeScript
-// program, and using an OS process (rather than a worker_thread) guarantees the kernel reclaims
-// 100% of V8 heaps, glibc malloc arenas, and native allocator pages when terminated.
+// One worker, never a pool: extraction serializes on a single warm TypeScript program, so extra
+// threads would only duplicate multi-second program builds and their memory.
 class DocgenWorker implements DocgenWorkerClient {
-  private readonly child: ChildProcess;
+  private readonly worker: Worker;
   private readonly pending = new Map<number, Pending>();
   private readonly ready: Promise<void>;
   private rejectReady: (error: unknown) => void = () => undefined;
   private nextId = 0;
-  private inFlight = 0;
   private death: Error | undefined;
-  private terminated = false;
   private served = false;
-  private readonly workerGeneration: number;
-  private chainCacheable = false;
 
-  constructor(
-    scriptPath: string,
-    descriptors: DocgenProviderDescriptor[],
-    workerGeneration: number
-  ) {
-    this.workerGeneration = workerGeneration;
-    const sanitizedNodeOptions = withoutPausingOptions(process.env.NODE_OPTIONS);
-    const sanitizedBunOptions = withoutPausingOptions(process.env.BUN_OPTIONS);
-    // Route child stdout to stderr so warnings logged inside the worker can never corrupt
-    // machine-readable stdout (e.g. `storybook tools ... --json`).
-    this.child = fork(scriptPath, [], {
-      execArgv: buildWorkerExecArgv(sanitizedNodeOptions),
-      env: {
-        ...process.env,
-        ...(sanitizedNodeOptions !== undefined ? { NODE_OPTIONS: sanitizedNodeOptions } : {}),
-        ...(sanitizedBunOptions !== undefined ? { BUN_OPTIONS: sanitizedBunOptions } : {}),
-      },
-      serialization: 'advanced',
-      stdio: ['ignore', process.stderr, 'inherit', 'ipc'],
-    });
-    this.child.on('message', (msg: DocgenWorkerResponse) => this.handleMessage(msg));
-    this.child.on('error', (error) => this.fail(error));
-    this.child.on('exit', (code, signal) => {
-      if (!this.death && !this.terminated) {
-        this.fail(
-          new Error(
-            `docgen worker exited unexpectedly with ${signal ? `signal ${signal}` : `code ${code}`}`
-          )
-        );
+  constructor(scriptPath: string, descriptors: DocgenProviderDescriptor[]) {
+    const maxOldGenerationSizeMb = getWorkerHeapLimitMb();
+    this.worker = new Worker(
+      scriptPath,
+      maxOldGenerationSizeMb ? { resourceLimits: { maxOldGenerationSizeMb } } : undefined
+    );
+    this.worker.on('message', (msg: DocgenWorkerResponse) => this.handleMessage(msg));
+    this.worker.on('error', (error) => this.fail(error));
+    this.worker.on('exit', (code) => {
+      if (!this.death) {
+        this.fail(new Error(`docgen worker exited unexpectedly with code ${code}`));
       }
     });
 
@@ -164,15 +90,14 @@ class DocgenWorker implements DocgenWorkerClient {
         if (msg.type !== 'init') {
           return;
         }
-        this.child.off('message', onMessage);
+        this.worker.off('message', onMessage);
         if (msg.error) {
           reject(errorLikeToError(msg.error));
         } else {
-          this.chainCacheable = Boolean(msg.cacheable);
           resolve();
         }
       };
-      this.child.on('message', onMessage);
+      this.worker.on('message', onMessage);
     });
     // Prevents an unhandled rejection; `extract` still awaits `ready` and surfaces the error.
     this.ready.catch(() => undefined);
@@ -194,50 +119,7 @@ class DocgenWorker implements DocgenWorkerClient {
     return this.death !== undefined && this.served;
   }
 
-  /** True when the worker died without ever answering a request and must not be respawned. */
-  get permanentlyDead(): boolean {
-    return this.death !== undefined && !this.served;
-  }
-
-  get busy(): boolean {
-    return this.inFlight > 0;
-  }
-
-  async terminate(): Promise<void> {
-    if (this.terminated || this.death) {
-      return;
-    }
-    this.terminated = true;
-    const exited =
-      this.child.exitCode !== null || this.child.signalCode !== null
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => {
-            const onExit = () => {
-              clearTimeout(timer);
-              resolve();
-            };
-            const timer = setTimeout(() => {
-              this.child.off('exit', onExit);
-              resolve();
-            }, 2_000);
-            this.child.once('exit', onExit);
-          });
-    if (this.child.connected) {
-      this.child.disconnect();
-    }
-    this.child.kill();
-    await exited;
-    this.unrefChild();
-  }
-
   async extract(inputs: readonly DocgenProviderInput[]): Promise<DocgenResult[]> {
-    return (await this.extractWithMeta(inputs)).results;
-  }
-
-  async extractWithMeta(
-    inputs: readonly DocgenProviderInput[],
-    options?: DocgenWorkerExtractOptions
-  ): Promise<DocgenWorkerBatchResult> {
     if (this.death) {
       // Carries the death forward: the crash itself is one event, but every later extract fails on
       // it, so a bare "no longer running" is the only thing anyone downstream ever sees.
@@ -245,45 +127,34 @@ class DocgenWorker implements DocgenWorkerClient {
         cause: this.death,
       });
     }
-    this.inFlight += 1;
-    try {
-      await this.ready;
-      return await new Promise<DocgenWorkerBatchResult>((resolve, reject) => {
-        const id = this.nextId++;
-        this.pending.set(id, { resolve, reject });
-        this.keepProcessAliveWhileBusy();
-        this.post({
-          type: 'extract',
-          id,
-          inputs,
-          ...(options?.knownProjects?.length ? { knownProjects: options.knownProjects } : {}),
-        });
-      });
-    } finally {
-      this.inFlight -= 1;
-    }
+    await this.ready;
+    return new Promise<DocgenResult[]>((resolve, reject) => {
+      const id = this.nextId++;
+      this.pending.set(id, { resolve, reject });
+      this.keepProcessAliveWhileBusy();
+      this.post({ type: 'extract', id, inputs });
+    });
   }
 
-  private refChild(): void {
-    this.child.ref();
-    this.child.channel?.ref?.();
+  get dead(): boolean {
+    return this.death !== undefined;
   }
 
-  private unrefChild(): void {
-    this.child.unref();
-    this.child.channel?.unref?.();
+  stop(): void {
+    this.death = new Error('docgen worker was stopped');
+    this.worker.terminate().catch(() => 0);
   }
 
   private keepProcessAliveWhileBusy(): void {
     if (this.pending.size > 0) {
-      this.refChild();
+      this.worker.ref();
     } else {
-      this.unrefChild();
+      this.worker.unref();
     }
   }
 
   private post(msg: DocgenWorkerRequest): void {
-    this.child.send(msg);
+    this.worker.postMessage(msg);
   }
 
   private handleMessage(msg: DocgenWorkerResponse): void {
@@ -297,20 +168,13 @@ class DocgenWorker implements DocgenWorkerClient {
     this.pending.delete(msg.id);
     this.served = true;
     this.keepProcessAliveWhileBusy();
-    pending.resolve({
-      results: msg.results.map((result) =>
+    pending.resolve(
+      msg.results.map((result) =>
         result.error
           ? { status: 'rejected', reason: errorLikeToError(result.error) }
-          : { status: 'fulfilled', value: result.payload }
-      ),
-      cache: msg.results.map((result) => (result.error ? undefined : result.cache)),
-      chainCacheable: this.chainCacheable,
-      workerGeneration: this.workerGeneration,
-      snapshots: msg.snapshots,
-      snapshotRoots: msg.snapshotRoots,
-      retiredSnapshots: msg.retiredSnapshots,
-      projects: msg.projects,
-    });
+          : { status: 'fulfilled', value: result.payload, dependencies: result.dependencies }
+      )
+    );
   }
 
   private fail(error: Error): void {
@@ -322,10 +186,7 @@ class DocgenWorker implements DocgenWorkerClient {
     // Without this, an `extract` awaiting `ready` hangs when the worker dies before `init`.
     this.rejectReady(error);
     this.rejectAllPending(error);
-    if (this.child.connected) {
-      this.child.disconnect();
-    }
-    this.child.kill();
+    this.worker.terminate().catch(() => 0);
   }
 
   private rejectAllPending(error: Error): void {
@@ -333,7 +194,7 @@ class DocgenWorker implements DocgenWorkerClient {
       pending.reject(error);
     }
     this.pending.clear();
-    this.unrefChild();
+    this.worker.unref();
   }
 }
 
@@ -346,10 +207,12 @@ function resolveWorkerScriptPath(): string | undefined {
   }
 }
 
-// The child process is spawned on the first extract, not here: nothing extracts until a story
-// renders, so an eager spawn would only contend with the dev server's cold start.
+// The thread is spawned on the first extract, not here: nothing extracts until a story renders, so
+// an eager spawn would only contend with the dev server's cold start. It is stopped once idle, which
+// frees the TypeScript programs, and spawned again on the next extract.
 export function createDocgenWorkerClient(
-  descriptors: DocgenProviderDescriptor[]
+  descriptors: DocgenProviderDescriptor[],
+  { idleTimeoutMs = IDLE_TIMEOUT_MS }: { idleTimeoutMs?: number } = {}
 ): DocgenWorkerClient | undefined {
   const scriptPath = resolveWorkerScriptPath();
   if (!scriptPath) {
@@ -360,36 +223,36 @@ export function createDocgenWorkerClient(
   }
 
   let worker: DocgenWorker | undefined;
-  let workerGeneration = 0;
+  let running = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const ensureWorker = (): DocgenWorker => {
-    if (worker?.replaceable) {
-      logger.debug('docgen worker died after serving requests; spawning a replacement');
+  const stopIdleWorker = () => {
+    // A dead worker stays, so that one which never served is not spawned again.
+    if (worker && !worker.dead) {
+      logger.debug('Stopping the idle docgen worker to release its memory');
+      worker.stop();
       worker = undefined;
     }
-    if (!worker) {
-      workerGeneration += 1;
-      worker = new DocgenWorker(scriptPath, descriptors, workerGeneration);
-    }
-    return worker;
   };
 
   return {
-    extract(inputs) {
-      return ensureWorker().extract(inputs);
-    },
-    extractWithMeta(inputs, options) {
-      return ensureWorker().extractWithMeta(inputs, options);
-    },
-    async terminate() {
-      // Keep a permanently dead worker in place so the `replaceable` guard still blocks respawns
-      // after an idle timer fires following an init/startup crash.
-      if (!worker || worker.busy || worker.permanentlyDead) {
-        return;
+    async extract(inputs) {
+      clearTimeout(idleTimer);
+      if (worker?.replaceable) {
+        logger.debug('docgen worker died after serving requests; spawning a replacement');
+        worker = undefined;
       }
-      const current = worker;
-      worker = undefined;
-      await current.terminate();
+      worker ??= new DocgenWorker(scriptPath, descriptors);
+      running++;
+      try {
+        return await worker.extract(inputs);
+      } finally {
+        running--;
+        if (running === 0) {
+          idleTimer = setTimeout(stopIdleWorker, idleTimeoutMs);
+          idleTimer.unref();
+        }
+      }
     },
   };
 }

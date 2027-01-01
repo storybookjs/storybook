@@ -58,5 +58,5 @@ export const resolveMetaComponent = resolverWith(resolveComponent);
  * A {@link resolveMetaComponent} for the story files that one call resolves together, which reads
  * each module once. Make one per call, and do not keep it after the call.
  */
-export const snapshotMetaComponentResolver = (): ResolveVueMetaComponent =>
-  resolverWith(resolveComponent.snapshot());
+export const snapshotMetaComponentResolver = (filesRead?: Set<string>): ResolveVueMetaComponent =>
+  resolverWith(resolveComponent.snapshot(filesRead));

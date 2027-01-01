@@ -20,7 +20,11 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
-import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
+import {
+  type ComparedFiles,
+  docgenDependencies,
+  loadDocgenTypeScript,
+} from '@storybook/component-meta-typescript';
 
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
 import { createStoryReaders } from '../componentManifest/resolveComponents.ts';
@@ -39,7 +43,6 @@ export const createDocgenProvider = ({
   ...programOptions
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
-    traced: true,
     createManager: async () => {
       try {
         const manager = new ComponentMetaManager(
@@ -59,9 +62,16 @@ export const createDocgenProvider = ({
       const context = { docgenTsconfig: programOptions.tsconfig, readers: createStoryReaders() };
       return Promise.allSettled(inputs.map((input) => buildBasicDocgen(input, context)));
     },
-    extract: (componentMetaManager, inputs) =>
-      buildDocgenPayloads(inputs, {
-        componentMetaManager,
+    extract: async (manager, inputs) => {
+      const filesRead = new Set<string>();
+      const compared: ComparedFiles = new Map();
+      const results = await buildDocgenPayloads(inputs, {
+        componentMetaManager: manager,
         docgenTsconfig: programOptions.tsconfig,
-      }),
+        readers: createStoryReaders(filesRead),
+        compared,
+      });
+      const dependencies = docgenDependencies({ manager, inputs, compared, filesRead });
+      return results.map((result) => ({ ...result, dependencies }));
+    },
   });

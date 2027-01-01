@@ -258,3 +258,28 @@ function forEachInputOfManager(
   return (_manager: unknown, inputs: readonly DocgenProviderInput[]) =>
     forEachInput(extractOne)(inputs);
 }
+
+describe('the dependencies of a payload', () => {
+  const ours = ['/repo/Button.tsx'];
+  const below = ['/repo/docs.json'];
+  const providerOf =
+    (files: string[] | undefined, value?: DocgenPayload): DocgenProvider =>
+    async (inputs) =>
+      inputs.map(() => ({ ...fulfilled(value), dependencies: files && { files } }));
+  const middlewareOf = (files: string[] | undefined) =>
+    createLazyDocgenMiddleware({
+      createManager: async () => ({}),
+      extract: async (_, inputs) => providerOf(files, OURS)(inputs),
+    });
+
+  it.each([
+    { name: 'both', ours, below, expected: [...ours, ...below] },
+    { name: 'ours over a provider that reads nothing', ours, below: [], expected: ours },
+    { name: 'none when ours are unknown', ours: undefined, below, expected: undefined },
+    { name: 'none when those below are unknown', ours, below: undefined, expected: undefined },
+  ])('are $name', async ({ ours, below, expected }) => {
+    const [result] = await middlewareOf(ours)(providerOf(below))([inputFor('Button')]);
+
+    expect(result.dependencies?.files).toEqual(expected);
+  });
+});

@@ -29,6 +29,7 @@ import {
   type LoadedDocgenTypeScript,
   createComponentMetaBackend,
   createNativeBackend,
+  markIncomplete,
 } from '@storybook/component-meta-typescript';
 
 import { ComponentMetaProject } from './ComponentMetaProject.ts';
@@ -176,6 +177,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
       try {
         project.extractPropsFromStories(projectEntries, this.requestFiles(), compared);
       } catch (err) {
+        markIncomplete(compared, project);
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }
     }

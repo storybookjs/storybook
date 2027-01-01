@@ -8,16 +8,14 @@
  *
  * The renderer preset contributes the descriptor that points here.
  */
-import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
-import {
-  createLazyDocgenMiddleware,
-  loadTypeScriptCompilerApi,
-  traceDocgenInput,
-} from 'storybook/internal/common';
-import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware } from 'storybook/internal/types';
+import { readFileSync } from 'node:fs';
 
-import type { ComparedFiles } from '@storybook/component-meta-typescript';
+import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
+import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
+import type { DocgenMiddleware, DocgenProviderInput } from 'storybook/internal/types';
+
+import { type ComparedFiles, docgenDependencies } from '@storybook/component-meta-typescript';
 
 import {
   buildBasicDocgen,
@@ -38,7 +36,6 @@ export type VueDocgenOptions = DocgenProgramOptions;
  */
 export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
-    traced: true,
     createManager: async () => {
       try {
         const manager = new VueComponentMetaManager(
@@ -63,25 +60,42 @@ export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMidd
     // The components of a call read the barrels they share once, join their programs together,
     // which builds each program once, and compare a file with the disk once.
     extract: async (manager, inputs) => {
-      const describe = { resolveMetaComponent: snapshotMetaComponentResolver() };
+      const filesRead = new Set<string>();
+      const describe = { resolveMetaComponent: snapshotMetaComponentResolver(filesRead) };
       const compared: ComparedFiles = new Map();
       manager.ensureFiles(
         (await Promise.all(inputs.map((input) => componentFilesOf(input, describe)))).flat()
       );
-      return Promise.allSettled(
-        inputs.map((input) =>
-          traceDocgenInput(input, async () => {
-            const ours = await buildDocgenPayload(input, {
-              ...describe,
-              getChecker: (componentPath, storyPath) =>
-                manager.getCheckerForFile(componentPath, storyPath, compared),
-              typescript: manager.typeScriptModule,
-            });
-            // Volar programs hold large type caches, so check heap pressure after each extraction.
-            manager.recycleIfHeapPressured();
-            return ours;
-          })
-        )
+      const withTemplateFiles = new Set<DocgenProviderInput>();
+      const results = await Promise.allSettled(
+        inputs.map(async (input) => {
+          const ours = await buildDocgenPayload(input, {
+            ...describe,
+            getChecker: (componentPath, storyPath) => {
+              if (readsTemplateFiles(componentPath)) {
+                withTemplateFiles.add(input);
+              }
+              return manager.getCheckerForFile(componentPath, storyPath, compared);
+            },
+            typescript: manager.typeScriptModule,
+          });
+          // Volar programs hold large type caches, so check heap pressure after each extraction.
+          manager.recycleIfHeapPressured();
+          return ours;
+        })
+      );
+      const dependencies = docgenDependencies({ manager, inputs, compared, filesRead });
+      return results.map((result, index) =>
+        withTemplateFiles.has(inputs[index]) ? result : { ...result, dependencies }
       );
     },
   });
+
+// Slots are also read from a template in a file of its own, and from what a pug template includes,
+// which the program does not know as dependencies.
+function readsTemplateFiles(componentPath: string): boolean {
+  return (
+    componentPath.endsWith('.vue') &&
+    /<template\b[^>]*\b(?:src|lang)\s*=/.test(readFileSync(componentPath, 'utf8'))
+  );
+}

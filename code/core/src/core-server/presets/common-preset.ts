@@ -32,13 +32,16 @@ import {
 } from 'storybook/internal/types';
 
 import { OpenServiceServicesAppliedTwiceError } from '../../server-errors.ts';
-import { createDocgenStore } from '../../shared/open-service/services/docgen/docgen-store.ts';
+import { createDocgenCache } from '../../shared/open-service/services/docgen/docgen-cache.ts';
 import {
   registerDocgenService,
   subscribeDocgenToModuleGraphChanges,
 } from '../../shared/open-service/services/docgen/server.ts';
 import { createDocgenWorkerClient } from '../../shared/open-service/services/docgen/worker/docgen-worker-client.ts';
-import { registerModuleGraphService } from '../../shared/open-service/services/module-graph/server.ts';
+import {
+  onBuilderFileChange,
+  registerModuleGraphService,
+} from '../../shared/open-service/services/module-graph/server.ts';
 import {
   registerReviewService,
   subscribeReviewToModuleGraphChanges,
@@ -57,10 +60,7 @@ import { createStoriesToolset } from '../../shared/open-service/toolsets/stories
 import { GitDiffProvider } from '../change-detection/GitDiffProvider.ts';
 import { getChangeDetectionReadiness } from '../change-detection/readiness.ts';
 import { getSyncedStatuses } from '../stores/status.ts';
-import {
-  applyServicesPresetOnce,
-  onServicesPresetReset,
-} from '../utils/apply-services-preset-once.ts';
+import { applyServicesPresetOnce } from '../utils/apply-services-preset-once.ts';
 import { getPreviewBuilder } from '../utils/get-builders.ts';
 import { getRefsFromConfig } from '../utils/get-refs-from-config.ts';
 import { loadManifests } from '../utils/manifests/manifests.ts';
@@ -466,38 +466,40 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
     ]);
 
-    // Docgen extraction runs off the main thread in an ephemeral worker managed by `docgenStore`.
-    // In dev mode, the first request for a tsconfig sweeps that tsconfig's remaining components
-    // into the server-side store and terminates the worker so the OS reclaims its TypeScript
-    // program memory. When the compiled worker script is unavailable (e.g. running from source
+    // Docgen extraction runs in a worker so its CPU-bound TypeScript work never starves
+    // the dev-server event loop. The worker composes the descriptor chain; here we forward the
+    // components of a call to it. When the compiled worker script is unavailable (e.g. running from source
     // without a build) the client is undefined and we skip docgen registration rather than
     // extracting on the main thread.
     const docgenWorker =
-      docgenDescriptors.length > 0 ? createDocgenWorkerClient(docgenDescriptors) : undefined;
-    const docgenStore = docgenWorker
-      ? createDocgenStore({
-          worker: docgenWorker,
-          getIndex,
-          workingDir: process.cwd(),
-          mode: options.configType === 'PRODUCTION' ? 'build' : 'local',
-        })
-      : undefined;
+      docgenDescriptors.length > 0
+        ? createDocgenWorkerClient(
+            docgenDescriptors,
+            // A build extracts everything in one call, and needs the memory for the preview.
+            options.configType === 'PRODUCTION' ? { idleTimeoutMs: 1000 } : undefined
+          )
+        : undefined;
 
-    if (docgenStore) {
-      onServicesPresetReset(() => docgenStore.dispose());
+    if (docgenWorker) {
+      let docgenProvider = docgenWorker.extract;
       registerDocgenService({
         getIndex,
-        docgenProvider: (inputs) => docgenStore.extract(inputs),
+        docgenProvider: (inputs) => docgenProvider(inputs),
       });
       devServerSubscriptions.push(() => {
-        docgenStore.enableDevMode();
-        const unsubscribeDeclarationWatch = subscribeDocgenToModuleGraphChanges({
+        const docgenCache = createDocgenCache(docgenWorker.extract);
+        docgenProvider = docgenCache.provider;
+        // A created tsconfig or declaration file can change the types of files that do not change.
+        onBuilderFileChange(({ path }) => {
+          if (/\.d\.[cm]?ts$|[jt]sconfig[^/]*\.json$/.test(path)) {
+            docgenCache.clear();
+          }
+        });
+        subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
           getIndex,
           workingDir: process.cwd(),
-          onInvalidate: (ids, invalidateOptions) => docgenStore.invalidate(ids, invalidateOptions),
         });
-        onServicesPresetReset(unsubscribeDeclarationWatch);
       });
     }
 

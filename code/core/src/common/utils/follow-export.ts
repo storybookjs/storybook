@@ -1,3 +1,5 @@
+import { dirname, resolve } from 'pathe';
+
 import type { E, Node } from '../../csf-tools/estree/ast.ts';
 import { patternIdentifiers } from '../../csf-tools/estree/scope.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
@@ -48,8 +50,10 @@ export interface ExportReader {
  * (`ownsExport`) is found in that file and in a module that forwards the file itself, but not
  * through a second `export *` above that. The files that own a name today own `default`, which
  * `export *` never forwards.
+ *
+ * `filesRead` collects the modules it reads, and where an import that finds no module looked.
  */
-export function createExportIndex(reader: ExportReader): ExportReader {
+export function createExportIndex(reader: ExportReader, filesRead?: Set<string>): ExportReader {
   const readModule = reader.readModule ?? parseReferenceModule;
   const modules = new Map<string, ReferenceModule | undefined>();
   const names = new Map<string, ReadonlySet<string> | undefined>();
@@ -93,6 +97,7 @@ export function createExportIndex(reader: ExportReader): ExportReader {
             resolution = { filePath: reader.resolver.resolveFileSync(fromFile, specifier) };
           } catch (thrown) {
             resolution = { thrown };
+            filesRead?.add(resolve(dirname(fromFile), specifier));
           }
           resolutions.set(key, resolution);
         }
@@ -105,6 +110,7 @@ export function createExportIndex(reader: ExportReader): ExportReader {
     readModule: (filePath) => {
       if (!modules.has(filePath)) {
         modules.set(filePath, readModule(filePath));
+        filesRead?.add(filePath);
       }
       return modules.get(filePath);
     },

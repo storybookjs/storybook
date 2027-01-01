@@ -1,11 +1,11 @@
 import type {
+  DocgenDependencies,
   DocgenMiddleware,
   DocgenPayload,
   DocgenProvider,
   DocgenProviderInput,
   DocgenResult,
 } from '../../shared/open-service/services/docgen/types.ts';
-import { markDocgenMiddlewareTraced } from './docgen-trace.ts';
 import { overDownstream, settleList } from './provider-list.ts';
 import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from './select-component-entry.ts';
 
@@ -27,7 +27,8 @@ export interface LazyDocgenMiddlewareOptions<TManager> {
   /**
    * Extracts the inputs that a call asks for in full: one result per input, in the same order. A
    * fulfilled `undefined` delegates that input downstream. What the inputs share, it does once:
-   * such as reading the barrel they all import from, and giving a program the files of them all.
+   * such as reading the barrel they all import from, and giving a program the files of them all. A
+   * result with `dependencies` is reused until one of its files changes.
    */
   extract: (manager: TManager, inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
   /**
@@ -36,11 +37,6 @@ export interface LazyDocgenMiddlewareOptions<TManager> {
    * Without this option, a basic input is extracted in full.
    */
   extractBasic?: (inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
-  /**
-   * Marks this middleware as reporting freshness traces via `traceDocgenInput` / `refreshImports`.
-   * Leave unset for providers that do not trace their file dependencies.
-   */
-  traced?: boolean;
   /**
    * Joins the payload of this middleware with the one from downstream. By default the fields of
    * this middleware win.
@@ -58,7 +54,6 @@ export function createLazyDocgenMiddleware<TManager>({
   createManager,
   extract,
   extractBasic,
-  traced = false,
   merge,
 }: LazyDocgenMiddlewareOptions<TManager>): DocgenMiddleware {
   let managerPromise: Promise<TManager | undefined> | undefined;
@@ -76,8 +71,7 @@ export function createLazyDocgenMiddleware<TManager>({
       : inputs.map(() => ({ status: 'fulfilled', value: undefined }));
   };
 
-  const middleware: DocgenMiddleware =
-    (nextDocgen: DocgenProvider): DocgenProvider =>
+  return (nextDocgen: DocgenProvider): DocgenProvider =>
     async (inputs) => {
       const ours = inputs.filter(isOurs);
       // Without `extractBasic`, a basic input is extracted in full.
@@ -92,11 +86,23 @@ export function createLazyDocgenMiddleware<TManager>({
         ...full.map((input, index) => [input, fullResults[index]] as const),
       ]);
 
-      const downstream = await settleList(inputs, nextDocgen);
-      return inputs.map((input, index) =>
-        overDownstream(resultOf.get(input), downstream[index], merge)
-      );
+      const downstream: DocgenResult[] = await settleList(inputs, nextDocgen);
+      return inputs.map((input, index) => {
+        const ours = resultOf.get(input);
+        const below = downstream[index];
+        return ours
+          ? {
+              ...overDownstream(ours, below, merge),
+              dependencies: joinDependencies(ours.dependencies, below.dependencies),
+            }
+          : below;
+      });
     };
-
-  return traced ? markDocgenMiddlewareTraced(middleware) : middleware;
 }
+
+// Known only when both are. The results of a call keep sharing one list when downstream read none.
+const joinDependencies = (
+  ours: DocgenDependencies | undefined,
+  below: DocgenDependencies | undefined
+): DocgenDependencies | undefined =>
+  ours && below?.files.length ? { files: [...ours.files, ...below.files] } : below && ours;

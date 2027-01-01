@@ -18,8 +18,8 @@ const resolveMetaComponent = createMetaComponentResolver();
  * A resolver for the story files that one call resolves together, which reads each module once.
  * Make one per call, and do not keep it after the call.
  */
-export const snapshotMetaComponentResolver = (): ResolveMetaComponent =>
-  resolveMetaComponent.snapshot();
+export const snapshotMetaComponentResolver = (filesRead?: Set<string>): ResolveMetaComponent =>
+  resolveMetaComponent.snapshot(filesRead);
 
 const storyImportResolver = createModuleResolver({
   extensions: [...jsTsSourceExtensions],

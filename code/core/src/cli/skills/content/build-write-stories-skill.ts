@@ -41,7 +41,7 @@ export function buildWriteStoriesSkill(inputs: WriteStoriesSkillInputs): string 
 Every component you create or change gets stories: one per distinct state it can reach (variants, loading, empty, error, disabled), with realistic props. ${errorExportRule(svelteCsf)} An interactive component also gets a \`play\` function that drives it and asserts the visible result; for a callback passed as \`fn()\`, assert whether it was called, as that state expects. The rules below are for the stories you write; do not rewrite existing stories only to match them.
 
 - ${formatRule(inputs)} \`fn\`, \`expect\`, \`mocked\` and \`sb\` from \`storybook/test\`.
-- Leave \`title\` out of a new story file, so Storybook derives it from the file path.
+- Leave \`title\` out of a new story file, so Storybook derives it from the file path, unless the stories next to it, or most of the project's own stories, set \`title\` (the \`Example/\` stories that Storybook generates do not count): then give the meta one with their prefix and grouping.
 - ${svelteCsf ? '`play={async ({ canvas, userEvent }) => { ... }}`' : '`play: async ({ canvas, userEvent }) => { ... }`'}: query \`canvas\` directly, by role or label. Never wrap it in \`within()\`. ${USER_EVENT_RULE}
 - ${networkMockRule({ csfFactories, previewFile, svelteCsf })}
 - Mock a module only for a dependency that is not a network call: register it in \`${previewFile}\` with \`sb.mock(import('../src/api.${typescript ? 'ts' : 'js'}'), { spy: true })\` (path relative to that file, with its extension), then set the result per story in \`beforeEach\` with \`mocked(getUser).mockResolvedValue(...)\`.`;

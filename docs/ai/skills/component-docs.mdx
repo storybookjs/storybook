@@ -27,13 +27,19 @@ The skill is step 1 of the [Storybook section in `AGENTS.md`](../agents-md.mdx).
 
 ## What the agent reads
 
-The agent reads your components' documentation from your Storybook, not from source files or `node_modules`:
+For the components it uses, the agent reads the documentation from your Storybook, not from source files or `node_modules`:
 
 - A list of every component and docs page, with a summary of each
 - For each component: its description, its props with their types, and the code of its first stories
 - The code of any other story, when the first stories don't show the usage it needs
 
-This information comes from the [components manifest](../reference/manifests.mdx). The agent reads source files only when your Storybook has no documentation for what it needs.
+This information comes from the [components manifest](../reference/manifests.mdx). The agent reads the source files of a component it uses only when your Storybook has no documentation for what it needs. For a component it edits, it reads the source directly.
+
+<If renderer="react">
+
+If props are missing or out of date for components from a workspace package, see [how to read them from source](../../configure/integration/typescript.mdx#props-are-missing-or-out-of-date-for-components-from-workspace-packages).
+
+</If>
 
 ## Components from other Storybooks
 

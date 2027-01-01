@@ -274,6 +274,19 @@ describe('openBrowser BROWSER script handling', () => {
     });
   });
 
+  it('warns when the browser command fails to start', async () => {
+    process.env.BROWSER = 'qa-missing-browser';
+    vi.mocked(open).mockRejectedValue(new Error('spawn qa-missing-browser ENOENT'));
+
+    expect(openBrowser('http://localhost:6006/')).toBe(true);
+
+    await vi.waitFor(() =>
+      expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+        'Could not open http://localhost:6006/ in a browser: spawn qa-missing-browser ENOENT'
+      )
+    );
+  });
+
   describe('openSafely', () => {
     let child: EventEmitter;
 

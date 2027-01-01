@@ -24,6 +24,7 @@ import { useStorybookMetadata } from './utils/metadata.ts';
 import { getSecurityHeadersMiddleware } from './utils/getSecurityHeadersMiddleware.ts';
 import { getMiddleware } from './utils/middleware.ts';
 import { openInBrowser } from './utils/open-browser/open-in-browser.ts';
+import { shouldOpenInBrowser } from './utils/open-browser/should-open-in-browser.ts';
 import { addLoopbackListener, getListenHost } from './utils/server-address.ts';
 import type { getServer } from './utils/server-init.ts';
 import { useStatics } from './utils/server-statics.ts';
@@ -184,7 +185,7 @@ export async function storybookDevServer(
   try {
     const [indexGenerator] = await Promise.all([storyIndexGeneratorPromise, listening]);
 
-    if (indexGenerator && !options.ci && !options.smokeTest && options.open) {
+    if (shouldOpenInBrowser(options, Boolean(indexGenerator))) {
       // Origin checks only trust loopback hostnames, and 0.0.0.0 also listens on 127.0.0.1.
       const url =
         options.host && options.host !== '0.0.0.0' ? options.networkAddress : options.localAddress;

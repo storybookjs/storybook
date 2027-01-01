@@ -20,6 +20,7 @@ const inputRegExp = /^input\..*$/;
 
 const transformToModule = (inputCode: string) => {
   const options = {
+    cwd: import.meta.dirname,
     presets: [
       [
         '@babel/preset-env',
@@ -35,8 +36,11 @@ const transformToModule = (inputCode: string) => {
   return normalizeNewlines(code || '');
 };
 
+// @deprecated Replace this Babel transform and its docgen snapshots in Storybook 12.
+// Keep coverage of props and argTypes using server docgen.
 const annotateWithDocgen = (inputPath: string) => {
   const options = {
+    cwd: import.meta.dirname,
     presets: ['@babel/typescript', '@babel/react'],
     plugins: ['babel-plugin-react-docgen', '@babel/plugin-transform-class-properties'],
     babelrc: false,

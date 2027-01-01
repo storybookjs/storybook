@@ -1469,6 +1469,8 @@ describe('enhancePropTypesProp', () => {
 });
 
 describe('enhancePropTypesProps', () => {
+  // @deprecated Remove the PropTypes ordering fixture in Storybook 12 with builder docgen.
+  // The @ignore case below can use docgenInfo alone.
   it('should keep the original definition order', () => {
     const component = createComponent({
       propTypes: {

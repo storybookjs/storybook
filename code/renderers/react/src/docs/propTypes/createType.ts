@@ -72,6 +72,7 @@ function createTypeDef({
   };
 }
 
+// @deprecated Remove in Storybook 12 with builder docgen's PropTypes validator expressions.
 function cleanPropTypes(value: string): string {
   return value.replace(/PropTypes./g, '').replace(/.isRequired/g, '');
 }

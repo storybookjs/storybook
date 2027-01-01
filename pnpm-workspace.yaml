@@ -96,8 +96,50 @@ patchedDependencies:
   # Yarn's Plug'n'Play patch, for Yarn PnP users of the React packages that bundle resolve.
   resolve@1.22.14: patches/resolve@1.22.14.patch
 
-# ESLint runs from code/ with legacy eslintrc and resolves plugins declared in scripts/package.json
-# through the root node_modules.
+# Keep dependencies from relying on undeclared packages in .pnpm/node_modules.
+hoist: false
+
+packageExtensions:
+  # setup-vitest.js loads Zone.js and the Vite plugin imports the framework's Angular compilers.
+  '@analogjs/vite-plugin-angular@2.9.8':
+    dependencies:
+      zone.js: ^0.16.2
+    peerDependencies:
+      '@angular/compiler': '>=21.0.0 <23.0.0'
+      '@angular/compiler-cli': '>=21.0.0 <23.0.0'
+  # dist/declarations/src/types.d.ts imports StyleSheet from @emotion/sheet.
+  '@emotion/utils@1.4.2':
+    dependencies:
+      '@emotion/sheet': ^1.4.0
+  # The declarations for with-object and with-reg-exp import esbuild types.
+  '@fal-works/esbuild-plugin-global-externals@2.1.2':
+    dependencies:
+      esbuild: ^0.28.2
+  # types/matchers.d.ts imports ARIARole from aria-query.
+  '@testing-library/jest-dom@7.0.1':
+    dependencies:
+      '@types/aria-query': ^5.0.3
+  # Both entry points load Vue, the DOM compiler and the server renderer at startup.
+  '@vue/test-utils@2.4.6':
+    dependencies:
+      '@vue/compiler-dom': ^3.5.48
+      '@vue/server-renderer': ^3.5.48
+      vue: ^3.5.48
+  # dist/walk.d.ts imports the Node type from acorn.
+  acorn-walk@7.2.0:
+    dependencies:
+      acorn: ^7.4.1
+  # The caniuse provider loads caniuse-lite when Oxlint imports the plugin.
+  eslint-plugin-compat@6.2.1:
+    dependencies:
+      caniuse-lite: ^1.0.0
+  # dist/index.d.ts imports both bundlers' types and emitFile uses webpack's RawSource.
+  unplugin@2.3.11:
+    dependencies:
+      rollup: ^4.52.5
+      webpack: ^5.102.1
+
+# Oxlint resolves plugins declared in scripts/package.json from the root and code/ configs.
 publicHoistPattern:
   - '*eslint*'
   - '*prettier*'

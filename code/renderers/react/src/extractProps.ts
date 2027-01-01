@@ -19,6 +19,7 @@ export interface PropDefMap {
 function getPropDefs(component: Component, section: string): PropDef[] {
   let processedComponent = component;
 
+  // @deprecated Remove only the component.propTypes check in Storybook 12 with builder docgen.
   if (!hasDocgen(component) && !component.propTypes && isMemo(component)) {
     processedComponent = component.type;
   }

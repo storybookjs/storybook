@@ -29,10 +29,11 @@ it.runIf(BUILT).each([
         `
           import { strict as assert } from 'node:assert';
           import { createRequire } from 'node:module';
+          import { fileURLToPath } from 'node:url';
           const require = createRequire(import.meta.url);
           const summaries = [];
           const reporter = await (${loader})(
-            '@storybook/addon-vitest/internal/coverage-reporter',
+            fileURLToPath(import.meta.resolve('@storybook/addon-vitest/internal/coverage-reporter')),
             {
               getTestManager: () => ({
                 onCoverageCollected: (summary) => summaries.push(summary),

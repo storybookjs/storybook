@@ -60,7 +60,8 @@
     "storybook": "workspace:*",
     "tinyexec": "^1.0.2",
     "ts-dedent": "^2.2.0",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-5": "npm:typescript@5.9.3"
   },
   "peerDependencies": {
     "eslint": ">=8"

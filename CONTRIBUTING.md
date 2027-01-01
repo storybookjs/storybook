@@ -268,6 +268,14 @@ By executing this command, you can see which untracked or ignored files and dire
 
 Publishing to the local registry, for example in a `pnpm task` run with `--no-link`, writes a temporary `.npmrc` at the repository root and deletes it when publishing ends. If you interrupt the publish, the file stays behind and points every `pnpm install` at the stopped local registry. Git ignores the file, so `git status` does not show it. Delete it.
 
+### CI reports a missing dependency that resolves locally
+
+If you installed dependencies before the workspace disabled hoisting, pnpm can leave links in `node_modules/.pnpm/node_modules` that hide undeclared dependencies. Delete that directory at the repository root, run `pnpm install`, and retry the failing command.
+
+### An existing Webpack sandbox cannot find `esbuild-loader`
+
+Older sandboxes load `esbuild-loader` from the repository's `code/node_modules`. Save any local edits to the sandbox, then recreate it with `pnpm task sandbox --template <your template> --start-from auto`. The new sandbox installs its own loader.
+
 ### My branch or checkout is from before the switch to pnpm
 
 Storybook's own tooling moved from Yarn to pnpm. If you installed your checkout with Yarn, delete every `node_modules` folder before your first `pnpm install`, for example with `find . -name node_modules -type d -prune -exec rm -rf {} +` from the repository root. Packages that Yarn hoisted would otherwise stay behind and hide missing dependencies that CI catches, so `pnpm install` stops with `node_modules was installed by Yarn` until you do. A sandbox in `../storybook-sandboxes` that was created with Yarn pins Yarn in its `package.json`, so the pnpm commands that `pnpm task` runs in it fail with `This project is configured to use yarn`. Delete the sandbox folder and create it again with `pnpm task --task dev --template <your template> --start-from=auto`.

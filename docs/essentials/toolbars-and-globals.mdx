@@ -20,6 +20,8 @@ Storybook has a simple, declarative syntax for configuring toolbar menus. In you
 
 <CodeSnippets path="storybook-preview-configure-globaltypes.md" />
 
+Storybook adds a toolbar menu for each global type that has a `toolbar` annotation. Global types without one don't appear in the toolbar. See [Toolbar options](#toolbar-options) for everything the annotation accepts.
+
 <Callout variant="info" icon="💡">
 
 As globals are _global_ you can _only_ set `globalTypes` and `initialGlobals` in [`.storybook/preview.*`](../configure/index.mdx#configure-story-rendering).
@@ -90,22 +92,84 @@ In your [`.storybook/preview.*`](../configure/index.mdx#configure-story-renderin
 
 <CodeSnippets path="storybook-preview-locales-globaltype.md" />
 
-<Callout variant="info" icon="💡" style={{ marginBottom: '10px' }}>
+The `right` option displays text on the right side of a menu item, such as the flags in this example.
 
-The `icon` element used in the examples loads the icons from the `@storybook/icons` package. See [here](../faq.mdx#what-icons-are-available-for-my-toolbar-or-my-addon) for the list of available icons that you can use.
+### Toolbar icons
 
-</Callout>
+The `icon` option accepts one of the lowercase icon keys that Storybook maps to the [`@storybook/icons`](https://www.npmjs.com/package/@storybook/icons) package, such as `globe`, `circlehollow`, or `paintbrush`. It doesn't accept the component names that `@storybook/icons` exports. For example, `icon: 'GlobeIcon'` shows no icon, and Storybook logs an `Unknown toolbar icon` warning in the browser console.
 
-Adding the configuration element `right` will display the text on the right side in the toolbar menu once you connect it to a decorator.
+The keys don't always match the component names (`arrowup`, for instance, maps to `ChevronUpIcon`), so check the [list of toolbar icon keys](https://github.com/storybookjs/storybook/blob/next/code/core/src/toolbar/components/ToolbarIcon.tsx) to find the one you need. If you write your preview file in TypeScript, the `icon` type only accepts these keys.
 
-Here's a list of the available configuration options.
+### Toolbar options
 
-| MenuItem  | Type   | Description                                                     | Required |
-| --------- | ------ | --------------------------------------------------------------- | -------- |
-| **value** | String | The string value of the menu that gets set in the globals       | Yes      |
-| **title** | String | The main text of the title                                      | Yes      |
-| **right** | String | A string that gets displayed on the right side of the menu      | No       |
-| **icon**  | String | An icon that gets shown in the toolbar if this item is selected | No       |
+The `toolbar` annotation of a global type accepts the following options:
+
+| Option                 | Type    | Description                                                                                                                  | Required |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **items**              | Array   | The menu items. Each item is a string or a [menu item](#menu-item-options) object                                            | Yes      |
+| **title**              | String  | The label shown in the toolbar. Set `title`, `icon`, or both; Storybook warns in the console when a toolbar has neither      | No       |
+| **icon**               | String  | A [toolbar icon key](#toolbar-icons) shown in the toolbar                                                                    | No       |
+| **dynamicTitle**       | Boolean | When `true`, the toolbar shows the `title` of the selected item instead of its own `title`. Defaults to `true`               | No       |
+| **preventDynamicIcon** | Boolean | When `true`, the toolbar keeps its own `icon` instead of showing the `icon` of the selected item. Defaults to `false`        | No       |
+| **shortcuts**          | Object  | Keyboard shortcuts that select the next or previous item, or reset the global. See [Keyboard shortcuts](#keyboard-shortcuts) | No       |
+
+### Menu item options
+
+Each entry in `items` can be a plain string or a menu item object. A string is shorthand for an item that uses it as both its `value` and its `title`, so `items: ['light', 'dark']` is the same as:
+
+```js
+items: [
+  { value: 'light', title: 'light' },
+  { value: 'dark', title: 'dark' },
+],
+```
+
+A menu item object accepts the following options:
+
+| Option       | Type                  | Description                                                                                                                                            | Required |
+| ------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| **value**    | String                | The value that gets set in the globals when you select the item                                                                                        | No       |
+| **title**    | String                | The text shown for the item in the menu. Defaults to `value`                                                                                           | No       |
+| **right**    | String                | Text shown on the right side of the item in the menu                                                                                                   | No       |
+| **icon**     | String                | A [toolbar icon key](#toolbar-icons) shown next to the item. Unless `preventDynamicIcon` is `true`, the toolbar also shows it when you select the item | No       |
+| **hideIcon** | Boolean               | Hides the item's `icon` in the menu. The toolbar still shows the icon when you select the item, unless `preventDynamicIcon` is `true`                  | No       |
+| **type**     | `'item'` \| `'reset'` | Set to `'reset'` to turn the item into the menu's reset option. See [Reset items](#reset-items)                                                        | No       |
+
+### Reset items
+
+To let users undo their selection, add an item with `type: 'reset'`. Storybook doesn't list it with the other items. Instead, it adds a reset option to the menu, labeled with the item's `title`:
+
+```js
+toolbar: {
+  title: 'Theme',
+  icon: 'paintbrush',
+  items: [
+    { value: 'light', title: 'Light', icon: 'sun' },
+    { value: 'dark', title: 'Dark', icon: 'moon' },
+    { type: 'reset', title: 'Reset theme' },
+  ],
+},
+```
+
+When the toolbar has an `icon`, as in this example, the reset option restores the value the global has in `initialGlobals`. When the toolbar has no `icon`, the reset option sets the global to the reset item's `value`, or restores the `initialGlobals` value if the item has no `value`.
+
+### Keyboard shortcuts
+
+Use `shortcuts` to register keyboard shortcuts for a toolbar menu. It takes `next`, `previous`, and `reset` entries, each with a `label` that describes the shortcut and the `keys` that trigger it:
+
+```js
+toolbar: {
+  icon: 'globe',
+  items: ['en', 'fr', 'es'],
+  shortcuts: {
+    next: { label: 'Go to next locale', keys: ['L'] },
+    previous: { label: 'Go to previous locale', keys: ['shift', 'L'] },
+    reset: { label: 'Reset locale', keys: ['alt', 'L'] },
+  },
+},
+```
+
+The `next` and `previous` shortcuts cycle through the menu items, skipping any reset item, and wrap around at either end. The `reset` shortcut restores the value the global has in `initialGlobals`. The shortcuts appear on Storybook's keyboard shortcuts page, where you can change their keys.
 
 ## Consuming globals from within a story
 

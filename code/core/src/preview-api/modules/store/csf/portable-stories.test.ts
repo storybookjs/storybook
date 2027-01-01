@@ -3,6 +3,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ProjectAnnotations } from 'storybook/internal/csf';
 import { ArgTypesRemovedFromStoryContextError } from 'storybook/internal/preview-errors';
+
+import { mockChannel } from '../../../../channels/mock-channel.ts';
+import { addons, useState } from '../../../addons.ts';
 import type {
   ComponentAnnotations as Meta,
   Store_CSFExports,
@@ -201,6 +204,40 @@ describe('composeStory', () => {
         },
       })
     );
+  });
+
+  it('renders the story again, without remounting, when a preview-api state setter runs in play', async () => {
+    addons.setChannel(mockChannel());
+    const rendered: { open: boolean; forceRemount: boolean }[] = [];
+    let setOpen: (open: boolean) => void = () => {};
+    const Story: Story = {
+      render: () => {
+        const [open, set] = useState(false);
+        setOpen = set;
+        return open;
+      },
+      play: async () => {
+        setOpen(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(rendered.at(-1)?.open).toBe(true);
+      },
+    };
+
+    const composedStory = composeStory(Story, meta, {
+      mount: (context) => async () => {
+        await context.renderToCanvas();
+        return context.canvas;
+      },
+      renderToCanvas: ({ storyFn, forceRemount }) => {
+        rendered.push({ open: storyFn() as unknown as boolean, forceRemount });
+      },
+    });
+    await composedStory.run({ canvasElement: {} });
+
+    expect(rendered).toEqual([
+      { open: false, forceRemount: true },
+      { open: true, forceRemount: false },
+    ]);
   });
 
   it('hides argTypes from the play function and the render function', async () => {

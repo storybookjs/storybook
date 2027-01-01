@@ -1,3 +1,4 @@
+import { FORCE_RE_RENDER } from 'storybook/internal/core-events';
 import { type CleanupCallback, isExportStory } from 'storybook/internal/csf';
 import {
   MountMustBeDestructuredError,
@@ -25,7 +26,7 @@ import type {
 
 import type { UserEventObject } from 'storybook/test';
 
-import { HooksContext } from '../../../addons.ts';
+import { HooksContext, addons } from '../../../addons.ts';
 import {
   isTestEnvironment,
   pauseAnimations,
@@ -156,7 +157,7 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     context.context = context;
 
     if (story.renderToCanvas) {
-      context.renderToCanvas = async () => {
+      const renderOnce = async (forceRemount: boolean) => {
         // TODO: Consolidate this renderContext with Context in SB 10.0
         // Change renderToCanvas function to only use the context object
         // and to make the renderContext an internal implementation detail
@@ -175,13 +176,18 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
             showException: (error): void => {
               throw error;
             },
-            forceRemount: true,
+            forceRemount,
             storyContext: context,
             storyFn: () => story.unboundStoryFn(context),
             unboundStoryFn: story.unboundStoryFn,
           } as RenderContext<TRenderer>,
           context.canvasElement
         );
+        return unmount;
+      };
+
+      context.renderToCanvas = async () => {
+        const unmount = await renderOnce(true);
         if (unmount) {
           cleanups.push(unmount);
         }
@@ -197,9 +203,24 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
         // the hooks context. The portable path never emits that event, so invoke the same listener
         // directly here (after the render resolves, before play + the a11y `afterEach` observe the
         // DOM): it triggers the effects (e.g. `@storybook/addon-themes` setting `data-theme` on
-        // `<html>`), clears the current context, and removes the now-stale render listener. (Effect-
-        // only decorators; preview-api state updates that re-render are a separate, unsupported case.)
+        // `<html>`), clears the current context, and removes the now-stale render listener.
         hooks.renderListener(context.id);
+
+        // A preview-api state update made outside a render (e.g. a `useState` setter called from a
+        // click in `play`) emits `FORCE_RE_RENDER`, which `Preview` answers by rendering the story
+        // again. Do the same here, one render at a time, without remounting.
+        const channel = addons.getChannel();
+        const rerender = async () => {
+          await renderOnce(false);
+          hooks.renderListener(context.id);
+        };
+        let rerendering = Promise.resolve();
+        const onForceReRender = () => {
+          // a failed render still lets the next one run
+          rerendering = rerendering.then(rerender, rerender);
+        };
+        channel.on(FORCE_RE_RENDER, onForceReRender);
+        cleanups.push(() => channel.removeListener(FORCE_RE_RENDER, onForceReRender));
       };
     }
 

@@ -3,10 +3,16 @@ import os from 'node:os';
 import { HandledError, effects, formatFileContent } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
+// pathe resolves `D:/` to `/D:`.
+import { resolve } from 'node:path';
+
+import { expand } from 'brace-expansion';
+import { basename, dirname, isAbsolute, relative } from 'pathe';
 import picocolors from 'picocolors';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
+import { escapePath, glob, isDynamicPattern } from 'tinyglobby';
 
 export const maxConcurrentTasks = Math.max(1, os.cpus().length - 1);
 
@@ -16,16 +22,71 @@ export interface FileInfo {
   [key: string]: any;
 }
 
-export async function findFiles(globPattern: string): Promise<string[]> {
-  // Dynamically import these packages because they are pure ESM modules
-  // eslint-disable-next-line depend/ban-dependencies
-  const { globby } = await import('globby');
+const IGNORED_DIRECTORIES = ['node_modules', 'dist', 'storybook-static', 'build'];
 
+// A Next.js route group such as `(marketing)` is a directory name, not a glob.
+const isRouteGroup = (segment: string) => /^\([^()|*?[\]{}]+\)$/.test(segment);
+
+// tinyglobby applies no ignores above its cwd, so each pattern gets its own static directory as cwd.
+const splitCwd = (pattern: string): [cwd: string, pattern: string] => {
+  const segments = pattern.split('/');
+  const firstDynamic = segments.findIndex(
+    (segment) => isDynamicPattern(segment) && !isRouteGroup(segment)
+  );
+  const split = firstDynamic === -1 ? segments.length - 1 : firstDynamic;
+  return [
+    resolve([...segments.slice(0, split), ''].join('/') || '.'),
+    segments
+      .slice(split)
+      .map((segment) => (isRouteGroup(segment) ? escapePath(segment) : segment))
+      .join('/'),
+  ];
+};
+
+const isIgnored = (directory: string) =>
+  relative(process.cwd(), directory)
+    .split('/')
+    .some((segment) => IGNORED_DIRECTORIES.includes(segment));
+
+const toSearches = async (pattern: string): Promise<[cwd: string, pattern: string][]> => {
+  const path = resolve(pattern);
+  const stats = pattern === '' ? undefined : await stat(path).catch(() => undefined);
+  if (stats?.isDirectory()) {
+    return [[path, '**']];
+  }
+  if (stats) {
+    return [[dirname(path), escapePath(basename(path))]];
+  }
+  // tinyglobby matches the wrong files for `{1..9}` and none for `{src,../shared}`. The `./` keeps
+  // the empty choice of `{src,}/**` from becoming `/**`, the whole disk.
+  return expand(isAbsolute(pattern) ? pattern : `./${pattern}`).map(splitCwd);
+};
+
+export async function findFiles(globPattern: string): Promise<string[]> {
+  const patternsByCwd = new Map<string, string[]>();
   // glob only supports forward slashes
-  const files = await globby(slash(globPattern), {
-    followSymbolicLinks: true,
-    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
-  });
+  for (const [cwd, rest] of await toSearches(slash(globPattern))) {
+    // tinyglobby reads `*/` and `*/.` as `*`, and `*/../src` as `src` even when `*` matches nothing.
+    const matchesNoFile = /(^|\/)\.?$/.test(rest) || rest.split('/').includes('..');
+    if (!matchesNoFile && !isIgnored(cwd)) {
+      // tinyglobby does not match the top-level `.storybook` with `**/.storybook/**`.
+      const patterns = rest.startsWith('**/.') ? [rest, rest.slice('**/'.length)] : [rest];
+      patternsByCwd.set(cwd, [...(patternsByCwd.get(cwd) ?? []), ...patterns]);
+    }
+  }
+  const matches = await Promise.all(
+    [...patternsByCwd].map(([cwd, patterns]) =>
+      glob(patterns, {
+        cwd,
+        absolute: true,
+        ignore: IGNORED_DIRECTORIES.map((directory) => `**/${directory}/**`),
+        // Otherwise `*.stories.tsx` also matches the screenshots that Vitest browser mode puts in
+        // `__screenshots__/Button.stories.tsx/`.
+        expandDirectories: false,
+      })
+    )
+  );
+  const files = [...new Set(matches.flat())];
 
   if (!files.length) {
     logger.error(

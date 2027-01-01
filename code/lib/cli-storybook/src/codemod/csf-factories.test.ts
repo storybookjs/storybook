@@ -6,15 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type JsPackageManager, syncStorybookAddons } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
-// eslint-disable-next-line depend/ban-dependencies
-import { globby } from 'globby';
 import { fs, vol } from 'memfs';
 import { dedent } from 'ts-dedent';
 
-import { runCodemod } from '../automigrate/codemod.ts';
+import { findFiles, runCodemod } from '../automigrate/codemod.ts';
 import { SANDBOX_STORIES_GLOB, csfFactories, storyToCsf4 } from './csf-factories.ts';
 
-vi.mock('globby', { spy: true });
 vi.mock('node:fs', { spy: true });
 vi.mock('../automigrate/codemod.ts', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
@@ -207,7 +204,7 @@ beforeEach(() => {
   vi.spyOn(realpathSync, 'native').mockImplementation(
     fs.realpathSync.native as unknown as typeof realpathSync.native
   );
-  vi.mocked(globby).mockResolvedValue([starterStory]);
+  vi.mocked(findFiles).mockResolvedValue([starterStory]);
   vi.mocked(syncStorybookAddons).mockResolvedValue(undefined);
   vi.mocked(runCodemod).mockImplementation(async (globOrFiles = [], transform) => {
     const files = [globOrFiles].flat();
@@ -454,7 +451,7 @@ describe('a main config that names stories outside the package of its config', (
     });
 
     it('leaves the stories outside its package that --glob matches', async () => {
-      vi.mocked(globby).mockResolvedValue([appStory, uiStory]);
+      vi.mocked(findFiles).mockResolvedValue([appStory, uiStory]);
 
       await migrate('.rnstorybook', { glob: '../../**/*.stories.tsx' });
 
@@ -507,11 +504,11 @@ it.each(['false', 'true'])(
   'migrates the files of --glob when IN_STORYBOOK_SANDBOX is %s',
   async (inSandbox) => {
     vi.stubEnv('IN_STORYBOOK_SANDBOX', inSandbox);
-    vi.mocked(globby).mockResolvedValue([starterStory]);
+    vi.mocked(findFiles).mockResolvedValue([starterStory]);
 
     const { written } = await migrateProject('.storybook', { glob: 'src/**/*.stories.tsx' });
 
-    expect(vi.mocked(globby)).toHaveBeenCalledWith('src/**/*.stories.tsx', expect.anything());
+    expect(vi.mocked(findFiles)).toHaveBeenCalledWith('src/**/*.stories.tsx');
     expect(written.get(starterStory)).toContain('export const Primary = meta.story(');
   }
 );
@@ -522,11 +519,11 @@ describe('in a sandbox', () => {
   });
 
   it('migrates only the starter stories', async () => {
-    vi.mocked(globby).mockResolvedValue([starterStory]);
+    vi.mocked(findFiles).mockResolvedValue([starterStory]);
 
     const { written } = await migrateProject('.storybook');
 
-    expect(vi.mocked(globby)).toHaveBeenCalledWith(SANDBOX_STORIES_GLOB, expect.anything());
+    expect(vi.mocked(findFiles)).toHaveBeenCalledWith(SANDBOX_STORIES_GLOB);
     expect(written.get(starterStory)).toContain('export const Primary = meta.story(');
   });
 });

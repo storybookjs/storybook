@@ -12,15 +12,9 @@ import { getDoctorDiagnostics } from './index.ts';
 import { DiagnosticType } from './types.ts';
 
 vi.mock('node:fs', { spy: true });
-vi.mock('globby', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('globby')>();
-  const { fs } = await import('memfs');
-  return {
-    ...actual,
-    globbySync: (patterns: string[], options: object) =>
-      actual.globbySync(patterns, { ...options, fs: fs as never }),
-  };
-});
+vi.mock('tinyglobby', async (importOriginal) =>
+  (await import('../__test__/memfs-tinyglobby.ts')).memfsTinyglobby(importOriginal)
+);
 
 const commandNames: Record<PackageManagerName, string> = {
   [PackageManagerName.NPM]: 'npm',
@@ -90,6 +84,25 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
       name: 'upgraded-storybook',
       devDependencies: { storybook: '^11.0.0-rc.3', '@storybook/react-vite': '^11.0.0-rc.3' },
     });
+  });
+
+  it('checks each workspace of a range', async () => {
+    for (const name of ['app1', 'app2', 'app10']) {
+      writePackageJson(`packages/${name}`, { name, devDependencies: { storybook: '^10.6.6' } });
+    }
+    writePackageJson('.', {
+      name: 'root',
+      private: true,
+      workspaces: ['storybook', 'packages/app{1..10}'],
+    });
+
+    const [{ message }] = await outdatedWorkspaceDiagnostics();
+
+    expect(message.match(/packages\/app\d+/g)).toEqual([
+      'packages/app1',
+      'packages/app10',
+      'packages/app2',
+    ]);
   });
 
   it('names a workspace that still declares Storybook packages of an older major', async () => {

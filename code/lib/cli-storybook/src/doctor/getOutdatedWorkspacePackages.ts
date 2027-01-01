@@ -1,8 +1,8 @@
 import { JsPackageManager, PackageManagerName, versions } from 'storybook/internal/common';
 
-// eslint-disable-next-line depend/ban-dependencies
-import { globbySync } from 'globby';
+import { expand } from 'brace-expansion';
 import { dirname, join, normalize, relative } from 'pathe';
+import { globSync } from 'tinyglobby';
 import { isGreaterThanRange, isValidRange } from 'verkit';
 
 export interface OutdatedWorkspacePackage {
@@ -25,11 +25,12 @@ const findWorkspaceMembers = (packageJsonPaths: string[]) => {
     const patterns = Array.isArray(workspaces) ? workspaces : workspaces?.packages;
     if (patterns?.length) {
       const root = dirname(packageJsonPath);
-      const members = globbySync(
-        patterns.map((pattern: string) => `${pattern}/package.json`),
+      const members = globSync(
+        patterns.flatMap((pattern: string) => expand(`${pattern}/package.json`)),
         {
           cwd: root,
           followSymbolicLinks: false,
+          expandDirectories: false,
           ignore: ['**/node_modules/**'],
         }
       )

@@ -1,6 +1,7 @@
 import { existsSync } from 'fs';
 
 import {
+  findFilesUp,
   formatExistingFile,
   frameworkPackages,
   getAddonNames,
@@ -26,7 +27,6 @@ import picocolors from 'picocolors';
 import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
-import { findFilesUp } from '../../util.ts';
 import type { Fix } from '../types.ts';
 
 const VITEST_ADDON_NAME = '@storybook/addon-vitest';

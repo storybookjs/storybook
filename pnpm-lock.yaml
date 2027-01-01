@@ -2249,6 +2249,9 @@ importers:
       ansi-regex:
         specifier: ^6.0.1
         version: 6.6.0
+      brace-expansion:
+        specifier: ^5.1.6
+        version: 5.1.6
       commander:
         specifier: ^14.0.2
         version: 14.0.3
@@ -2264,9 +2267,6 @@ importers:
       execa:
         specifier: ^9.6.1
         version: 9.6.1
-      globby:
-        specifier: ^14.1.0
-        version: 14.1.0
       leven:
         specifier: ^4.0.0
         version: 4.1.0
@@ -2297,6 +2297,9 @@ importers:
       tinyclip:
         specifier: ^0.1.12
         version: 0.1.15
+      tinyglobby:
+        specifier: ^0.2.15
+        version: 0.2.17
       ts-dedent:
         specifier: ^2.2.0
         version: 2.3.0

@@ -1,0 +1,23 @@
+---
+title: iOS design tokens
+sidebar:
+  order: 9
+---
+
+You can use Storybook's **Backgrounds** and **Viewport** toolbars together to preview components against iOS-style system colors and common Apple device dimensions. This is useful when building a web interface that follows Apple Human Interface Guidelines (HIG).
+
+## Configure your preview
+
+First, import the CSS file that provides your design system's tokens in your Storybook preview configuration. Replace the example import path with the path exported by your token package.
+
+Then configure background options and viewport sizes. The example below includes light, dark, and grouped backgrounds, plus iPhone SE, iPhone 14, iPhone 14 Pro Max, and iPad viewports.
+
+<CodeSnippets path="ios-hig-design-tokens.md" />
+
+The background values shown are illustrative starting points based on common iOS system surfaces. If your design-token package exposes CSS custom properties for these colors, you can use those values instead (for example, `var(--system-background)`) so the preview stays in sync with your design system.
+
+## Customize the defaults
+
+The `initialGlobals` setting selects the background and viewport that Storybook displays when it first opens. Change `backgrounds.value` or `viewport.value` to choose different defaults.
+
+You can still switch between the configured backgrounds and viewports from the Storybook toolbar. For more details, see the [Backgrounds](./backgrounds.mdx) and [Viewport](./viewport.mdx) documentation.

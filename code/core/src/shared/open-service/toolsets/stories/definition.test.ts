@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 
+import { once } from 'storybook/internal/client-logger';
 import type { StoryIndex } from 'storybook/internal/types';
 
 import { toJsonSchema } from '@valibot/to-json-schema';
@@ -26,6 +27,7 @@ import {
 } from './definition.ts';
 
 vi.mock('node:fs', { spy: true });
+vi.mock('storybook/internal/client-logger', { spy: true });
 
 const index = {
   v: 5,
@@ -231,6 +233,27 @@ describe('stories.preview', () => {
       expect(outcome.markdown).toEqual([
         previewUrl,
         expect.stringContaining('create the review with **npx storybook tools review create**'),
+      ]);
+    });
+
+    it('says which props and globals the URL leaves out', async () => {
+      vi.mocked(once.warn).mockImplementation(() => {});
+
+      const outcome = await runPreview([
+        {
+          storyId: 'button--primary',
+          props: { label: 'Hello, world', hint: '50% off' },
+          globals: { greeting: 'Hi!' },
+        },
+        { storyId: 'button--primary', props: { label: 'Hello' } },
+      ]);
+
+      expect(outcome.markdown).toEqual([
+        `${previewUrl}
+
+This URL opens the story without the props \`label\`, \`hint\` and globals \`greeting\`, which cannot go into a URL: text there is limited to the letters a-z, digits, spaces, \`_\` and \`-\`. To show them, write a story that sets them.`,
+        `${previewUrl}&args=label:Hello`,
+        expect.any(String),
       ]);
     });
 

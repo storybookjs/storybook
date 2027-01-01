@@ -30,13 +30,29 @@ export function previewInstructions(
   return previewReviewNudge(ctx);
 }
 
+function formatPreviewStory(story: PreviewStoriesOutput['stories'][number]): string {
+  if ('error' in story) {
+    return story.error;
+  }
+  const omitted = [
+    ...(story.omittedProps ? [`props ${formatQuotedList(story.omittedProps)}`] : []),
+    ...(story.omittedGlobals ? [`globals ${formatQuotedList(story.omittedGlobals)}`] : []),
+  ];
+  if (omitted.length === 0) {
+    return story.previewUrl;
+  }
+  return `${story.previewUrl}
+
+This URL opens the story without the ${omitted.join(' and ')}, which cannot go into a URL: text there is limited to the letters a-z, digits, spaces, \`_\` and \`-\`. To show them, write a story that sets them.`;
+}
+
 /**
  * Splits a preview result into the text blocks a consumer shows.
  *
  * MCP renders one block per URL; the CLI adapter joins the blocks into one document.
  */
 export function formatPreviewStories({ stories, instructions }: PreviewStoriesOutput): string[] {
-  const blocks = stories.map((story) => ('error' in story ? story.error : story.previewUrl));
+  const blocks = stories.map(formatPreviewStory);
   return instructions ? [...blocks, instructions] : blocks;
 }
 

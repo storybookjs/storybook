@@ -35,6 +35,14 @@ const previewSuccessSchema = v.object({
   title: v.string(),
   name: v.string(),
   previewUrl: v.pipe(v.string(), v.description('Direct URL to open the story preview.')),
+  omittedProps: v.pipe(
+    v.optional(v.array(v.string())),
+    v.description('Props that cannot go into a URL. The preview opens without them.')
+  ),
+  omittedGlobals: v.pipe(
+    v.optional(v.array(v.string())),
+    v.description('Globals that cannot go into a URL. The preview opens without them.')
+  ),
 });
 
 const previewFailureSchema = v.object({

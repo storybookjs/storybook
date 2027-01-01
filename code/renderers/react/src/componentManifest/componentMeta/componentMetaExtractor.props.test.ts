@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
+import { MAX_ENUM_MEMBERS } from './componentMetaExtractor.ts';
 import { extract, extractFromStory } from './componentMetaExtractor.test-helpers.ts';
+
+/** A string literal union of `count` members, to declare as a type. */
+const stringUnion = (count: number) =>
+  Array.from({ length: count }, (_, i) => `'v${i}'`).join(' | ');
 
 describe('prop extraction', () => {
   it('leaves out a prop marked @ignore, like builder docgen did', async () => {
@@ -498,6 +503,63 @@ describe('prop extraction', () => {
           },
         },
       });
+    });
+
+    it('keeps a union with too many members as its declared type', async () => {
+      const entry = await extract(
+        'Icon',
+        dedent`
+          import React from 'react';
+          type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
+          type IconStyle = 'solid' | 'regular' | 'light';
+          type IconClass = \`\${IconStyle} icon-\${Digit}\${Digit}\${Digit}\${Digit}\`;
+          type IconName = ${stringUnion(MAX_ENUM_MEMBERS + 1)};
+          interface Props {
+            icon: IconClass;
+            name: IconName;
+            size: 'sm' | 'md' | 'lg';
+          }
+          export const Icon = (props: Props) => <i />;
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      // `IconClass` has 30,000 values, which used to be listed in full (#38357).
+      expect(props?.icon.type).toEqual({ name: 'IconClass' });
+      expect(props?.name.type).toEqual({ name: 'IconName' });
+      expect(props?.size.type).toEqual({
+        name: 'enum',
+        raw: '"sm" | "md" | "lg"',
+        value: [{ value: '"sm"' }, { value: '"md"' }, { value: '"lg"' }],
+      });
+    });
+
+    it('lists every member of a union of up to the maximum size', async () => {
+      const entry = await extract(
+        'List',
+        dedent`
+          import React from 'react';
+          type Fewer = ${stringUnion(MAX_ENUM_MEMBERS - 1)};
+          type Most = ${stringUnion(MAX_ENUM_MEMBERS)};
+          type TooMany = ${stringUnion(MAX_ENUM_MEMBERS + 1)};
+          interface Props { fewer: Fewer; most: Most; tooMany: TooMany }
+          export const List = (props: Props) => <ul />;
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      for (const [prop, count] of [
+        ['fewer', MAX_ENUM_MEMBERS - 1],
+        ['most', MAX_ENUM_MEMBERS],
+      ] as const) {
+        const value = Array.from({ length: count }, (_, i) => ({ value: `"v${i}"` }));
+        expect(props?.[prop].type).toEqual({
+          name: 'enum',
+          raw: value.map(({ value }) => value).join(' | '),
+          value,
+        });
+      }
+      expect(props?.tooMany.type).toEqual({ name: 'TooMany' });
     });
 
     it('extracts mixed union as type string, not enum', async () => {

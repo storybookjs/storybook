@@ -80,6 +80,9 @@ export interface ComponentDoc {
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
 const MAX_UNWRAP_DEPTH = 5;
 const MAX_SERIALIZATION_DEPTH = 5;
+// More members than this, as in icon classes built from template literal types, are too many to
+// list in the docgen (#38357).
+export const MAX_ENUM_MEMBERS = 100;
 const ARRAY_SYMBOL_NAMES = new Set(['Array', 'ReadonlyArray']);
 type WrappedExpression =
   | ts.ParenthesizedExpression
@@ -729,6 +732,18 @@ function getDeclaredLiterals(
   return [];
 }
 
+/** Whether a declared type spells its literal members out, as `'sm' | 'lg'` does and `Size` not. */
+function listsLiterals(typescript: DocgenTypeScript, node: ts.TypeNode): boolean {
+  // TypeScript parses `null` as a literal too; it names no value to leave out.
+  if (typescript.isLiteralTypeNode(node)) {
+    return node.literal.kind !== typescript.SyntaxKind.NullKeyword;
+  }
+  if (typescript.isUnionTypeNode(node)) {
+    return node.types.some((member) => listsLiterals(typescript, member));
+  }
+  return typescript.isParenthesizedTypeNode(node) && listsLiterals(typescript, node.type);
+}
+
 function compareNumericOrByCodeUnit(
   a: ts.LiteralType['value'],
   b: ts.LiteralType['value']
@@ -804,6 +819,19 @@ function serializeType(
       };
     }
 
+    const literals = nonUndefinedTypes.filter(isLiteralType);
+    const isEnum = literals.length > 0 && literals.length === nonNullishTypes.length;
+    // A union too large to list keeps its declared type: what the prop writes when that names
+    // other types (`IconClass`, `IconClass | null`), else what the checker prints, truncated.
+    if (isEnum && literals.length > MAX_ENUM_MEMBERS) {
+      return {
+        name:
+          declaredTypeNode && !listsLiterals(typescript, declaredTypeNode)
+            ? declaredTypeNode.getText()
+            : checker.typeToString(type),
+      };
+    }
+
     // TypeScript orders union members by when its checker first met each type, which depends on
     // what was extracted before.
     const declaredLiterals = getDeclaredLiterals(typescript, checker, declaredTypeNode);
@@ -811,17 +839,15 @@ function serializeType(
       const index = declaredLiterals.indexOf(member.value as string | number);
       return index === -1 ? declaredLiterals.length : index;
     };
-    const literalMembers = nonUndefinedTypes
-      .filter(isLiteralType)
-      .toSorted(
-        (a, b) =>
-          declaredPosition(a) - declaredPosition(b) ||
-          compareEnumMembers(typescript, a, b) ||
-          compareNumericOrByCodeUnit(a.value, b.value)
-      );
+    const literalMembers = literals.toSorted(
+      (a, b) =>
+        declaredPosition(a) - declaredPosition(b) ||
+        compareEnumMembers(typescript, a, b) ||
+        compareNumericOrByCodeUnit(a.value, b.value)
+    );
 
     // `null` is offered last, as it is usually declared, whatever order the checker met it in.
-    if (literalMembers.length > 0 && literalMembers.length === nonNullishTypes.length) {
+    if (isEnum) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
       const nullParts = withNull ? ['null'] : [];
       return {

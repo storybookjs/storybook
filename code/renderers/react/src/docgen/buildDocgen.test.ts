@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { once } from 'storybook/internal/node-logger';
+import { inferControls } from 'storybook/internal/preview-api';
 import type { IndexEntry } from 'storybook/internal/types';
 import { dedent } from 'ts-dedent';
 
@@ -145,6 +146,64 @@ describe('buildDocgenPayload', () => {
     expect(payload!.argTypes?.label.table?.defaultValue).toEqual({ summary: "'a'" });
     expect(payload!.argTypes?.size.table?.defaultValue).toEqual({ summary: '"small"' });
   });
+
+  it(
+    'keeps a union with too many members as its type name in every docgen field',
+    { timeout: 30_000 },
+    async () => {
+      tempDir = createTempDir('docgen-build');
+
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON(),
+        'Icon.tsx': dedent`
+          import React from 'react';
+          type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
+          type IconStyle = 'solid' | 'regular' | 'light';
+          export type IconClass = \`\${IconStyle} icon-\${Digit}\${Digit}\${Digit}\${Digit}\`;
+          export const Icon = (_props: { icon: IconClass; size: 'sm' | 'md' | 'lg' }) => <i />;
+        `,
+        'Icon.stories.tsx': dedent`
+          import { Icon } from './Icon';
+          export default { component: Icon, title: 'Atoms/Icon' };
+          export const Primary = () => <Icon icon="solid icon-0000" size="md" />;
+        `,
+      });
+
+      componentMetaManager = new ComponentMetaManager(typescript);
+
+      const payload = await buildDocgenPayload(
+        { entry: makeStoryIndexEntry(files['Icon.stories.tsx'], 'Atoms/Icon') },
+        {
+          componentMetaManager,
+          resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)),
+        }
+      );
+
+      // `IconClass` has 30,000 values, which used to be listed in full (#38357).
+      const meta = payload!.reactComponentMeta as ComponentDoc | undefined;
+      expect(meta?.props.icon.type).toEqual({ name: 'IconClass' });
+      const { argTypes } = payload!;
+      expect(argTypes?.icon.type).toEqual({ name: 'other', required: true, value: 'IconClass' });
+      expect(argTypes?.icon.table?.type).toEqual({ summary: 'IconClass' });
+      expect(argTypes?.size.type).toEqual({
+        name: 'enum',
+        raw: '"sm" | "md" | "lg"',
+        required: true,
+        value: ['sm', 'md', 'lg'],
+      });
+
+      // The control is no longer a select with 30,001 options.
+      const controls = inferControls({
+        argTypes: argTypes!,
+        parameters: { __isArgsStory: true },
+      });
+      expect(controls.icon.options).toBeUndefined();
+      expect(controls.size.options).toEqual(['sm', 'md', 'lg']);
+
+      // The payload was 3.6 MB with the values listed.
+      expect(JSON.stringify(payload).length).toBeLessThan(10_000);
+    }
+  );
 
   it(
     'shows a default the checker cannot resolve as written, not as a string',

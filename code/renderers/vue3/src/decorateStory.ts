@@ -25,21 +25,21 @@ export const getTemplates = (preparedStory: unknown) =>
 
 function prepare(
   rawStory: VueRenderer['storyResult'],
-  decoratedStory?: VueRenderer['storyResult']
+  getInnerStory?: () => VueRenderer['storyResult']
 ): Component | null {
   const story = rawStory as ComponentOptions;
   if (story === null) {
     return null;
   }
 
-  const storyTemplates = [story?.template, ...getTemplates(decoratedStory)];
+  const storyTemplates = [story?.template, ...getTemplates(getInnerStory?.())];
 
   if (typeof story === 'function') {
     templates.set(story, storyTemplates);
     return story;
   } // we don't need to wrap a functional component nor to convert it to a component options // we don't need to wrap a functional component nor to convert it to a component options
-  if (decoratedStory) {
-    const innerStory = () => h(decoratedStory);
+  if (getInnerStory) {
+    const innerStory = wrapInnerStory(getInnerStory);
     const prepared = {
       // Normalize so we can always spread an object
       ...normalizeFunctionalComponent(story),
@@ -56,6 +56,32 @@ function prepare(
   };
   templates.set(prepared, storyTemplates);
   return prepared;
+}
+
+/*
+  The `story` component a decorator template renders. It must be a stateful component, not a
+  functional one: `<KeepAlive>` only caches stateful components, so with a functional wrapper the
+  decorated story was never kept alive and its `onActivated`/`onDeactivated` hooks never ran.
+
+  `inheritAttrs: false` and the filter keep the attribute fallthrough the functional wrapper had:
+  only `class`, `style` and `on*` listeners reach the story.
+
+  `getStory` is read on every render, so a decorator that calls `storyFn` again (for example in
+  `setup()` with new args) renders the story that call returned.
+ */
+function wrapInnerStory(getStory: () => VueRenderer['storyResult']): ConcreteComponent {
+  return {
+    name: 'Story',
+    inheritAttrs: false,
+    render() {
+      const fallthrough = Object.fromEntries(
+        Object.entries(this.$attrs).filter(
+          ([key]) => key === 'class' || key === 'style' || /^on[^a-z]/.test(key)
+        )
+      );
+      return h(getStory(), fallthrough);
+    },
+  };
 }
 
 export function decorateStory(
@@ -83,7 +109,7 @@ export function decorateStory(
         return story;
       }
 
-      return prepare(decoratedStory, story) as VueRenderer['storyResult'];
+      return prepare(decoratedStory, () => story!) as VueRenderer['storyResult'];
     },
     (context) => prepare(storyFn(context)) as LegacyStoryFn<VueRenderer>
   );

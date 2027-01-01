@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-storybook-nextjs",
-  "version": "11.1.0-alpha.2",
+  "version": "11.2.0-alpha.1",
   "description": "Vite plugin that enables Next.js features in Vite and Storybook",
   "keywords": [
     "vite-plugin",
@@ -82,15 +82,18 @@
     "@types/node": "^22.19.1",
     "@types/probe-image-size": "^7.2.5",
     "@types/react": "^18.0.37",
+    "memfs": "^4.11.1",
     "next": "^16.0.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "typescript": "^6.0.3",
+    "rollup": "^4.43.0",
+    "typescript": "catalog:",
     "vite": "^7.3.8",
     "vite-tsconfig-paths": "^6.1.1"
   },
   "peerDependencies": {
     "next": "^15.0.0 || ^16.0.0",
+    "react": "^18.0.0 || ^19.0.0",
     "storybook": "workspace:^",
     "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0",
     "vite": "^6.3.0 || ^7.0.0 || ^8.0.0"

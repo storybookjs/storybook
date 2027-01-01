@@ -70,7 +70,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The PR head rather than GitHub's temporary merge commit, so the commit each result
           # records can still be looked up later.
@@ -78,10 +78,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
-          cache: 'yarn'
 
       - name: Resolve PR for the eval gate thread
         id: gate_pr
@@ -137,25 +136,36 @@ jobs:
           node agent-eval/scripts/eval-gate-thread.ts ensure
           --pr "$PR_NUMBER" --sha "$EVALUATED_HEAD_SHA" --run-url "$RUN_URL" --scope "$SCOPE_LINE"
 
+      # Loaded from the workflow commit (`$/`) because the PR head checked out above can predate the
+      # pnpm migration.
       - name: Install dependencies
-        run: yarn install --immutable
+        uses: $/.github/actions/setup-node-and-install
+        with:
+          install-code-deps: true
 
-      # agent-eval is its own Yarn project, which the root install leaves out.
+      # agent-eval is its own project, which the root install leaves out.
       - name: Install agent-eval dependencies
-        run: yarn --cwd agent-eval install --immutable
+        working-directory: agent-eval
+        run: pnpm install --frozen-lockfile
 
       # Sandbox setup compiles these again, but inside each eval's timeout, so warm the nx cache here.
       - name: Compile the Storybook packages the sandboxes install
         if: ${{ steps.conditions.outputs.storybook_latest != '1' }}
+        working-directory: agent-eval
         env:
           NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
-        run: yarn --cwd agent-eval run compile:checkout
+        run: |
+          pnpm run compile:checkout
 
       - name: Type check agent eval config
-        run: yarn --cwd agent-eval run typecheck
+        working-directory: agent-eval
+        run: |
+          pnpm run typecheck
 
       - name: Check playground route shims
-        run: yarn --cwd agent-eval run playground:check-routes
+        working-directory: agent-eval
+        run: |
+          pnpm run playground:check-routes
 
       - name: Validate Vercel credentials
         shell: bash
@@ -177,6 +187,7 @@ jobs:
 
       - name: Run all experiments
         id: run_evals
+        working-directory: agent-eval
         run: |
           for key in ANTHROPIC_API_KEY OPENAI_API_KEY; do
             if [[ -z "${!key}" ]]; then
@@ -184,7 +195,7 @@ jobs:
               exit 1
             fi
           done
-          yarn --cwd agent-eval run eval
+          pnpm run eval
         env:
           EVAL_ONLY: ${{ inputs.evals || '' }}
           EVAL_ALL: ${{ steps.conditions.outputs.all_evals }}
@@ -217,7 +228,9 @@ jobs:
         # Write analysis.json next to each run's result.json so the metrics ride
         # along in the uploaded artifact.
         continue-on-error: true
-        run: yarn --cwd agent-eval run results:analyze
+        working-directory: agent-eval
+        run: |
+          pnpm run results:analyze
 
       - name: Archive eval results
         if: ${{ always() && steps.check_results.outputs.has_result_files == 'true' }}
@@ -227,7 +240,7 @@ jobs:
 
       - name: Upload eval results
         if: ${{ always() && steps.check_results.outputs.has_result_files == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-eval-results
           path: agent-eval-results.tgz
@@ -392,7 +405,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout eval gate script
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -400,7 +413,7 @@ jobs:
             scripts/utils
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 

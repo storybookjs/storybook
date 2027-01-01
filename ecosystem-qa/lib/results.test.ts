@@ -63,10 +63,11 @@ const record = (overrides: Partial<RunResultFile> = {}): RunResultFile => ({
 const writeRun = (dir: string, result: RunResultFile = record()) =>
   write(join(dir, 'result.json'), JSON.stringify(result));
 
-const load = (resultsDir: string) => {
+const load = (resultsDir: string, build?: string) => {
   const warnings: string[] = [];
   const results = loadResults(resultsDir, {
     version: VERSION,
+    build,
     catalog: [ENTRY],
     warn: (message) => warnings.push(message),
   });
@@ -120,6 +121,43 @@ describe('loadResults', () => {
     expect(warnings).toEqual([
       expect.stringContaining(`ran the build of commit ${commit}, which proves a fix`),
     ]);
+  });
+
+  describe('of a build', () => {
+    const commit = '3435e27065c0fd8e123c0251783882de4db00c1f';
+    const ofBuild = (build: string | undefined) => ({
+      ...record(),
+      request: { ...record().request, ...(build ? { build } : {}) },
+    });
+
+    it('loads the run of that build, with the cycle branch that the run pushed', () => {
+      const runDir = artifactRun(resultsDir);
+      const branch = `qa/sb-${VERSION}-build-${commit.slice(0, 10)}/linux-claude`;
+      writeRun(runDir, ofBuild(commit));
+      write(
+        join(runDir, 'cycle.bundle'),
+        `# v2 git bundle\n-${'1'.repeat(40)} start\n${'2'.repeat(40)} refs/heads/${branch}\n\nPACK`
+      );
+
+      const { results, warnings } = load(resultsDir, commit);
+
+      expect(warnings.filter((warning) => !warning.startsWith('Dropping evidence'))).toEqual([]);
+      expect(results.map(({ result, cycle }) => [result.request.build, cycle.branch])).toEqual([
+        [commit, `${branch}-${'2'.repeat(10)}`],
+      ]);
+    });
+
+    it.each([
+      ['the run of the release', undefined],
+      ['the run of another build', 'f'.repeat(40)],
+    ])('ignores %s', (_case, build) => {
+      writeRun(artifactRun(resultsDir), ofBuild(build));
+
+      const { results, warnings } = load(resultsDir, commit);
+
+      expect(results).toEqual([]);
+      expect(warnings[0]).toMatch(/disagrees .* on build;/);
+    });
   });
 
   it('takes the repository from the catalog and the head from the bundle, not from the record', () => {

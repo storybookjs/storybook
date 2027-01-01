@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import type { CoverageOptions, TestProject, TestSpecification, Vitest } from 'vitest/node';
 
@@ -64,7 +65,8 @@ export class VitestManager {
     this.testNameSeparator = Number.parseInt(version, 10) >= 5 ? ' > ' : ' ';
 
     const storybookCoverageReporter: [string, StorybookCoverageReporterOptions] = [
-      '@storybook/addon-vitest/internal/coverage-reporter',
+      // Vitest resolves a package name from its own files, which may not see this addon.
+      fileURLToPath(import.meta.resolve('@storybook/addon-vitest/internal/coverage-reporter')),
       {
         // A function, not the manager itself: Vitest deep-clones coverage options when coverage
         // is toggled at runtime, and the reporter must reach the live manager.
@@ -193,8 +195,10 @@ export class VitestManager {
   }
 
   async restartVitest({ coverage }: { coverage: boolean }) {
-    await this.vitestRestartPromise;
-    this.vitestRestartPromise = new Promise(async (resolve, reject) => {
+    if (this.vitestRestartPromise) {
+      await this.vitestRestartPromise;
+    }
+    this.vitestRestartPromise = this.testManager.withActivity(async () => {
       try {
         await this.runningPromise;
         await this.vitest?.close();
@@ -204,14 +208,17 @@ export class VitestManager {
         // property of ModuleRunner there), whose get trap throws on any dynamic access.
         this.vitest = null;
         await this.startVitest({ coverage });
-        resolve();
-      } catch (e) {
-        reject(e);
       } finally {
         this.vitestRestartPromise = null;
       }
     });
     return this.vitestRestartPromise;
+  }
+
+  async close() {
+    await this.vitestRestartPromise?.catch(() => {});
+    await this.vitest?.cancelCurrentRun('keyboard-input').catch(() => {});
+    await this.vitest?.close();
   }
 
   async setCoverage(enabled: boolean) {
@@ -526,79 +533,84 @@ export class VitestManager {
     if (!this.vitest) {
       return;
     }
-    this.resetGlobalTestNamePattern();
 
-    const storybookProject = this.vitest!.projects.find((p) => this.isStorybookProject(p));
-    // we create synthetic TestSpecifications for the preview annotations and setup files, so that we can analyze their dependencies
-    const previewAnnotationSpecifications = this.testManager.previewAnnotations.map(
-      (previewAnnotation) => {
-        return {
-          project: storybookProject ?? this.vitest!.projects[0],
-          moduleId:
-            typeof previewAnnotation === 'string' ? previewAnnotation : previewAnnotation.absolute,
-        };
-      }
-    ) as TestSpecification[];
-    const setupFilesSpecifications = this.vitest!.projects.flatMap((project) =>
-      project.config.setupFiles.map((setupFile) => ({
-        project,
-        moduleId: setupFile,
-      }))
-    ) as TestSpecification[];
-    const syntheticGlobalTestSpecifications =
-      previewAnnotationSpecifications.concat(setupFilesSpecifications);
+    await this.testManager.withActivity(async () => {
+      this.resetGlobalTestNamePattern();
 
-    const testSpecifications = await this.getStorybookTestSpecifications();
-    const allStories = this.getStories();
+      const storybookProject = this.vitest!.projects.find((p) => this.isStorybookProject(p));
+      // we create synthetic TestSpecifications for the preview annotations and setup files, so that we can analyze their dependencies
+      const previewAnnotationSpecifications = this.testManager.previewAnnotations.map(
+        (previewAnnotation) => {
+          return {
+            project: storybookProject ?? this.vitest!.projects[0],
+            moduleId:
+              typeof previewAnnotation === 'string'
+                ? previewAnnotation
+                : previewAnnotation.absolute,
+          };
+        }
+      ) as TestSpecification[];
+      const setupFilesSpecifications = this.vitest!.projects.flatMap((project) =>
+        project.config.setupFiles.map((setupFile) => ({
+          project,
+          moduleId: setupFile,
+        }))
+      ) as TestSpecification[];
+      const syntheticGlobalTestSpecifications =
+        previewAnnotationSpecifications.concat(setupFilesSpecifications);
 
-    let affectsGlobalFiles = false;
+      const testSpecifications = await this.getStorybookTestSpecifications();
+      const allStories = this.getStories();
 
-    const affectedTestSpecifications = (
-      await Promise.all(
-        syntheticGlobalTestSpecifications
-          .concat(testSpecifications)
-          .map(async (testSpecification) => {
-            const dependencies = await this.getTestDependencies(testSpecification);
-            if (isAffectedByChange(changedFilePath, testSpecification.moduleId, dependencies)) {
-              // if the changed file path affects a preview annotation or setup file
-              // we mark global files as affected, which triggers a run of _all_ tests
-              if (syntheticGlobalTestSpecifications.includes(testSpecification)) {
-                affectsGlobalFiles = true;
+      let affectsGlobalFiles = false;
+
+      const affectedTestSpecifications = (
+        await Promise.all(
+          syntheticGlobalTestSpecifications
+            .concat(testSpecifications)
+            .map(async (testSpecification) => {
+              const dependencies = await this.getTestDependencies(testSpecification);
+              if (isAffectedByChange(changedFilePath, testSpecification.moduleId, dependencies)) {
+                // if the changed file path affects a preview annotation or setup file
+                // we mark global files as affected, which triggers a run of _all_ tests
+                if (syntheticGlobalTestSpecifications.includes(testSpecification)) {
+                  affectsGlobalFiles = true;
+                }
+                return testSpecification;
               }
-              return testSpecification;
-            }
-          })
-      )
-    ).filter(Boolean) as TestSpecification[];
+            })
+        )
+      ).filter(Boolean) as TestSpecification[];
 
-    const testSpecificationsToRun = affectsGlobalFiles
-      ? testSpecifications
-      : affectedTestSpecifications;
+      const testSpecificationsToRun = affectsGlobalFiles
+        ? testSpecifications
+        : affectedTestSpecifications;
 
-    if (!testSpecificationsToRun.length) {
-      return;
-    }
+      if (!testSpecificationsToRun.length) {
+        return;
+      }
 
-    const { filteredTestSpecifications, filteredStoryIds } = this.filterTestSpecifications(
-      testSpecificationsToRun,
-      allStories
-    );
-    await this.testManager.runTestsWithState({
-      storyIds: filteredStoryIds,
-      triggeredBy: 'watch',
-      callback: async () => {
-        this.testManager.store.setState((s) => ({
-          ...s,
-          currentRun: {
-            ...s.currentRun,
-            totalTestCount: filteredStoryIds.length,
-          },
-        }));
-        await this.vitest!.cancelCurrentRun('keyboard-input');
-        await this.runningPromise;
-        this.provideRunConfig();
-        await this.vitest!.runTestSpecifications(filteredTestSpecifications, false);
-      },
+      const { filteredTestSpecifications, filteredStoryIds } = this.filterTestSpecifications(
+        testSpecificationsToRun,
+        allStories
+      );
+      await this.testManager.runTestsWithState({
+        storyIds: filteredStoryIds,
+        triggeredBy: 'watch',
+        callback: async () => {
+          this.testManager.store.setState((s) => ({
+            ...s,
+            currentRun: {
+              ...s.currentRun,
+              totalTestCount: filteredStoryIds.length,
+            },
+          }));
+          await this.vitest!.cancelCurrentRun('keyboard-input');
+          await this.runningPromise;
+          this.provideRunConfig();
+          await this.vitest!.runTestSpecifications(filteredTestSpecifications, false);
+        },
+      });
     });
   }
 

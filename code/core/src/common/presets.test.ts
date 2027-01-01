@@ -795,6 +795,27 @@ describe('loadPreset', () => {
       ]
     `);
   });
+
+  it.each([
+    [
+      'a Windows path',
+      'C:\\project\\node_modules\\@storybook\\addon-docs',
+      '@storybook/addon-docs',
+    ],
+    ['a POSIX path', '/project/node_modules/@storybook/addon-docs', '@storybook/addon-docs'],
+    ['a relative path', './local/addons', './local/addons'],
+  ])('filters out a disabled addon referenced by %s', async (_, addon, disabledAddon) => {
+    mockedResolveUtils.safeResolveModule.mockImplementation(({ specifier }) => specifier);
+
+    const loaded = await loadPreset(
+      // @ts-expect-error (invalid use)
+      { name: '', type: 'virtual', addons: [addon, 'addon-bar'] },
+      0,
+      { build: { test: { disabledAddons: [disabledAddon] } } }
+    );
+
+    expect(loaded.map(({ name }) => name).slice(0, -1)).toEqual(['addon-bar']);
+  });
 });
 
 describe('getPresets sequential module loading', () => {

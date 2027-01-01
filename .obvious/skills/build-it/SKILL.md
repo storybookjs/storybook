@@ -16,7 +16,7 @@ Each step names the skill that does the work. Read that skill when you reach the
 
 1. **Pin the spec.** The problem to solve: an issue the user named (Linear, GitHub), a prompt, or a problem from earlier in this conversation. Write it to a spec file outside the checkout, with the decisions made so far, and give that file as the spec to the reviews in steps 4, 5 and 8: a subagent cannot read this conversation. When the spec comes from a Linear issue, set that issue to In Progress now, before any other work. Branch from `origin/next` and record the base SHA: `origin/next` moves during a session.
 
-2. **Implement.** Follow `AGENTS.md` and the guidelines it points to. Run the focused tests and `cd code && yarn fmt:write`, then commit. The reviews compare commits, so they do not see uncommitted work; commit each later fix too, and step 7 shapes the history. Done when the focused tests pass and the working tree is clean.
+2. **Implement.** Follow `AGENTS.md` and the guidelines it points to. Run the focused tests and `pnpm fmt:write` from the repository root, then commit. The reviews compare commits, so they do not see uncommitted work; commit each later fix too, and step 7 shapes the history. Done when the focused tests pass and the working tree is clean.
 
 3. **Strip the comments.** Run [`no-comments`](../no-comments/SKILL.md) on the diff since the base SHA. Its encodings are pre-approved; the unenforced constraints it reports go to step 10. Commit the result.
 
@@ -37,7 +37,7 @@ Each step names the skill that does the work. Read that skill when you reach the
      - **Performance a user notices:** a side-by-side recording with the timings or metrics on screen. It can record the UI, the terminal output, or both. This is strongly recommended.
      - **Code behaviour:** consumer code, such as a story in CSF or a call to a public API, and what it gave before and gives now, or how that code must change. Do not copy the PR's diff.
 
-     Use the tools that work on your system, for example the [`record-video`](../record-video/SKILL.md) skill or headless Playwright. Attach the media with the [`github-attachments`](../github-attachments/SKILL.md) skill when you have it. When you cannot capture something, describe the before and after in words, and say so in the hand-over.
+     Use the tools that work on your system, for example a `record-video` skill or headless Playwright. Attach the media with a `github-attachments` skill when you have one. When you cannot capture something, describe the before and after in words, and say so in the hand-over.
    - Assign the PR to the user who invoked this skill.
    - Ask Greptile for a review, as [Pull requests](../../guidelines/pull-requests.md) says.
    - Run [`second-opinion`](../second-opinion/SKILL.md) on the PR.

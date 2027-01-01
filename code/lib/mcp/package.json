@@ -1,6 +1,6 @@
 {
   "name": "@storybook/mcp",
-  "version": "11.1.0-alpha.2",
+  "version": "11.2.0-alpha.1",
   "description": "MCP server that serves knowledge about your components based on your Storybook stories and documentation",
   "keywords": [
     "mcp",
@@ -33,6 +33,7 @@
   "files": [
     "dist/**/*",
     "README.md",
+    "CHANGELOG.md",
     "*.js",
     "*.d.ts",
     "!src/**/*"
@@ -51,7 +52,7 @@
     "srvx": "^0.8.16",
     "storybook": "workspace:*",
     "tinyexec": "^1.0.2",
-    "typescript": "^6.0.3"
+    "typescript": "catalog:"
   },
   "publishConfig": {
     "access": "public"

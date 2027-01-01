@@ -5,14 +5,14 @@ import { parseArgs } from 'node:util';
 
 import Anthropic from '@anthropic-ai/sdk';
 
-import { versionLine } from './lib/cycle.ts';
+import { collectedTarget } from './lib/target.ts';
 import { listQaIssues } from './lib/github.ts';
 import { askClaude, modelGrouping, NO_KEY } from './lib/group-model.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
 import { loadFindingGroups, QA_LABEL } from './lib/proposals.ts';
 import type { Grouping } from './lib/schema.ts';
 
-const HELP = `Usage: node ecosystem-qa/group.ts --results <dir> --version <storybook version> --repo <owner/name> --out <groups.json> [--plan <file> --batch <n> [--tier <tier>]]
+const HELP = `Usage: node ecosystem-qa/group.ts --results <dir> --version <storybook version> [--build <full SHA>] --repo <owner/name> --out <groups.json> [--plan <file> --batch <n> [--tier <tier>]]
 
 Reads the results under --results the way collect.ts does, lists the issues of --repo that carry the
 internal-qa label with gh, and asks Claude which fingerprints share a root cause and which listed
@@ -28,6 +28,7 @@ const { values } = parseArgs({
   options: {
     results: { type: 'string' },
     version: { type: 'string' },
+    build: { type: 'string' },
     repo: { type: 'string' },
     out: { type: 'string' },
     plan: { type: 'string' },
@@ -45,10 +46,9 @@ if (!results || !version || !repo || !out) {
   console.error(`Missing one of --results, --version, --repo, --out.\n\n${HELP}`);
   process.exit(1);
 }
-versionLine(version);
 const scope = readPlanScope(values);
 
-const { groups } = loadFindingGroups(results, version, scope);
+const { groups } = loadFindingGroups(results, collectedTarget(version, values.build), scope);
 
 let grouping: Grouping;
 try {

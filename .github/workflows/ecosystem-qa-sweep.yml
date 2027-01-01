@@ -14,6 +14,9 @@ on:
       version:
         description: 'static: the version to upgrade to; plan: a version other than the one in the plan'
         type: string
+      build:
+        description: 'static and plan: a pkg.pr.new build to upgrade to in place of a version, by its commit SHA, short or full, or its address'
+        type: string
       engines:
         description: 'static and plan: the agent engines; plan-push runs claude'
         type: string
@@ -69,10 +72,12 @@ jobs:
   plan:
     name: Plan the matrix
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read # resolve the short commit SHA of a build to its full SHA
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       version: ${{ steps.matrix.outputs.version }}
+      build: ${{ steps.matrix.outputs.build }}
       dry: ${{ steps.matrix.outputs.dry }}
       tier: ${{ steps.matrix.outputs.tier }}
       budget_minutes: ${{ steps.matrix.outputs.budget_minutes }}
@@ -90,23 +95,21 @@ jobs:
       docker_runner: ${{ steps.matrix.outputs.docker_runner }}
     steps:
       - name: Checkout
-        if: ${{ inputs.from_runs == '' || inputs.kind != 'static' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: ${{ inputs.from_runs == '' || inputs.kind != 'static' || inputs.build != '' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        if: ${{ inputs.from_runs == '' || inputs.kind != 'static' }}
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        if: ${{ inputs.from_runs == '' || inputs.kind != 'static' || inputs.build != '' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        if: ${{ inputs.from_runs == '' || inputs.kind != 'static' }}
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        if: ${{ inputs.from_runs == '' || inputs.kind != 'static' || inputs.build != '' }}
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Build the repo x os x engine matrix
         id: matrix
@@ -114,6 +117,8 @@ jobs:
           QA_KIND: ${{ inputs.kind }}
           QA_REPO: ${{ inputs.repo }}
           QA_VERSION: ${{ inputs.version }}
+          QA_BUILD: ${{ inputs.build }}
+          GH_TOKEN: ${{ github.token }}
           QA_ENGINES: ${{ inputs.engines }}
           QA_OS: ${{ inputs.os }}
           QA_TIER: ${{ inputs.tier }}
@@ -130,6 +135,16 @@ jobs:
         run: |
           plan=''
           skip=false
+          build=''
+          if [[ -n "$QA_BUILD" ]]; then
+            if [[ "$QA_KIND" == plan-push || -n "$QA_VERSION" ]]; then
+              echo "::error::build goes with a static or plan sweep, without a version: a build carries its own version"
+              exit 1
+            fi
+            resolved="$(node ecosystem-qa/build.ts "$QA_BUILD")"
+            build="$(sed -n 's/^build=//p' <<<"$resolved")"
+            QA_VERSION="$(sed -n 's/^version=//p' <<<"$resolved")"
+          fi
           if [[ "$QA_KIND" == plan-push ]]; then
             QA_ENGINES=claude
             QA_DRY=true
@@ -167,7 +182,7 @@ jobs:
             echo "::error::kind '$QA_KIND' is not static, plan or plan-push"
             exit 1
           elif [[ -z "$QA_VERSION" ]]; then
-            echo "::error::a static sweep needs a version"
+            echo "::error::a static sweep needs a version or a build"
             exit 1
           fi
           if [[ -n "$QA_VERSION" && ! "$QA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
@@ -227,6 +242,7 @@ jobs:
           fi
           {
             echo "$outputs"
+            echo "build=$build"
             echo "dry=$QA_DRY"
             echo "tier=$tier"
             echo "budget_minutes=$QA_BUDGET_MINUTES"
@@ -266,20 +282,18 @@ jobs:
       discussions: write # create the manual QA discussion
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Create the discussion unless the plan has one
         env:
@@ -305,7 +319,7 @@ jobs:
       image: ${{ steps.image.outputs.image }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -347,6 +361,7 @@ jobs:
     env:
       QA_REPO: ${{ matrix.repo }}
       QA_VERSION: ${{ needs.plan.outputs.version }}
+      QA_BUILD: ${{ needs.plan.outputs.build }}
       QA_ENGINE: ${{ matrix.engine }}
       QA_OS: ${{ matrix.os }}
       QA_SANDBOX: ${{ matrix.sandbox }}
@@ -363,20 +378,23 @@ jobs:
       # runs out of memory hands over no result at all. It still does so with its file monitoring
       # switched off.
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
+
+      # Without the image, the project under test gets its pinned Yarn from Corepack on the host.
+      - name: Enable Corepack's Yarn on the host
+        if: ${{ matrix.sandbox == 'none' }}
+        run: corepack enable yarn
 
       # A node_modules tree under the Sandcastle worktree exceeds Windows' 260-character path
       # limit, and git refuses to remove the worktree without this.
@@ -436,12 +454,13 @@ jobs:
           CODEX_API_KEY: ${{ matrix.engine == 'codex' && secrets.ECOSYSTEM_QA_OPENAI_API_KEY || '' }}
         run: |
           args=(
-            --repo "$QA_REPO" --version "$QA_VERSION" --engine "$QA_ENGINE"
+            --repo "$QA_REPO" --engine "$QA_ENGINE"
             --sandbox "$QA_SANDBOX" --out "$QA_RUN_DIR"
             --clone-dir "$RUNNER_TEMP/qa-work/$QA_REPO" --tier "$QA_TIER"
             ${QA_BUDGET_MINUTES:+--budget-minutes "$QA_BUDGET_MINUTES"}
             ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --part "$QA_PART"}
           )
+          if [[ -n "$QA_BUILD" ]]; then args+=(--build "$QA_BUILD"); else args+=(--version "$QA_VERSION"); fi
           if [[ -n "$QA_PROXIED_KEY" ]]; then
             key="$QA_PROXIED_KEY"
             unset QA_PROXIED_KEY
@@ -481,7 +500,7 @@ jobs:
 
       - name: Upload the run result
         if: ${{ always() && steps.redact.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-result-${{ matrix.repo }}-${{ matrix.os }}-${{ matrix.engine }}${{ matrix.part && format('-part-{0}', matrix.part) || '' }}
           path: ecosystem-qa/results/
@@ -511,6 +530,7 @@ jobs:
     environment: ecosystem-qa
     env:
       QA_VERSION: ${{ needs.plan.outputs.version }}
+      QA_BUILD: ${{ needs.plan.outputs.build }}
       QA_PLAN: ${{ needs.plan.outputs.plan }}
       QA_BATCH: ${{ needs.plan.outputs.batch }}
       # Earlier results are uploaded again as the artifact of the same name, so the filing jobs find
@@ -518,24 +538,22 @@ jobs:
       QA_RESULTS: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Download the run results
         if: ${{ needs.plan.outputs.from_runs == '' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: qa-result-*
           path: ecosystem-qa/results
@@ -547,7 +565,7 @@ jobs:
         env:
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
         run: >-
-          node ecosystem-qa/missing-runs.ts --results "$QA_RESULTS" --version "$QA_VERSION"
+          node ecosystem-qa/missing-runs.ts --results "$QA_RESULTS" --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"}
           --planned "$QA_PLANNED" ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
 
       - name: Fetch the results of earlier runs
@@ -564,7 +582,7 @@ jobs:
 
       - name: Upload the results of earlier runs for the filing jobs
         if: ${{ needs.plan.outputs.from_runs != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-earlier-results
           path: ecosystem-qa/results/qa-earlier-results/
@@ -582,7 +600,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: >-
-          node ecosystem-qa/group.ts --results "$QA_RESULTS" --version "$QA_VERSION"
+          node ecosystem-qa/group.ts --results "$QA_RESULTS" --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"}
           --repo "$GITHUB_REPOSITORY" --out ecosystem-qa/groups.json
           ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
 
@@ -591,12 +609,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QA_UNREVIEWED: ${{ needs.plan.outputs.groups == '' && needs.plan.outputs.dry == 'false' && 'true' || '' }}
         run: >-
-          node ecosystem-qa/collect.ts --results "$QA_RESULTS" --version "$QA_VERSION"
+          node ecosystem-qa/collect.ts --results "$QA_RESULTS" --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"}
           --out ecosystem-qa/proposals.json --repo "$GITHUB_REPOSITORY" --groups ecosystem-qa/groups.json
           ${QA_UNREVIEWED:+--unreviewed-grouping} ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
 
       - name: Upload the proposals
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-proposals
           path: |
@@ -615,38 +633,45 @@ jobs:
       issues: read # list the internal-qa issues
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
-      - name: Download the run results and proposals
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      # download-artifact extracts a single match directly into the destination. Match the
+      # same results as collect so the evidence paths in proposals still resolve.
+      - name: Download the run results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: qa-*
-          path: ecosystem-qa/results
+          pattern: ${{ needs.plan.outputs.from_runs != '' && 'qa-earlier-results' || 'qa-result-*' }}
+          path: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
+
+      - name: Download the proposals
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qa-proposals
+          path: ecosystem-qa/results/qa-proposals
 
       - name: Write proposals to the Step Summary
         env:
           GH_TOKEN: ${{ github.token }}
           QA_VERSION: ${{ needs.plan.outputs.version }}
+          QA_BUILD: ${{ needs.plan.outputs.build }}
           QA_FROM_RUNS: ${{ needs.plan.outputs.from_runs }}
           QA_PLAN: ${{ needs.plan.outputs.plan }}
           QA_BATCH: ${{ needs.plan.outputs.batch }}
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
-          --repo "$GITHUB_REPOSITORY" --dry --version "$QA_VERSION" --from-runs "$QA_FROM_RUNS"
+          --repo "$GITHUB_REPOSITORY" --dry --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"} --from-runs "$QA_FROM_RUNS"
           --run-id "$GITHUB_RUN_ID" --groups ecosystem-qa/results/qa-proposals/groups.json
           ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --planned "$QA_PLANNED"}
 
@@ -671,26 +696,30 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
-      - name: Download the run results and proposals
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Download the run results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: qa-*
-          path: ecosystem-qa/results
+          pattern: ${{ needs.plan.outputs.from_runs != '' && 'qa-earlier-results' || 'qa-result-*' }}
+          path: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
+
+      - name: Download the proposals
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qa-proposals
+          path: ecosystem-qa/results/qa-proposals
 
       - name: List the catalog repos to push to, per org
         id: catalog-repos
@@ -700,7 +729,7 @@ jobs:
         id: storybookjs-push-token
         # Without repositories, the token would cover every repo of the installation
         if: steps.catalog-repos.outputs.storybookjs != ''
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
           private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
@@ -714,7 +743,7 @@ jobs:
         id: storybook-tmp-push-token
         # Without repositories, the token would cover every repo of the installation
         if: steps.catalog-repos.outputs.storybook-tmp != ''
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
           private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
@@ -742,6 +771,7 @@ jobs:
           QA_PLAN: ${{ needs.plan.outputs.plan }}
           QA_BATCH: ${{ needs.plan.outputs.batch }}
           QA_VERSION: ${{ needs.plan.outputs.version }}
+          QA_BUILD: ${{ needs.plan.outputs.build }}
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
           QA_FROM_RUNS: ${{ needs.plan.outputs.from_runs }}
           QA_CAP_USD: ${{ vars.ECOSYSTEM_QA_CYCLE_CAP_USD }}
@@ -749,7 +779,7 @@ jobs:
         run: >-
           node ecosystem-qa/track.ts --results "$QA_RESULTS"
           --proposals ecosystem-qa/results/qa-proposals/proposals.json
-          --plan "$QA_PLAN" --batch "$QA_BATCH" --version "$QA_VERSION" --planned "$QA_PLANNED"
+          --plan "$QA_PLAN" --batch "$QA_BATCH" --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"} --planned "$QA_PLANNED"
           --runs "${QA_FROM_RUNS:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY"
           ${QA_CAP_USD:+--cap-usd "$QA_CAP_USD"} --filing "$QA_FILING" --filed "$RUNNER_TEMP/filed.json"
           --no-chain
@@ -774,20 +804,18 @@ jobs:
       discussions: write # write the tracking discussion and the comment of the batch
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Say in the tracking discussion that the chain of the plan ended
         if: ${{ needs.plan.outputs.ended != '' }}
@@ -801,12 +829,19 @@ jobs:
           node ecosystem-qa/track.ts --ended "$QA_ENDED" --plan "$QA_PLAN" --batch "$QA_BATCH"
           --hash "$QA_PLAN_HASH" --runs "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
-      - name: Download the run results and proposals
+      - name: Download the run results
         if: ${{ needs.plan.outputs.ended == '' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: qa-*
-          path: ecosystem-qa/results
+          pattern: ${{ needs.plan.outputs.from_runs != '' && 'qa-earlier-results' || 'qa-result-*' }}
+          path: ${{ needs.plan.outputs.from_runs != '' && 'ecosystem-qa/results/qa-earlier-results' || 'ecosystem-qa/results' }}
+
+      - name: Download the proposals
+        if: ${{ needs.plan.outputs.ended == '' && needs.collect.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qa-proposals
+          path: ecosystem-qa/results/qa-proposals
 
       - name: Report the batch and start the next one
         if: ${{ needs.plan.outputs.ended == '' }}
@@ -816,6 +851,7 @@ jobs:
           QA_PLAN: ${{ needs.plan.outputs.plan }}
           QA_BATCH: ${{ needs.plan.outputs.batch }}
           QA_VERSION: ${{ needs.plan.outputs.version }}
+          QA_BUILD: ${{ needs.plan.outputs.build }}
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
           QA_FROM_RUNS: ${{ needs.plan.outputs.from_runs }}
           QA_DRY: ${{ needs.plan.outputs.dry }}
@@ -829,6 +865,7 @@ jobs:
             --plan "$QA_PLAN" --batch "$QA_BATCH" --version "$QA_VERSION" --planned "$QA_PLANNED"
             --runs "${QA_FROM_RUNS:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY"
           )
+          if [[ -n "$QA_BUILD" ]]; then args+=(--build "$QA_BUILD"); fi
           if [[ -n "$QA_CAP_USD" ]]; then args+=(--cap-usd "$QA_CAP_USD"); fi
           if [[ -n "$QA_BUDGET_MINUTES" ]]; then args+=(--budget-minutes "$QA_BUDGET_MINUTES"); fi
           if [[ "$QA_DRY" == true ]]; then args+=(--filing dry); else args+=(--filing pending); fi

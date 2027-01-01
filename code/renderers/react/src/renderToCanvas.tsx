@@ -20,17 +20,25 @@ class ErrorBoundary extends ReactComponent<{
   }
 
   componentDidMount() {
-    const { hasError } = this.state;
-    const { showMain } = this.props;
-    if (!hasError) {
-      showMain();
-    }
+    this.showMainUnlessErrored();
+  }
+
+  componentDidUpdate() {
+    this.showMainUnlessErrored();
   }
 
   componentDidCatch(err: Error) {
     const { showException } = this.props;
     // message partially duplicates stack, strip it
     showException(err);
+  }
+
+  showMainUnlessErrored() {
+    const { hasError } = this.state;
+    const { showMain } = this.props;
+    if (!hasError) {
+      showMain();
+    }
   }
 
   render() {
@@ -46,9 +54,11 @@ const Wrapper = FRAMEWORK_OPTIONS?.strictMode ? StrictMode : Fragment;
 const actQueue: (() => Promise<void>)[] = [];
 let isActing = false;
 
-// Tracks how many times each canvas element was force-remounted, so the story subtree below
-// can be given a fresh key per remount (see the forceRemount comment in renderToCanvas).
-const remountCounts = new WeakMap<ReactRenderer['canvasElement'], number>();
+// Part of the story subtree's React key, so a new one replaces the subtree (see renderToCanvas).
+const storyKeys = new WeakMap<ReactRenderer['canvasElement'], number>();
+
+const renewStoryKey = (canvasElement: ReactRenderer['canvasElement']) =>
+  storyKeys.set(canvasElement, (storyKeys.get(canvasElement) ?? 0) + 1);
 
 const processActQueue = async () => {
   if (isActing || actQueue.length === 0) {
@@ -91,7 +101,7 @@ export async function renderToCanvas(
       // still the way to guarantee fresh component instances.
       unmountElement(canvasElement);
     } else {
-      remountCounts.set(canvasElement, (remountCounts.get(canvasElement) ?? 0) + 1);
+      renewStoryKey(canvasElement);
     }
   }
 
@@ -99,9 +109,13 @@ export async function renderToCanvas(
     <Story {...storyContext} />
   ) : (
     <ErrorBoundary
-      key={`${storyContext.id}-${remountCounts.get(canvasElement) ?? 0}`}
+      key={`${storyContext.id}-${storyKeys.get(canvasElement) ?? 0}`}
       showMain={showMain}
-      showException={showException}
+      showException={(err) => {
+        // An ErrorBoundary that caught an error renders nothing until it is replaced.
+        renewStoryKey(canvasElement);
+        showException(err);
+      }}
     >
       <Story {...storyContext} />
     </ErrorBoundary>

@@ -23,6 +23,10 @@ on:
         description: 'Storybook version to upgrade to (empty: the version of the plan)'
         type: string
         default: ''
+      build:
+        description: 'A pkg.pr.new build on the line of the plan to upgrade to in place of a version: its commit SHA, short or full, or its address, such as https://pkg.pr.new/storybook@f9e865b'
+        type: string
+        default: ''
       engines:
         description: 'Agent engines to run'
         type: choice
@@ -78,6 +82,7 @@ jobs:
       # boolean inputs a value there.
       chain: ${{ github.event_name == 'push' || inputs.chain }}
       version: ${{ inputs.version }}
+      build: ${{ inputs.build }}
       engines: ${{ inputs.engines }}
       budget_minutes: ${{ inputs.budget_minutes }}
       dry: ${{ github.event_name == 'push' || inputs.dry }}

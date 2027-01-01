@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
@@ -23,6 +24,7 @@ import {
   getExternal,
 } from './entry-utils.ts';
 import { cjsRequirePlugin } from './cjs-require-plugin.ts';
+import { esbuildHoistedModulePaths, rolldownHoistedModulePaths } from './hoisted-module-paths.ts';
 import { tiePreviewRuntimeSetup } from './preview-runtime-entry.ts';
 
 // repo root/bench/esbuild-metafiles/core
@@ -139,6 +141,7 @@ function metafileWriterPlugin(entryType: EntryType, outputDir: string): esbuild.
 export async function generateBundle({
   cwd,
   entry,
+  name,
   isWatch,
 }: {
   cwd: string;
@@ -182,6 +185,8 @@ export async function generateBundle({
     },
     plugins: [
       rawPlugin(),
+      // Before `postbuild`, which may read the output.
+      esbuildHoistedModulePaths,
       {
         name: 'postbuild',
         setup(build) {
@@ -268,6 +273,7 @@ export async function generateBundle({
       plugins: [
         rolldownNoDynamicRequireGuard,
         ...(useGlobals ? [rolldownGlobalExternalsPlugin()] : []),
+        rolldownHoistedModulePaths,
       ],
       resolve: {
         alias,
@@ -301,7 +307,8 @@ export async function generateBundle({
   const contexts: Array<ReturnType<typeof esbuild.context>> = [];
 
   if (entries.node) {
-    const uid = Math.random().toString(36).substring(2, 15);
+    // Keep the alias unique per package so bundling one package into another cannot collide.
+    const uid = createHash('sha256').update(name).digest('hex').slice(0, 12);
     contexts.push(
       esbuild.context({
         ...sharedOptions,

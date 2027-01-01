@@ -24,7 +24,7 @@
     "@storybook/mcp": "file:../../code/lib/mcp",
     "@storybook/react": "file:../../code/renderers/react",
     "@storybook/react-vite": "file:../../code/frameworks/react-vite",
-    "playwright": "1.58.2",
+    "playwright": "1.66.1",
     "storybook": "file:../../code/core"
   },
   "devDependencies": {
@@ -38,12 +38,15 @@
     "@types/react-dom": "^18.2.21",
     "@vitejs/plugin-react": "^5.1.1",
     "@vitest/browser-playwright": "4.0.6",
-    "playwright": "1.58.2",
+    "playwright": "1.66.1",
     "react": "^18.2.0",
+    "react-docgen": "^8.0.2",
     "react-dom": "^18.2.0",
     "storybook": "^10.0.0",
     "tinyexec": "^1.0.2",
+    "typescript": "^6.0.3",
     "vite": "7.3.8",
     "vitest": "4.0.6"
-  }
+  },
+  "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a"
 }

@@ -2,9 +2,7 @@ import {
   type JsPackageManager,
   effects,
   RENDERERS_WITH_TYPESCRIPT_DOCGEN,
-  REACT_DOCGEN_FALLBACK_RANGE,
   getTypeScriptUpgradeForDocgen,
-  isTypeScript71Stable,
   isTypeScriptUsableForDocgen,
   isCI,
   recommendedTypeScriptDocgenApis,
@@ -69,13 +67,16 @@ export class TypeScriptDependencyCommand {
     }
     if (upgrade) {
       packageManager.upgradeDeclaredDependency(upgrade.to, upgrade.from);
+      logger.info(
+        `Changed the typescript dependency from ${upgrade.from} to ${upgrade.to.replace(/^typescript@/, '')}, so Storybook can read your component types.`
+      );
     }
     if (needsSvelteContentMapper(renderer, added ?? upgrade?.to)) {
       dependencyCollector.addDevDependencies([SVELTE_CONTENT_MAPPER_DEPENDENCY]);
       await this.setUpSvelteContentMapper(packageManager);
     }
     if (result === 'without-compiler-api') {
-      await this.warnTypeScriptWithoutCompilerApi(packageManager, renderer, dependencyCollector);
+      await this.warnTypeScriptWithoutCompilerApi(packageManager, renderer);
     }
     if (result !== 'not-needed') {
       await this.telemetryService.trackTypeScriptDependency(result);
@@ -136,18 +137,15 @@ export class TypeScriptDependencyCommand {
 
   private async warnTypeScriptWithoutCompilerApi(
     packageManager: JsPackageManager,
-    renderer: SupportedRenderer,
-    dependencyCollector: DependencyCollector
+    renderer: SupportedRenderer
   ) {
-    let builderDocgenFallback;
-    if (renderer === SupportedRenderer.REACT) {
-      let installed = packageManager.isDependencyInstalled('react-docgen');
-      if (!installed && !isTypeScript71Stable()) {
-        dependencyCollector.addDevDependencies([`react-docgen@${REACT_DOCGEN_FALLBACK_RANGE}`]);
-        installed = true;
-      }
-      builderDocgenFallback = { packageName: 'react-docgen', installed };
-    }
+    const builderDocgenFallback =
+      renderer === SupportedRenderer.REACT
+        ? {
+            packageName: 'react-docgen',
+            installed: packageManager.isDependencyInstalled('react-docgen'),
+          }
+        : undefined;
     const version = (await this.getTypeScriptVersion(packageManager)) ?? '';
     logger.warn(
       new TypeScriptWithoutCompilerApiError({

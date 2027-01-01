@@ -80,11 +80,6 @@ export type Template = {
    */
   inDevelopment?: boolean;
   /**
-   * Some sandboxes have partial or total incompatibilities when running with linked dependencies.
-   * Set this flag to use --no-link by default (but still support --link for local testing).
-   */
-  preferNoLink?: boolean;
-  /**
    * Some sandboxes might need extra modifications in the initialized Storybook, such as extend
    * main.js, for setting specific feature flags.
    */
@@ -117,7 +112,7 @@ export type Template = {
     ensureMinNodeVersion?: boolean;
   };
   /**
-   * Package names or glob patterns exempted from the sandbox `npmMinimalAgeGate`,
+   * Package names or glob patterns exempted from the sandbox `minimumReleaseAge`,
    * for templates that deliberately track a prerelease line. The gate still
    * applies to every other dependency, so only the packages named here can be
    * installed fresh.
@@ -462,8 +457,6 @@ export const baseTemplates = {
       renderer: '@storybook-astro/renderer',
       builder: '@storybook/builder-vite',
     },
-    // TODO: remove `inDevelopment` once the nightly sandbox generation has published this template.
-    inDevelopment: true,
     // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
     // and its releases are often younger than the age gate.
     minAgeGateExemptions: ['@storybook-astro/*'],
@@ -643,8 +636,7 @@ export const baseTemplates = {
   'angular-cli/default-ts': {
     name: 'Angular CLI Latest (Webpack | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
-    preferNoLink: true,
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms and @angular/animations. Match
       // the `^22` major `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -666,7 +658,7 @@ export const baseTemplates = {
   'angular-vite/21-ts': {
     name: 'Angular CLI v21 (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // Match the `^21.2.0` range `ng new` uses for the other @angular packages so every
       // @angular/* resolves to the same patch. An exact pin would leave forms a patch behind core.
@@ -689,7 +681,7 @@ export const baseTemplates = {
   'angular-vite/default-ts': {
     name: 'Angular CLI Latest (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms. Match the `^22` major
       // `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -777,7 +769,6 @@ export const baseTemplates = {
   'preact-vite/default-ts': {
     name: 'Preact Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -795,7 +786,6 @@ export const baseTemplates = {
   'preact-vite/10-ts': {
     name: 'Preact v10 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -921,7 +911,8 @@ const internalTemplates = {
   },
   'internal/server-webpack5': {
     name: 'Server Webpack5',
-    script: 'yarn init -y && echo "module.exports = {}" > webpack.config.js',
+    script:
+      'echo \'{ "name": "before-storybook" }\' > package.json && echo "module.exports = {}" > webpack.config.js',
     expected: {
       framework: '@storybook/server-webpack5',
       renderer: '@storybook/server',
@@ -1012,10 +1003,6 @@ const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
 const svelteVite = baseTemplates['svelte-vite/default-ts'];
 
-// The sandboxes' age gate holds back TypeScript 7.1.2 until 24 December 2026, and `^7.1` matches no
-// earlier release, so they install the release candidate until then.
-const TYPESCRIPT_7_1 = '7.1.1-rc';
-
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1023,7 +1010,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        `typescript@${TYPESCRIPT_7_1}`,
+        'typescript@^7.1',
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1043,11 +1030,10 @@ const typeScript7Templates = {
     name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
     modifications: {
       ...angularVite.modifications,
-      // Angular's compiler needs TypeScript 6, so `typescript` stays on 6 and TypeScript 7.1 is
-      // installed beside it, as the TypeScript docs page tells Angular projects to do.
+      // Angular's compiler needs TypeScript 6.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        `@typescript/native@npm:typescript@${TYPESCRIPT_7_1}`,
+        '@typescript/native@npm:typescript@^7.1',
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,
@@ -1069,7 +1055,7 @@ const typeScript7Templates = {
     modifications: {
       ...svelteVite.modifications,
       storiesVariant: 'svelte-vite-default-ts',
-      extraDevDependencies: [`typescript@${TYPESCRIPT_7_1}`, '@sveltejs/ts-content-mapper@^0.2.0'],
+      extraDevDependencies: ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
       tsconfigs: {
         'tsconfig.app.json': (tsconfig) => ({
           ...tsconfig,
@@ -1082,8 +1068,6 @@ const typeScript7Templates = {
         features: { ...svelteVite.modifications.mainConfig.features, docgenServer: true },
       },
     },
-    // Published on 11 December 2026, with the version of `svelte2tsx` that the mapper needs.
-    minAgeGateExemptions: ['@sveltejs/ts-content-mapper', '@sveltejs/load-config', 'svelte2tsx'],
     skipTasks: [...svelteVite.skipTasks, 'chromatic'],
     inDevelopment: true,
     isInternal: true,

@@ -221,6 +221,33 @@ const resultFiles = (result: ReturnType<typeof loaded>, prefix: string) => ({
 });
 
 describe('fetchIssue', () => {
+  it('runs a filed issue of a build again on that build', () => {
+    const commit = '3435e27065c0fd8e123c0251783882de4db00c1f';
+    const run = loaded('linux', 'claude', [finding()]);
+    const result = {
+      ...run,
+      result: { ...run.result, request: { ...run.result.request, build: commit } },
+    };
+    serve({
+      issue: { body: filedBody(result) },
+      runs: {
+        1: [
+          {
+            name: 'qa-result-mealdrop-linux-claude',
+            files: resultFiles(result, 'mealdrop/linux/claude'),
+          },
+        ],
+      },
+      assets: { 'dev.log': 'the dev log' },
+    });
+
+    const printed = lines();
+
+    expect(printed).toContain(
+      `  run again     node ecosystem-qa/run.ts --repo mealdrop --build ${commit} --engine claude --model claude-sonnet-5-5 --effort medium --sandbox docker --tier must --out /out/before --clone-dir /out/before-clone`
+    );
+  });
+
   it('names the fork ref of a filed issue and downloads its result and evidence', () => {
     const result = loaded('linux', 'claude', [finding()]);
     serve({

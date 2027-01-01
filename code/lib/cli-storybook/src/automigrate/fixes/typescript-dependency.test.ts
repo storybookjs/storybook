@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,14 +28,6 @@ const packageManagerWith = (dependencies: Record<string, string>, projectDir = '
   }) as unknown as JsPackageManager;
 
 const upgrade = { beforeVersion: '10.3.0', storybookVersion: '11.0.0' };
-
-beforeEach(() => {
-  vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'true');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const check = (framework: string, packageManager: JsPackageManager, versions = upgrade) =>
   checkFix(typescriptDependency, {
@@ -252,6 +244,67 @@ describe('typescript-compiler-api', () => {
   it('stays quiet for a renderer without TypeScript docgen', async () => {
     await expect(checkTs('@storybook/preact-vite', { typescript: '^7.0.2' })).resolves.toBeNull();
   });
+
+  it('prefers the TypeScript version resolved from configDir over the declared specifier', async () => {
+    vi.mocked(readTypeScriptPackageForDocgen).mockReturnValueOnce({
+      version: '6.0.2',
+      packageDir: '/project/node_modules/typescript',
+    });
+
+    await expect(
+      checkFix(typescriptCompilerApi, {
+        mainConfig: { framework: '@storybook/vue3-vite' } as StorybookConfigRaw,
+        packageManager: packageManagerWith({ typescript: '^7.0.2' }),
+        configDir: '/project/.storybook',
+        ...upgrade,
+      } as CheckOptions)
+    ).resolves.toBeNull();
+    expect(readTypeScriptPackageForDocgen).toHaveBeenCalledWith({
+      specifier: 'typescript',
+      configDir: '/project/.storybook',
+    });
+  });
+
+  it('falls back to the declared specifier when TypeScript cannot be resolved from configDir', async () => {
+    vi.mocked(readTypeScriptPackageForDocgen).mockImplementationOnce(() => {
+      throw new Error('Cannot find module');
+    });
+
+    await expect(
+      checkFix(typescriptCompilerApi, {
+        mainConfig: { framework: '@storybook/vue3-vite' } as StorybookConfigRaw,
+        packageManager: packageManagerWith({ typescript: '^7.0.2' }),
+        configDir: '/project/.storybook',
+        ...upgrade,
+      } as CheckOptions)
+    ).resolves.toEqual({ version: '7.0.2' });
+  });
+
+  it('resolves TypeScript from a relative configDir without mocking the resolver', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'storybook-rel-ts-'));
+    const previousCwd = process.cwd();
+    try {
+      mkdirSync(join(projectDir, '.storybook'), { recursive: true });
+      mkdirSync(join(projectDir, 'node_modules/typescript'), { recursive: true });
+      writeFileSync(
+        join(projectDir, 'node_modules/typescript/package.json'),
+        JSON.stringify({ name: 'typescript', version: '6.0.2' })
+      );
+      process.chdir(projectDir);
+
+      await expect(
+        checkFix(typescriptCompilerApi, {
+          mainConfig: { framework: '@storybook/vue3-vite' } as StorybookConfigRaw,
+          packageManager: packageManagerWith({ typescript: '^7.0.2' }, projectDir),
+          configDir: '.storybook',
+          ...upgrade,
+        } as CheckOptions)
+      ).resolves.toBeNull();
+    } finally {
+      process.chdir(previousCwd);
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('when the main config sets typescript.docgenSpecifier', () => {
@@ -285,45 +338,6 @@ describe('when the main config sets typescript.docgenSpecifier', () => {
       await expect(checkWithSpecifier(typescriptCompilerApi, framework)).resolves.toBeNull();
     }
   );
-});
-
-describe('before TypeScript 7.1 is stable', () => {
-  beforeEach(() => {
-    vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'false');
-  });
-
-  const checkFixWith = <Result>(
-    fix: Fix<Result>,
-    framework: string,
-    dependencies: Record<string, string>
-  ) =>
-    checkFix(fix, {
-      mainConfig: { framework } as StorybookConfigRaw,
-      packageManager: packageManagerWith(dependencies),
-      ...upgrade,
-    } as CheckOptions);
-
-  it('adds typescript@^6 to a React project without TypeScript', async () => {
-    await expect(checkFixWith(typescriptDependency, '@storybook/react-vite', {})).resolves.toEqual({
-      dependency: 'typescript@^6',
-    });
-  });
-
-  it('does not offer TypeScript 7.1, which installs nothing yet', async () => {
-    await expect(
-      checkFixWith(typescriptNativeApi, '@storybook/react-vite', { typescript: '~7.0.2' })
-    ).resolves.toBeNull();
-  });
-
-  it('notifies a React project on TypeScript 7.0 with the side-by-side setup', async () => {
-    const result = await checkFixWith(typescriptCompilerApi, '@storybook/react-vite', {
-      typescript: '~7.0.2',
-    });
-
-    expect(typescriptCompilerApi.prompt(result!)).toContain(
-      '"typescript": "npm:@typescript/typescript6@^6.0.2"'
-    );
-  });
 });
 
 describe('setting up the Svelte content mapper', () => {

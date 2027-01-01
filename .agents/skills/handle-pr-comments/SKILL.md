@@ -21,7 +21,7 @@ Evaluate review comments on the PR (from the current branch, or a PR number/URL 
 
 - Handle real-user comments before addressing AI agents' (Copilot, CodeRabbit).
 - Group duplicate comments; when the same/similar issue is mentioned multiple times, handle them all at once.
-- Make a separate commit for each change.
+- Follow the [`pr` skill](../pr/SKILL.md) "Commit history" rule: fold fixes into the owning commits until the first human review by someone other than the author; after that, add a separate commit for each human-feedback fix.
 
 ## Bot comments
 

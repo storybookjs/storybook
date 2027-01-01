@@ -74,7 +74,6 @@ const run = async ({
 };
 
 beforeEach(() => {
-  vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'true');
   vi.mocked(prompt.confirm).mockResolvedValue(true);
   vi.mocked(logger.warn).mockImplementation(() => {});
   vi.mocked(logger.info).mockImplementation(() => {});
@@ -82,7 +81,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
-  vi.unstubAllEnvs();
 });
 
 describe('TypeScriptDependencyCommand', () => {
@@ -265,11 +263,14 @@ describe('TypeScriptDependencyCommand', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('upgrades without asking when the terminal is not interactive', async () => {
+  it('upgrades without asking when the terminal is not interactive, and says so', async () => {
     const { result } = await run({ typescriptVersion: '7.0.2', interactive: false });
 
     expect(prompt.confirm).not.toHaveBeenCalled();
     expect(result).toBe('upgraded');
+    expect(logger.info).toHaveBeenCalledWith(
+      'Changed the typescript dependency from 7.0.2 to ^7.1, so Storybook can read your component types.'
+    );
   });
 
   describe('when the user declines the TypeScript 7.1 upgrade', () => {
@@ -367,49 +368,5 @@ describe('TypeScriptDependencyCommand', () => {
     expect(prompt.confirm).not.toHaveBeenCalled();
     expect(result).toBe('not-needed');
     expect(devDependencies).toEqual([]);
-  });
-
-  describe('before TypeScript 7.1 is stable', () => {
-    beforeEach(() => {
-      vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'false');
-    });
-
-    it('adds typescript@^6 to a React project without TypeScript', async () => {
-      const { devDependencies } = await run();
-
-      expect(devDependencies).toEqual(['typescript@^6']);
-    });
-
-    it('adds typescript@^6 to a Svelte project, without the Svelte content mapper', async () => {
-      const { devDependencies } = await run({
-        framework: SupportedFramework.SVELTEKIT,
-        renderer: SupportedRenderer.SVELTE,
-      });
-
-      expect(devDependencies).toEqual(['typescript@^6']);
-    });
-
-    it('adds react-docgen to a React project on TypeScript 7.0', async () => {
-      const { result, devDependencies } = await run({ typescriptVersion: '7.0.2' });
-
-      expect(prompt.confirm).not.toHaveBeenCalled();
-      expect(result).toBe('without-compiler-api');
-      expect(devDependencies).toEqual(['react-docgen@^8.0.2']);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('"typescript": "npm:@typescript/typescript6@^6.0.2"')
-      );
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('falls back to the deprecated builder docgen with `react-docgen`')
-      );
-    });
-
-    it('leaves a react-docgen the project already declares alone', async () => {
-      const { devDependencies } = await run({
-        typescriptVersion: '7.0.2',
-        reactDocgenInstalled: true,
-      });
-
-      expect(devDependencies).toEqual([]);
-    });
   });
 });

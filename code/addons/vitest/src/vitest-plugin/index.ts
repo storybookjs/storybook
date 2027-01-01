@@ -52,6 +52,7 @@ import {
   STORYBOOK_CORE_RENDER_ANALYSIS_PROVIDE_KEY,
   STORYBOOK_TEST_FEATURES_PROVIDE_KEY,
   STORYBOOK_TEST_INITIAL_GLOBALS_PROVIDE_KEY,
+  getVitestProjectName,
 } from '../constants.ts';
 import type { InternalOptions, UserOptions } from './types.ts';
 import { AgentTelemetryReporter } from './agent-telemetry-reporter.ts';
@@ -652,15 +653,20 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   // to find the right project to run, thus we override
   // with a unique identifier using the path to the config dir
   if (isVitestStorybook) {
-    const projectName = `storybook:${normalize(finalOptions.configDir)}`;
+    const configDir = normalize(finalOptions.configDir);
     plugins.push({
       name: 'storybook:workspace-name-override',
       config: {
         order: 'pre',
-        handler: () => {
+        handler: (config) => {
+          // Several projects can share a config dir, and Vitest requires unique names
+          const name = config.test?.name;
           return {
             test: {
-              name: projectName,
+              name:
+                typeof name === 'object'
+                  ? { ...name, label: getVitestProjectName(configDir, name.label) }
+                  : getVitestProjectName(configDir, name),
             },
           };
         },

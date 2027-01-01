@@ -16,7 +16,11 @@ import path, { dirname, join, normalize, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
-import { COVERAGE_DIRECTORY, STORYBOOK_TEST_PROVIDE_KEY } from '../constants.ts';
+import {
+  COVERAGE_DIRECTORY,
+  STORYBOOK_TEST_PROVIDE_KEY,
+  getVitestProjectName,
+} from '../constants.ts';
 import { log } from '../logger.ts';
 import type { TriggerRunEvent } from '../types.ts';
 import type { StorybookCoverageReporterOptions } from './coverage-reporter.ts';
@@ -134,7 +138,7 @@ export class VitestManager {
       }
     }
 
-    const projectName = 'storybook:' + process.env.STORYBOOK_CONFIG_DIR;
+    const storybookConfigDir = normalize(process.env.STORYBOOK_CONFIG_DIR ?? '');
 
     const vitestConfigFallbackLocation = firstVitestConfig || packageRoot || process.cwd();
 
@@ -144,7 +148,10 @@ export class VitestManager {
         configLoader: this.testManager.configLoader,
         watch: true,
         passWithNoTests: false,
-        project: [projectName],
+        project: [
+          getVitestProjectName(storybookConfigDir),
+          getVitestProjectName(storybookConfigDir, '*'),
+        ],
         // TODO:
         // Do we want to enable Vite's default reporter?
         // The output in the terminal might be too spamy and it might be better to
@@ -402,27 +409,49 @@ export class VitestManager {
 
   private async runSpecifications(
     prepare: () => Promise<TestSpecification[]>,
-    allTestsRun: boolean
+    state: Omit<Parameters<TestManager['runTestsWithState']>[0], 'callback'>
   ) {
-    const { config } = this.testManager.store.getState().currentRun;
-    let run: Promise<unknown> | undefined;
+    let run: Promise<void> | undefined;
     await this.withRunSetup(async () => {
-      // The previous run's own caller reports its error, which must not stop this run.
-      await this.cancelCurrentRun().catch(() => {});
-      await this.runningPromise?.catch(() => {});
+      await this.stopPreviousRun();
       this.resetGlobalTestNamePattern();
-      const specs = await prepare();
-      this.vitest!.provide(STORYBOOK_TEST_PROVIDE_KEY, config);
-      run = this.vitest!.runTestSpecifications(specs, allTestsRun).finally(() => {
-        this.resetGlobalTestNamePattern();
-        this.runningPromise = null;
+      // Release the setup queue once Vitest starts so the next run can cancel this one.
+      const started = Promise.withResolvers<void>();
+      run = this.testManager.runTestsWithState({
+        ...state,
+        callback: async () => {
+          try {
+            const specs = await prepare();
+            const { config } = this.testManager.store.getState().currentRun;
+            this.vitest!.provide(STORYBOOK_TEST_PROVIDE_KEY, config);
+            const tests = this.vitest!.runTestSpecifications(specs, state.triggeredBy !== 'watch');
+            started.resolve();
+            await tests;
+          } catch (err) {
+            if (state.triggeredBy !== 'watch') {
+              this.testManager.reportFatalError('Failed to run tests', err);
+            }
+            throw err;
+          } finally {
+            this.resetGlobalTestNamePattern();
+          }
+        },
       });
       this.runningPromise = run;
+      await Promise.race([started.promise, run]);
     });
     await run;
   }
 
   async runTests(runPayload: TriggerRunEvent['payload']) {
+    await this.runSpecifications(() => this.prepareRun(runPayload), {
+      storyIds: runPayload.fileFilters || runPayload.storyFiles ? [] : runPayload.storyIds,
+      triggeredBy: runPayload.triggeredBy,
+      configOverride: runPayload.configOverride,
+    });
+  }
+
+  private async prepareRun(runPayload: TriggerRunEvent['payload']) {
     const { watching, currentRun } = this.testManager.store.getState();
     const coverageShouldBeEnabled =
       !!currentRun.config.coverage &&
@@ -431,13 +460,6 @@ export class VitestManager {
       !runPayload.storyFiles &&
       (runPayload?.storyIds?.length ?? 0) === 0;
 
-    await this.runSpecifications(() => this.prepareRun(runPayload, coverageShouldBeEnabled), true);
-  }
-
-  private async prepareRun(
-    runPayload: TriggerRunEvent['payload'],
-    coverageShouldBeEnabled: boolean
-  ) {
     if (!this.vitest) {
       await this.startVitest({ coverage: coverageShouldBeEnabled });
     } else {
@@ -498,6 +520,21 @@ export class VitestManager {
   async cancelCurrentRun() {
     await this.vitest?.cancelCurrentRun('keyboard-input');
     await this.runningPromise;
+  }
+
+  /**
+   * Must be awaited before the state of a new run is set up. Vitest keeps reporting the tests that
+   * were already running until the cancelled run is over, and results don't say which run they
+   * belong to. Errors are ignored because the previous run reports its own.
+   */
+  async stopPreviousRun() {
+    try {
+      await this.cancelCurrentRun();
+    } catch {
+      // A failed cancel can return while the run is still going.
+      await this.vitest?.waitForTestRunEnd().catch(() => {});
+      await this.runningPromise?.catch(() => {});
+    }
   }
 
   /**
@@ -614,23 +651,17 @@ export class VitestManager {
         testSpecificationsToRun,
         allStories
       );
-      await this.testManager.runTestsWithState({
-        storyIds: filteredStoryIds,
-        triggeredBy: 'watch',
-        callback: async () => {
+      await this.runSpecifications(
+        async () => {
           this.testManager.store.setState((s) => ({
             ...s,
-            currentRun: {
-              ...s.currentRun,
-              totalTestCount: filteredStoryIds.length,
-            },
+            currentRun: { ...s.currentRun, totalTestCount: filteredStoryIds.length },
           }));
-          await this.runSpecifications(async () => {
-            await this.setCoverage(false);
-            return filteredTestSpecifications;
-          }, false);
+          await this.setCoverage(false);
+          return filteredTestSpecifications;
         },
-      });
+        { storyIds: filteredStoryIds, triggeredBy: 'watch' }
+      );
     });
   }
 

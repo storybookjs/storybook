@@ -44,6 +44,7 @@ const vitest = vi.hoisted(() => ({
   provide: vi.fn(),
   runTestSpecifications: vi.fn(),
   cancelCurrentRun: vi.fn(async () => {}),
+  waitForTestRunEnd: vi.fn(async () => {}),
   enableCoverage: vi.fn(),
   createCoverageProvider: vi.fn(async () => ({ clean: cleanCoverage })),
   disableCoverage: vi.fn(),
@@ -593,6 +594,240 @@ describe('TestManager', () => {
       a11y: true,
     });
     expect(vitest.runTestSpecifications).toHaveBeenLastCalledWith(tests.slice(0, 1), false);
+  });
+
+  it('should start every Vitest project of the config dir', async () => {
+    vi.stubEnv('STORYBOOK_CONFIG_DIR', '/repo/.storybook');
+    try {
+      await startWithIndex();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(createVitest).toHaveBeenCalledWith(
+      Tag.TEST,
+      expect.objectContaining({
+        project: ['storybook:/repo/.storybook', 'storybook:/repo/.storybook:*'],
+      })
+    );
+  });
+
+  describe('a story that runs in several projects', () => {
+    const result = (state: 'passed' | 'failed') => ({
+      storyId: 'story--one',
+      testResult: { state, errors: [] } as unknown as TestResult,
+      reports: [{ type: 'a11y', status: state, result: { id: state } } as Report],
+    });
+    const run = async (testManager: TestManager, states: ('passed' | 'failed')[], flush = false) =>
+      testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          for (const state of states) {
+            testManager.onTestCaseResult(result(state));
+            if (flush) {
+              testManager.throttledFlushTestCaseResults.flush();
+            }
+          }
+          testManager.onTestRunEnd({ totalTestCount: states.length, unhandledErrors: [] });
+        },
+      });
+    const lastValue = (store: StatusStoreByTypeId) =>
+      vi
+        .mocked(store.set)
+        .mock.calls.flatMap(([statuses]) => statuses)
+        .at(-1)?.value;
+
+    it.each([
+      { states: ['failed', 'passed'] as const, flush: false },
+      { states: ['failed', 'passed'] as const, flush: true },
+      { states: ['passed', 'failed'] as const, flush: false },
+      { states: ['passed', 'failed'] as const, flush: true },
+    ])('should stay failed for $states (separate flushes: $flush)', async ({ states, flush }) => {
+      const testManager = await startWithIndex();
+      await run(testManager, [...states], flush);
+
+      expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:error');
+      expect(lastValue(mockA11yStatusStore)).toBe('status-value:error');
+      expect(mockStore.send).toHaveBeenCalledWith({
+        type: 'TEST_RUN_COMPLETED',
+        payload: expect.objectContaining({
+          componentTestStatuses: [
+            expect.objectContaining({ storyId: 'story--one', value: 'status-value:error' }),
+          ],
+          a11yStatuses: [
+            expect.objectContaining({ storyId: 'story--one', value: 'status-value:error' }),
+          ],
+          a11yReports: { 'story--one': [{ id: 'failed' }] },
+          reports: { 'story--one': [{ type: 'a11y', status: 'failed', result: { id: 'failed' } }] },
+        }),
+      });
+    });
+
+    it('should take the accessibility status from the worst report of a story', async () => {
+      const testManager = await startWithIndex();
+      await testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          testManager.onTestCaseResult({
+            ...result('passed'),
+            reports: [
+              { type: 'a11y', status: 'passed', result: {} },
+              { type: 'a11y', status: 'failed', result: {} },
+              { type: 'a11y', status: 'warning', result: {} },
+            ],
+          });
+          testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
+        },
+      });
+
+      expect(lastValue(mockA11yStatusStore)).toBe('status-value:error');
+    });
+
+    it('should keep the worst reports of each type', async () => {
+      const testManager = await startWithIndex();
+      const report = (type: string, status: Report['status'], project: string): Report => ({
+        type,
+        status,
+        result: { project },
+      });
+      await testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          for (const reports of [
+            [report('a11y', 'failed', 'light'), report('custom', 'passed', 'light')],
+            [report('a11y', 'passed', 'dark'), report('custom', 'warning', 'dark')],
+          ]) {
+            testManager.onTestCaseResult({ ...result('passed'), reports });
+          }
+          testManager.onTestRunEnd({ totalTestCount: 2, unhandledErrors: [] });
+        },
+      });
+
+      expect(mockStore.send).toHaveBeenCalledWith({
+        type: 'TEST_RUN_COMPLETED',
+        payload: expect.objectContaining({
+          a11yReports: { 'story--one': [{ project: 'light' }] },
+          reports: {
+            'story--one': [report('a11y', 'failed', 'light'), report('custom', 'warning', 'dark')],
+          },
+        }),
+      });
+    });
+
+    it.each([
+      {
+        messages: ['light error', 'dark error', 'light error'],
+        description: 'light error\n\ndark error',
+      },
+      {
+        messages: ['Expected 2 but got 3', 'Expected 2'],
+        description: 'Expected 2 but got 3\n\nExpected 2',
+      },
+      { messages: ['', 'error'], description: 'error' },
+      { messages: ['error', ''], description: 'error' },
+    ])(
+      'should report each different error once for $messages',
+      async ({ messages, description }) => {
+        const testManager = await startWithIndex();
+        await testManager.runTestsWithState({
+          triggeredBy: 'global',
+          callback: async () => {
+            for (const message of messages) {
+              testManager.onTestCaseResult({
+                storyId: 'story--one',
+                testResult: { state: 'failed', errors: [{ message }] } as unknown as TestResult,
+              });
+            }
+            testManager.onTestRunEnd({ totalTestCount: messages.length, unhandledErrors: [] });
+          },
+        });
+
+        expect(mockStore.send).toHaveBeenCalledWith({
+          type: 'TEST_RUN_COMPLETED',
+          payload: expect.objectContaining({
+            componentTestStatuses: [expect.objectContaining({ description })],
+          }),
+        });
+      }
+    );
+
+    it('should pass again in the next run', async () => {
+      const testManager = await startWithIndex();
+      await run(testManager, ['failed', 'passed']);
+      await run(testManager, ['passed', 'passed']);
+
+      expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:success');
+      expect(lastValue(mockA11yStatusStore)).toBe('status-value:success');
+    });
+
+    it.each([
+      { trigger: 'manual', cancelFails: false },
+      { trigger: 'watch', cancelFails: false },
+      { trigger: 'manual', cancelFails: true },
+      { trigger: 'watch', cancelFails: true },
+    ])(
+      'should not keep the failure of a run that a $trigger run cancels (cancel fails: $cancelFails)',
+      async ({ trigger, cancelFails }) => {
+        vitest.globTestSpecifications.mockImplementation(() => tests);
+        vitest.projects = [
+          { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
+        ];
+        const testManager = await startWithIndex();
+        const start = () =>
+          testManager.handleTriggerRunEvent({
+            type: 'TRIGGER_RUN',
+            payload: { triggeredBy: 'global' },
+          });
+
+        let stopFirstRun!: () => void;
+        vitest.runTestSpecifications
+          .mockImplementationOnce(() => new Promise<void>((resolve) => (stopFirstRun = resolve)))
+          .mockImplementationOnce(async () => {
+            testManager.onTestCaseResult(result('passed'));
+            testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
+          });
+
+        const firstRun = start();
+        await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
+        const endFirstRun = async () => {
+          // Vitest still reports the tests that were running when it was asked to stop
+          testManager.onTestCaseResult(result('failed'));
+          testManager.onTestCaseResult(result('failed'));
+          stopFirstRun();
+        };
+        if (cancelFails) {
+          vitest.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
+          vitest.waitForTestRunEnd.mockImplementationOnce(endFirstRun);
+        } else {
+          vitest.cancelCurrentRun.mockImplementationOnce(endFirstRun);
+        }
+
+        if (trigger === 'watch') {
+          mockStore.setState((s) => ({ ...s, watching: true }));
+          vi.spyOn(testManager.vitestManager as any, 'getTestDependencies').mockResolvedValue(
+            new Set()
+          );
+          await testManager.vitestManager.runAffectedTestsAfterChange(tests[0].moduleId, 'change');
+        } else {
+          await start();
+        }
+        await firstRun;
+
+        expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(2);
+        expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:success');
+        expect(lastValue(mockA11yStatusStore)).toBe('status-value:success');
+        expect(mockStore.getState().currentRun.componentTestCount).toEqual({
+          success: 1,
+          error: 0,
+        });
+        expect(mockStore.send).toHaveBeenCalledWith({
+          type: 'TEST_RUN_COMPLETED',
+          payload: expect.objectContaining({
+            a11yReports: { 'story--one': [{ id: 'passed' }] },
+          }),
+        });
+      }
+    );
   });
 
   it('should name the story file of every story that ran on TEST_RUN_COMPLETED', async () => {

@@ -104,6 +104,30 @@ describe('storybook version', () => {
   });
 });
 
+describe('project name in runs that Storybook starts', () => {
+  const getName = async (test?: InlineConfig) => {
+    vi.stubEnv('VITEST_STORYBOOK', 'true');
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const hook = plugins.find((p) => p.name === 'storybook:workspace-name-override')!.config as {
+      handler: (config: { test?: InlineConfig }) => { test: InlineConfig };
+    };
+    return hook.handler({ test }).test.name;
+  };
+
+  it.each([
+    ['a name', { name: 'light' }, `storybook:${CONFIG_DIR}:light`],
+    [
+      'a label',
+      { name: { label: 'dark', color: 'blue' } },
+      { label: `storybook:${CONFIG_DIR}:dark`, color: 'blue' },
+    ],
+    ['no name', {}, `storybook:${CONFIG_DIR}`],
+    ['no test config', undefined, `storybook:${CONFIG_DIR}`],
+  ] as const)('is unique per project with %s', async (_, test, expected) => {
+    expect(await getName(test)).toEqual(expected);
+  });
+});
+
 describe('story test patterns', () => {
   // The plugin sets the project root itself, so story globs have to be written relative to that
   // root rather than to whichever root Vitest happened to be invoked with. When a Vitest config

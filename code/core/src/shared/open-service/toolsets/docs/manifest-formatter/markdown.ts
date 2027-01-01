@@ -12,6 +12,7 @@ import type {
   ComponentManifestEntry,
   Doc,
   DocEntry,
+  ManifestError,
   Story,
   SubcomponentManifest,
 } from './manifest-types.ts';
@@ -278,6 +279,10 @@ function formatPropsSection(
   return parts;
 }
 
+function formatError(error: ManifestError): string[] {
+  return [`Error: ${error.name}`, '', '```', error.message, '```', ''];
+}
+
 const FENCE_LINE = /^\s*(?:```|~~~)/;
 const HEADING_LINE = /^(#{1,4}) /;
 
@@ -336,12 +341,7 @@ function formatSubcomponentsSection(
     }
 
     if (subcomponent.error) {
-      parts.push(`Error: ${subcomponent.error.name}`);
-      parts.push('');
-      parts.push('```');
-      parts.push(subcomponent.error.message);
-      parts.push('```');
-      parts.push('');
+      parts.push(...formatError(subcomponent.error));
       continue;
     }
 
@@ -387,7 +387,10 @@ export function formatComponentManifest(
 
   // The component's contract leads and the stories below are examples of applying it, so an agent
   // reading only the head of the output still gets the props.
-  const { apiDescription } = componentManifest;
+  const { apiDescription, error } = componentManifest;
+  if (error) {
+    parts.push(...formatError(error));
+  }
   if (apiDescription) {
     parts.push(apiDescription);
     parts.push('');

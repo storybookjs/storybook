@@ -282,7 +282,7 @@ export async function buildDocgenPayload(
     return undefined;
   }
   const { storyFilePath, storyPath, resolved } = story;
-  const { csf, componentName, component, subcomponents, storyFile } = resolved;
+  const { csf, componentName, component, subcomponents } = resolved;
 
   const storyRefs = toStoryRefs(storyPath, resolved);
   if (storyRefs.length > 0) {
@@ -293,7 +293,6 @@ export async function buildDocgenPayload(
     entry: input.entry,
     storyPath,
     storyFilePath,
-    storyFile,
     csf,
     componentName,
     component,

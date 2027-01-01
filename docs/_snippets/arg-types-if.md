@@ -31,6 +31,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -66,6 +74,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -104,6 +120,9 @@ const meta = preview.meta({
 
       // 👇 Only shown when `theme` global exists
       parentExists: { if: { global: 'theme', exists: true } },
+
+      // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+      allConditionsPass: { if: [{ arg: 'parent', eq: 'three' }, { global: 'theme', eq: 'dark' }] },
     },
   });
 </script>
@@ -145,6 +164,9 @@ const meta = preview.meta({
 
       // 👇 Only shown when `theme` global exists
       parentExists: { if: { global: 'theme', exists: true } },
+
+      // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+      allConditionsPass: { if: [{ arg: 'parent', eq: 'three' }, { global: 'theme', eq: 'dark' }] },
     },
   });
 </script>
@@ -181,6 +203,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -219,6 +249,9 @@ const meta = preview.meta({
 
       // 👇 Only shown when `theme` global exists
       parentExists: { if: { global: 'theme', exists: true } },
+
+      // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+      allConditionsPass: { if: [{ arg: 'parent', eq: 'three' }, { global: 'theme', eq: 'dark' }] },
     },
   });
 </script>
@@ -260,6 +293,9 @@ const meta = preview.meta({
 
       // 👇 Only shown when `theme` global exists
       parentExists: { if: { global: 'theme', exists: true } },
+
+      // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+      allConditionsPass: { if: [{ arg: 'parent', eq: 'three' }, { global: 'theme', eq: 'dark' }] },
     },
   });
 </script>
@@ -298,6 +334,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -335,6 +379,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -372,6 +424,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -409,6 +469,14 @@ const meta = preview.meta({
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 });
 ```
@@ -447,6 +515,14 @@ const meta: Meta<Example> = {
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 };
 
@@ -488,6 +564,14 @@ const meta = {
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 } satisfies Meta<typeof Example>;
 
@@ -526,6 +610,14 @@ export default {
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 };
 ```
@@ -562,6 +654,14 @@ const meta: Meta = {
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 };
 
@@ -598,6 +698,14 @@ export default {
 
     // 👇 Only shown when `theme` global exists
     parentExists: { if: { global: 'theme', exists: true } },
+
+    // 👇 Only shown when `parent` arg value is 'three' and `theme` global is 'dark'
+    allConditionsPass: {
+      if: [
+        { arg: 'parent', eq: 'three' },
+        { global: 'theme', eq: 'dark' },
+      ],
+    },
   },
 };
 ```

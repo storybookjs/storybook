@@ -110,7 +110,7 @@ export interface InputType {
   /** @see https://storybook.js.org/docs/api/arg-types#description */
   description?: string;
   /** @see https://storybook.js.org/docs/api/arg-types#if */
-  if?: Conditional;
+  if?: Conditional | readonly Conditional[];
   /** @see https://storybook.js.org/docs/api/arg-types#mapping */
   mapping?: { [key: string]: any };
   /** @see https://storybook.js.org/docs/api/arg-types#name */

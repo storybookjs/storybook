@@ -24,21 +24,29 @@ export const testValue = (cond: Omit<Conditional, 'arg' | 'global'>, value: any)
   return shouldBeTruthy ? !!value : !value;
 };
 
-/**
- * Helper function to include/exclude an arg based on the value of other other args aka "conditional
- * args"
- */
-export const includeConditionalArg = (argType: InputType, args: Args, globals: Globals) => {
-  if (!argType.if) {
-    return true;
-  }
-
-  const { arg, global } = argType.if as any;
+const testCondition = (condition: Conditional, args: Args, globals: Globals) => {
+  const { arg, global } = condition as any;
   if (count([arg, global]) !== 1) {
     throw new Error(`Invalid conditional value ${JSON.stringify({ arg, global })}`);
   }
 
   const value = arg ? args[arg] : globals[global];
 
-  return testValue(argType.if!, value);
+  return testValue(condition, value);
+};
+
+/**
+ * Helper function to include/exclude an arg based on the value of other other args aka "conditional
+ * args". When `if` is an array, every condition in it must pass.
+ */
+export const includeConditionalArg = (argType: InputType, args: Args, globals: Globals) => {
+  if (!argType.if) {
+    return true;
+  }
+
+  // Test every condition before combining, so an invalid one throws even when an earlier one fails.
+  return [argType.if]
+    .flat()
+    .map((condition) => testCondition(condition, args, globals))
+    .every(Boolean);
 };

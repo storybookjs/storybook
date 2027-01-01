@@ -940,7 +940,7 @@ describe('stories API', () => {
         });
         initStories(args as unknown as ModuleArgs);
         args.provider.channel.emit(STORY_SPECIFIED, { storyId: 'a--1', viewMode: 'story' });
-        expect(args.navigate).toHaveBeenCalledWith('/story/a--1', undefined);
+        expect(args.navigate).toHaveBeenCalledWith('/story/a--1', { replace: true });
       }
     );
 

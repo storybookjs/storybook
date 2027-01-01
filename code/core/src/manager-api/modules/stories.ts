@@ -1178,7 +1178,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         if (isCanvasRoute) {
           if (state.refId) {
             if (!fullAPI.getRefs()[state.refId]?.url) {
-              navigateWithQueryParams(`/${viewMode}/${storyId}`);
+              navigateWithQueryParams(`/${viewMode}/${storyId}`, { replace: true });
             }
             return;
           }

@@ -293,7 +293,7 @@ export async function describeStoryComponent(
       docs: { id, name: fallbackName, path: storyFilePath, jsDocTags: {} },
       error: {
         name: 'Story file could not be parsed',
-        message: error instanceof Error ? error.message : String(error),
+        message: `${input.entry.importPath}:\n${error instanceof Error ? error.message : String(error)}`,
       },
     };
   }

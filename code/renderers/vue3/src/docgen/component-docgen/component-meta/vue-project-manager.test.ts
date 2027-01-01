@@ -133,6 +133,15 @@ describe('VueComponentMetaManager', () => {
     });
   });
 
+  it('names the story file when its meta cannot be read', async () => {
+    const payload = await docgenForFixture('./NumericTag.stories.ts', 'Example/NumericTag');
+
+    expect(payload?.error).toEqual({
+      name: 'Story file could not be parsed',
+      message: './NumericTag.stories.ts:\nCSF: Expected tag to be string literal',
+    });
+  });
+
   it('extracts component-level JSDoc tags from an options API SFC', async () => {
     const payload = await docgenForFixture(
       './jsdoc/OptionsButton.stories.ts',

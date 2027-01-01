@@ -4,7 +4,12 @@ import { join } from 'pathe';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { getLockedVersion, getPnpmVersion, getWorkspaceDirs } from './workspace.ts';
+import {
+  getLockedVersion,
+  getPnpmVersion,
+  getWorkspaceDirs,
+  parseWorkspacePatterns,
+} from './workspace.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
 
@@ -15,6 +20,30 @@ describe('getWorkspaceDirs', () => {
     const importers = Object.keys(lockfile.importers).filter((importer) => importer !== '.');
 
     expect(getWorkspaceDirs()).toEqual(importers.sort());
+  });
+});
+
+describe('parseWorkspacePatterns', () => {
+  it('ignores comments inside and after the packages list', () => {
+    expect(
+      parseWorkspacePatterns(`packages:
+  # Shared source packages
+  - code
+  - 'code/addons/*'
+  - "code/core" # Core package
+  - "code/#literal"
+
+# Unrelated configuration
+ignoredBuiltDependencies:
+  - core-js
+`)
+    ).toEqual(['code', 'code/addons/*', 'code/core', 'code/#literal']);
+  });
+
+  it('throws when the packages list is missing', () => {
+    expect(() => parseWorkspacePatterns('ignoredBuiltDependencies:\n  - core-js\n')).toThrow(
+      'has no packages list'
+    );
   });
 });
 

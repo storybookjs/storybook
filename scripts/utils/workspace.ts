@@ -1,34 +1,37 @@
-// eslint-disable-next-line depend/ban-dependencies
-import { execaCommand } from 'execa';
-import memoize from 'memoizerific';
-import { relative } from 'pathe';
+import { readFileSync } from 'node:fs';
 
+import memoize from 'memoizerific';
+import { join } from 'pathe';
+
+import { getWorkspaceDirs } from '../ci/utils/workspace.ts';
 import { ROOT_DIRECTORY } from './constants.ts';
 
 export type Workspace = { name: string; location: string };
 
-type PnpmProject = { name: string; path: string; private?: boolean };
+type PackageJson = { name?: string; private?: boolean };
 
 /**
- * Get the list of workspaces in the monorepo, excluding the scripts and code packages. And relative
- * to the code directory.
+ * Get the list of code workspaces in the monorepo, excluding the root and scripts packages.
+ * Locations are relative to the code directory.
  */
 export async function getCodeWorkspaces(includePrivate = true) {
-  const { stdout } = await execaCommand('pnpm m ls --json --depth -1', {
-    cwd: ROOT_DIRECTORY,
-    shell: true,
-  });
-  return (JSON.parse(stdout) as PnpmProject[])
+  return getWorkspaceDirs()
+    .map((location) => {
+      const packageJson = JSON.parse(
+        readFileSync(join(ROOT_DIRECTORY, location, 'package.json'), 'utf8')
+      ) as PackageJson;
+      if (!packageJson.name) {
+        throw new Error(`${location}/package.json has no package name`);
+      }
+      return { name: packageJson.name, location, private: packageJson.private === true };
+    })
     .filter((it) => includePrivate || !it.private)
     .filter(({ name }) => name !== '@storybook/root' && name !== '@storybook/scripts')
-    .map((it) => {
-      const location = relative(ROOT_DIRECTORY, it.path);
-      return {
-        name: it.name,
-        // strip code from the location for backwards compatibility
-        location: location === 'code' ? '.' : location.replace('code/', ''),
-      };
-    }) as Workspace[];
+    .map(({ name, location }) => ({
+      name,
+      // strip code from the location for backwards compatibility
+      location: location === 'code' ? '.' : location.replace('code/', ''),
+    })) satisfies Workspace[];
 }
 
 const getWorkspacesMemo = memoize(1)(getCodeWorkspaces);

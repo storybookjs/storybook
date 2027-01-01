@@ -5,7 +5,7 @@ import { LightningOffIcon } from '@storybook/icons';
 import { transparentize } from 'polished';
 import { keyframes, styled } from 'storybook/theming/emotion';
 
-import { rotate360 } from '../shared/animation.ts';
+import { pulse, rotate360 } from '../shared/animation.ts';
 
 const LoaderWrapper = styled.div<{ size?: number }>(({ size = 32 }) => ({
   borderRadius: '50%',
@@ -28,6 +28,13 @@ const LoaderWrapper = styled.div<{ size?: number }>(({ size = 32 }) => ({
   borderTopColor: 'rgb(100,100,100)',
   animation: `${rotate360} 0.7s linear infinite`,
   mixBlendMode: 'difference',
+
+  // Stops within 5 seconds to meet WCAG 2.2.2 (Pause, Stop, Hide).
+  '@media (prefers-reduced-motion: reduce)': {
+    borderColor: 'rgb(125, 125, 125)',
+    animation: `${pulse} 2.5s ease-in-out 2`,
+    mixBlendMode: 'normal',
+  },
 }));
 
 const ProgressWrapper = styled.div({
@@ -88,6 +95,10 @@ const Ellipsis = styled.span({
     display: 'inline-block',
     width: '1em',
     height: 'auto',
+
+    '@media (prefers-reduced-motion: reduce)': {
+      animation: 'none',
+    },
   },
 });
 

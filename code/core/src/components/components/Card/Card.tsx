@@ -2,6 +2,8 @@ import React, { forwardRef, type ComponentProps, type DOMAttributes } from 'reac
 
 import { type StorybookTheme, keyframes, styled } from 'storybook/theming/emotion';
 
+import { pulse } from '../shared/animation.ts';
+
 type ThemeColor = keyof StorybookTheme['color'] | keyof StorybookTheme['fgColor'];
 
 // A ThemeColor may live in any of theme.color / fgColor / bgColor / borderColor, which don't share
@@ -50,10 +52,6 @@ const getSpinColors = (theme: StorybookTheme, outlineColor?: ThemeColor): [strin
   }
   return ['#029CFD', '#37D5D3'];
 };
-
-const pulse = keyframes({
-  '50%': { opacity: 0.5 },
-});
 
 const spin = keyframes({
   '0%': { transform: 'rotate(0deg)' },

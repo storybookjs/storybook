@@ -174,25 +174,28 @@ describe('index discovery', () => {
     expect(api.getRefs().fake).toMatchObject({ loginUrl, versions, indexAccessDenied: true });
   });
 
-  it('revalidates legacy stories with cookies after anonymous login and a credentialed 403', async () => {
-    const api = setup();
-    setupResponses({
-      indexPublic: { response: () => ({ loginUrl: source.url + '/login' }) },
-      indexPrivate: { status: 403 },
-      storiesPrivate: { response: () => index },
-      metadata: { status: 404 },
-    });
-    await api.checkRef({ ...source, type: 'server-checked' });
-    expect(fetchMock.mock.calls[2]).toMatchObject([
-      source.url + '/stories.json',
-      { credentials: 'include', cache: 'no-cache' },
-    ]);
-    expect(api.getRefs().fake).toMatchObject({
-      index: {},
-      indexAccessDenied: false,
-      loginUrl: undefined,
-    });
-  });
+  it.each([403, 404])(
+    'revalidates legacy stories with cookies after anonymous login and a credentialed %i',
+    async (status) => {
+      const api = setup();
+      setupResponses({
+        indexPublic: { response: () => ({ loginUrl: source.url + '/login' }) },
+        indexPrivate: { status },
+        storiesPrivate: { response: () => index },
+        metadata: { status: 404 },
+      });
+      await api.checkRef({ ...source, type: 'server-checked' });
+      expect(fetchMock.mock.calls[2]).toMatchObject([
+        source.url + '/stories.json',
+        { credentials: 'include', cache: 'no-cache' },
+      ]);
+      expect(api.getRefs().fake).toMatchObject({
+        index: {},
+        indexAccessDenied: false,
+        loginUrl: undefined,
+      });
+    }
+  );
 
   it.each([{ status: 403 }, { status: 404 }, { response: () => ({ v: 2, stories: {} }) }])(
     'preserves the sign-in link when legacy discovery fails (%o)',
@@ -227,6 +230,48 @@ describe('index discovery', () => {
     expect(api.getRefs().fake.versions).toEqual({ other: source.url + '/other' });
     expect(api.getRefs().fake.loginUrl).toBe(loginUrl);
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/stories.json'))).toBe(false);
+  });
+
+  it.each(['javascript:void(0)', 'data:text/plain,invalid', '   ', {}])(
+    'rejects invalid sign-in links (%j)',
+    async (loginUrl) => {
+      const api = setup();
+      setupResponses({
+        indexPrivate: { response: () => index },
+        metadata: { response: () => ({ loginUrl }) },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.index).toEqual({});
+      setupResponses({
+        indexPrivate: { ok: false, status: 401, response: () => ({ loginUrl }) },
+        metadata: { status: 404 },
+      });
+      await api.retryRef('fake');
+      expect(api.getRefs().fake).toMatchObject({
+        loginUrl: undefined,
+        indexAccessDenied: true,
+        indexError: expect.any(Error),
+      });
+    }
+  );
+
+  it('revokes cached entries before a credentialed 401 body arrives', async () => {
+    const api = setup();
+    await api.setRef('fake', { storyIndex: index as StoryIndex });
+    let finish!: (body: object) => void;
+    const body = new Promise<object>((resolve) => {
+      finish = resolve;
+    });
+    setupResponses({
+      indexPrivate: { ok: false, status: 401, response: () => body },
+      metadata: { status: 404 },
+    });
+    const check = api.retryRef('fake');
+    await vi.waitFor(() => expect(api.getRefs().fake.indexAccessDenied).toBe(true));
+    expect(api.getRefs().fake.index).toBeUndefined();
+    finish({ loginUrl: '/signin' });
+    await check;
+    expect(api.getRefs().fake.loginUrl).toBe('/signin');
   });
 
   it('clears a denied index before optional metadata resolves', async () => {

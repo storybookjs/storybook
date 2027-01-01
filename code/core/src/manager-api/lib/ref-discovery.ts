@@ -7,8 +7,13 @@ const METADATA_TIMEOUT_MS = 2_000;
 
 export type Source = Pick<API_ComposedRef, 'id' | 'url' | 'version' | 'type' | 'versions'>;
 type Metadata = Pick<API_ComposedRef, 'versions' | 'sourceUrl'>;
-type Failure = { kind: 'failed'; error: Error };
-type Denial = { kind: 'denied'; status: number; error: Error };
+type Failure = { kind: 'failed'; error: Error; status?: number };
+type Denial = {
+  kind: 'denied';
+  status: number;
+  error: Error;
+  details?: Promise<Login | undefined>;
+};
 type Login = { kind: 'login'; loginUrl: string; versions?: Metadata['versions'] };
 export type AccessDenied = Denial | Login;
 type Result<T> = { kind: 'loaded'; data: T; responseUrl: string } | AccessDenied | Failure;
@@ -27,20 +32,35 @@ export type IndexResult =
       priorDenial?: AccessDenied;
     });
 
+function isHttpUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  try {
+    const parsed = new URL(url, location.href);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function readVersions(input: unknown): Metadata['versions'] {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;
   return Object.fromEntries(
-    Object.entries(input).filter((entry): entry is [string, string] => {
-      const url = entry[1];
-      if (typeof url !== 'string' || !url.trim()) return false;
-      try {
-        const parsed = new URL(url, location.href);
-        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-      } catch {
-        return false;
-      }
-    })
+    Object.entries(input).filter((entry): entry is [string, string] => isHttpUrl(entry[1]))
   );
+}
+
+function readLogin(body: { loginUrl?: unknown; versions?: unknown } | null): Login | undefined {
+  if (isHttpUrl(body?.loginUrl))
+    return { kind: 'login', loginUrl: body.loginUrl, versions: readVersions(body.versions) };
+}
+
+async function denialDetails(response: Response) {
+  try {
+    return readLogin(await response.json());
+  } catch {
+    // Access denials may have an empty or HTML body.
+    return undefined;
+  }
 }
 
 interface UrlParseResult {
@@ -95,18 +115,16 @@ export async function fetchIndex(
       const { status } = response;
       if (!response.ok) {
         const error = new ComposedIndexError(`Unexpected response: ${status}`);
-        if (status !== 401 && status !== 403) return failed(error);
-        try {
-          const { loginUrl, versions } = await response.json();
-          if (loginUrl) return { kind: 'login', loginUrl, versions: readVersions(versions) };
-        } catch {
-          // Keep the HTTP denial even when there is no JSON body.
-        }
-        return { kind: 'denied', status, error };
+        if (status !== 401 && status !== 403) return { kind: 'failed', error, status };
+        const details = denialDetails(response);
+        // Credentialed 401 headers revoke access even if the optional body stalls.
+        if (status === 401 && credentials === 'include' && file !== 'metadata')
+          return { kind: 'denied', status, error, details };
+        return (await details) ?? { kind: 'denied', status, error };
       }
       const json = await response.json();
-      if (json.loginUrl)
-        return { kind: 'login', loginUrl: json.loginUrl, versions: readVersions(json.versions) };
+      const login = readLogin(json);
+      if (login) return login;
       if (file === 'metadata') json.versions = readVersions(json.versions);
       if (file !== 'metadata' && !json.entries && !json.stories)
         return failed(new ComposedIndexError('Missing story index'));
@@ -129,8 +147,25 @@ export async function fetchIndex(
     ) {
       // The server checks iframe.html, which may be public even when the index needs cookies.
       const authenticated = await request<StoryIndex>(file, true, 'include');
-      if (result.kind === 'login' && authenticated.kind === 'denied') {
-        return { result, credentials, tryLegacyWithCookies: authenticated.status === 403 };
+      if (
+        result.kind === 'login' &&
+        (authenticated.kind === 'denied' ||
+          (authenticated.kind === 'failed' && authenticated.status === 404))
+      ) {
+        if (authenticated.kind === 'denied' && authenticated.details) {
+          return {
+            result: {
+              ...authenticated,
+              details: authenticated.details.then((login) => login ?? result),
+            },
+            credentials,
+          };
+        }
+        return {
+          result,
+          credentials,
+          tryLegacyWithCookies: authenticated.status === 403 || authenticated.status === 404,
+        };
       }
       if (authenticated.kind !== 'failed') {
         return { result: authenticated, credentials: 'include' as const };
@@ -162,6 +197,17 @@ export async function fetchIndex(
     }
   }
   if (result.kind === 'failed') return result;
-  const metadata = request<Metadata>('metadata', true, credentials);
+  const optional = request<Metadata>('metadata', true, credentials);
+  const metadata =
+    result.kind === 'denied' && result.details
+      ? Promise.all([optional, result.details]).then(([links, login]) => {
+          if (links.kind === 'login' || !login) return links;
+          return {
+            ...login,
+            versions:
+              links.kind === 'loaded' ? (links.data.versions ?? login.versions) : login.versions,
+          };
+        })
+      : optional;
   return { ...result, metadata, priorDenial };
 }

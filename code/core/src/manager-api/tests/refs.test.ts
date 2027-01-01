@@ -704,7 +704,14 @@ describe('Refs API', () => {
 
     it('checks refs (auth with 401)', async () => {
       // given
-      const { api } = initRefs({ provider, store } as any, { runCheck: false });
+      const stateStore = createMockStore({
+        refs: {
+          fake: { id: 'fake', url: 'https://example.com', title: 'Fake', previewInitialized: true },
+        },
+      });
+      const { api } = initRefs({ provider, store: stateStore } as unknown as ModuleArgs, {
+        runCheck: false,
+      });
 
       setupResponses({
         indexPrivate: {
@@ -730,7 +737,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
+      expect({ refs: api.getRefs() }).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {

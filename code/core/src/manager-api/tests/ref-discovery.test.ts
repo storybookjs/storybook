@@ -332,6 +332,29 @@ describe('index discovery', () => {
     expect(api.getRefs().fake.url).toBe(source.url);
   });
 
+  it.each([true, false])(
+    'tracks preview readiness through an index retry (failed preview: %s)',
+    async (previewFailed) => {
+      const api = setup();
+      await api.setRef('fake', {
+        storyIndex: index as StoryIndex,
+        previewInitialized: true,
+        previewFailed,
+      });
+      setupResponses({ indexPrivate: { response: () => index }, metadata: { status: 404 } });
+      const retry = api.retryRef('fake');
+      expect(api.getRefs().fake).toMatchObject({
+        indexLoading: true,
+        previewInitialized: !previewFailed,
+      });
+      await retry;
+      expect(api.getRefs().fake).toMatchObject({
+        indexLoading: false,
+        previewInitialized: !previewFailed,
+      });
+    }
+  );
+
   it('keeps the redirected iframe when a preview index wins a failed retry', async () => {
     vi.stubGlobal('CONFIG_TYPE', 'DEVELOPMENT');
     const api = setup();

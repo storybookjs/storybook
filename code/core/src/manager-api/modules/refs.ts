@@ -143,7 +143,11 @@ export const init: ModuleFn<SubAPI, SubState> = (
         sourceUrl: refs[id]?.sourceUrl,
       });
     } else if (previous) {
-      void api.updateRef(id, { indexLoading: true });
+      // The failed frame is removed during discovery. Only its replacement can signal readiness.
+      void api.updateRef(id, {
+        indexLoading: true,
+        ...(previous.previewFailed && { previewInitialized: false }),
+      });
     }
 
     const reset = { indexLoading: false, loginUrl: undefined, indexError: undefined };

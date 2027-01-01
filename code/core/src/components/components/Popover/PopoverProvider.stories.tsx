@@ -380,3 +380,18 @@ export const WithLongContent = meta.story({
     ),
   },
 });
+
+export const AccessibleDialogName = meta.story({
+  args: {
+    ariaLabel: 'Arg value details',
+    children: <Trigger>QaIconName</Trigger>,
+    popover: <SamplePopover />,
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'QaIconName' }));
+    const dialog = await screen.findByRole('dialog', { name: args.ariaLabel });
+    await expect(dialog).toBeInTheDocument();
+    await expect(dialog).not.toHaveAttribute('aria-labelledby');
+  },
+});

@@ -9,6 +9,7 @@ import { ComponentMetaManager } from './componentMeta/ComponentMetaManager.ts';
 import { indexJson } from './fixtures.ts';
 import { manifests } from './generator.ts';
 import { setupMemfsMocks } from './memfs-test-setup.ts';
+import { cachedFindUp } from './utils.ts';
 
 // Opt into memfs for this file (loads from __mocks__/fs.cjs)
 vi.mock('node:fs');
@@ -460,6 +461,75 @@ test('keeps the story import for a private package that exports only subpaths', 
   });
 
   expect(manifest?.import).toBe("import { Button } from './Button';");
+});
+
+test('imports every component of the same package by its package name', async () => {
+  vol.fromJSON({ ['./src/stories/Icon.tsx']: 'export const Icon = () => <svg />;' }, '/app');
+  const code = withCSF3(dedent`
+    import { Icon } from './Icon';
+    export const Primary = () => <Button><Icon /></Button>;
+  `);
+
+  const manifest = await getManifestForStory(code);
+
+  expect(manifest?.import).toBe("import { Button, Icon } from 'some-package';");
+});
+
+test('keeps the story import for a helper outside the package of the component', async () => {
+  vi.mocked(cachedFindUp).mockImplementation((_name, options) =>
+    options?.cwd?.startsWith('/app/apps/storybook')
+      ? '/app/apps/storybook/package.json'
+      : '/app/package.json'
+  );
+  vol.fromJSON(
+    {
+      ['./package.json']: JSON.stringify({ name: '@design-system/button' }),
+      ['./src/stories/Button.tsx']: dedent`
+        import React from 'react';
+        export const Button = ({ label }) => <button type="button">{label}</button>;
+      `,
+      ['./apps/storybook/package.json']: JSON.stringify({ name: 'my-storybook' }),
+      ['./apps/storybook/src/Button.stories.tsx']: dedent`
+        import type { Meta } from '@storybook/react';
+        import { Button } from '@design-system/button';
+        import { Page, Section } from './Page';
+
+        const meta = {
+          title: 'Example/Button',
+          component: Button,
+          subcomponents: { Section },
+        } satisfies Meta<typeof Button>;
+        export default meta;
+
+        export const Primary = () => <Page><Section><Button label="Save" /></Section></Page>;
+      `,
+      ['./apps/storybook/src/Page.tsx']: dedent`
+        import React from 'react';
+        export const Page = ({ children }) => <main>{children}</main>;
+        export const Section = ({ children }) => <section>{children}</section>;
+      `,
+    },
+    '/app'
+  );
+
+  const result = await runManifests([
+    {
+      type: 'story',
+      subtype: 'story',
+      id: 'example-button--primary',
+      name: 'Primary',
+      title: 'Example/Button',
+      importPath: './apps/storybook/src/Button.stories.tsx',
+      tags: [Tag.MANIFEST],
+      exportName: 'Primary',
+    },
+  ]);
+  const button = result?.components?.components?.['example-button'];
+
+  expect(button?.import).toBe(
+    "import { Button } from '@design-system/button';\nimport { Page, Section } from './Page';"
+  );
+  expect(button?.subcomponents?.Section?.import).toBe("import { Section } from './Page';");
 });
 
 test('component exported from other file', async () => {

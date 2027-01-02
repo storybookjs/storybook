@@ -1195,6 +1195,174 @@ describe('CsfFile', () => {
       expect(stories.map(({ name }) => name)).toEqual(['Local', 'Empty Name', 'Remote Story']);
     });
 
+    describe('annotations assigned to a story of an export list', () => {
+      const assignments = dedent`
+        A.storyName = 'Some story';
+        A.tags = ['some-tag'];
+        A.play = () => {};
+      `;
+
+      it.each([
+        ['before the list', `${assignments}\nexport { A };`, 'A'],
+        ['after the list', `export { A };\n${assignments}`, 'A'],
+        ['before the list, with another export name', `${assignments}\nexport { A as B };`, 'B'],
+        ['after the list, with another export name', `export { A as B };\n${assignments}`, 'B'],
+      ])('reads them %s', (_, code, exportName) => {
+        const { stories } = loadCsf(
+          `export default { title: 'foo/bar' };\nconst A = (args) => {};\n${code}`,
+          { makeTitle }
+        ).parse();
+
+        expect(stories).toEqual([
+          expect.objectContaining({
+            exportName,
+            name: 'Some story',
+            tags: ['some-tag', 'play-fn'],
+          }),
+        ]);
+      });
+
+      it('keeps the annotations of two variables with swapped export names apart', () => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const A = () => {};
+            const B = () => {};
+            A.storyName = 'Variable A';
+            export { A as B, B as A };
+            B.storyName = 'Variable B';
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ exportName, name }) => [exportName, name])).toEqual([
+          ['B', 'Variable A'],
+          ['A', 'Variable B'],
+        ]);
+      });
+
+      it.each([
+        ['storyName in the object', "const A = { storyName: 'Some story' };", ''],
+        ['name assigned', 'const A = {};', "A.name = 'Some story';"],
+        [
+          'name assigned over storyName',
+          "const A = { storyName: 'Old' };",
+          "A.name = 'Some story';",
+        ],
+        ['empty name', "const A = { name: '' };", "A.storyName = 'Some story';"],
+      ])('takes the name the preview takes: %s', (_, declaration, assignment) => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        const names = [
+          `${declaration}\n${assignment}\nexport { A };`,
+          `${declaration}\nexport { A as B };\n${assignment}`,
+          `export ${declaration}\n${assignment}`,
+        ].map(
+          (code) =>
+            loadCsf(`export default { title: 'foo/bar' };\n${code}`, { makeTitle }).parse()
+              .stories[0].name
+        );
+        warn.mockRestore();
+
+        expect(names).toEqual(['Some story', 'Some story', 'Some story']);
+      });
+
+      it.each([
+        ['an arrow function', 'const A = () => {};'],
+        ['a function declaration', 'function A() {}'],
+        ['a bound template', 'const Template = () => {};\nconst A = Template.bind({});'],
+      ])('ignores a default name for %s, which has a name already', (_, declaration) => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            ${declaration}
+            A.storyName = 'Some story';
+            A.name ||= 'Unused';
+            export { A };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ name }) => name)).toEqual(['Some story']);
+      });
+
+      it('prefers the name of a story object to an assigned storyName, like the preview', () => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const A = { name: 'Name A' };
+            const B = { name: 'Name B' };
+            A.storyName = 'Some story';
+            export { A, B };
+            B.storyName = 'Some story';
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ name }) => name)).toEqual(['Name A', 'Name B']);
+      });
+
+      it('leaves a story of another file with the same local name alone', () => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const A = {};
+            export { A };
+            export { A as Remote } from './other.stories';
+            A.tags = ['some-tag'];
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ exportName, tags }) => [exportName, tags])).toEqual([
+          ['A', ['some-tag']],
+          ['Remote', undefined],
+        ]);
+      });
+
+      it.each([
+        ["A.tags ||= ['new-tag'];", undefined],
+        ["A.tags ??= ['new-tag'];", undefined],
+        ["B.tags &&= ['new-tag'];", undefined],
+        ["A[tags] = ['new-tag'];", undefined],
+        ["B.tags ||= ['new-tag'];", ['new-tag']],
+      ])('keeps the tags a story already has with %s', (assignment, tagsOfB) => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const tags = 'other';
+            const A = { tags: ['own-tag'] };
+            const B = {};
+            ${assignment}
+            export { A, B };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ tags }) => tags)).toEqual([['own-tag'], tagsOfB]);
+      });
+
+      it.each([
+        ['undefined', '||='],
+        ['undefined', '??='],
+        ['null', '??='],
+        ['void 0', '||='],
+        ['void 0', '??='],
+        ['getTags()', '??='],
+        ["['own-tag']", '&&='],
+      ])('replaces tags that are %s with %s', (tags, operator) => {
+        const story = `const A = { tags: ${tags} };`;
+        const assignment = `A.tags ${operator} ['new-tag'];`;
+        const files = [`export ${story}\n${assignment}`, `${story}\n${assignment}\nexport { A };`];
+
+        for (const file of files) {
+          const { stories } = loadCsf(`export default { title: 'foo/bar' };\n${file}`, {
+            makeTitle,
+          }).parse();
+          expect(stories[0].tags).toEqual(['new-tag']);
+        }
+      });
+    });
+
     it('named exports order', () => {
       expect(
         parse(

@@ -218,6 +218,19 @@ function preparePartialAnnotations<TRenderer extends Renderer>(
     storyAnnotations?.argTypes
   ) as StrictArgTypes;
 
+  // A condition is a single predicate. Merging tests like "exists" and "eq" makes it invalid.
+  for (const [key, argType] of Object.entries(passedArgTypes)) {
+    if (argType.if) {
+      const condition =
+        storyAnnotations?.argTypes?.[key]?.if ??
+        componentAnnotations.argTypes?.[key]?.if ??
+        projectAnnotations.argTypes?.[key]?.if;
+      if (condition !== argType.if) {
+        passedArgTypes[key] = { ...argType, if: condition };
+      }
+    }
+  }
+
   if (storyAnnotations) {
     // The render function on annotations *has* to be an `ArgsStoryFn`, so when we normalize
     // CSFv1/2, we use a new field called `userStoryFn` so we know that it can be a LegacyStoryFn

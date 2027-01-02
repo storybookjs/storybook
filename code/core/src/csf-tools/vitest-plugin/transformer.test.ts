@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { getStoryTitle } from 'storybook/internal/common';
-import { logger } from 'storybook/internal/node-logger';
+import { logger, once } from 'storybook/internal/node-logger';
 
 import { type RawSourceMap, SourceMapConsumer } from 'source-map';
 
@@ -482,6 +482,61 @@ describe('transformer', () => {
             _test("Included", _testStory({ exportName: "Included", story: Included, meta: _meta, skipTags: [], storyId: "automatic-calculated-title--included" }));
           }
         `);
+      });
+
+      it('should filter by the tags that stories and the meta get from object spreads', async () => {
+        const code = `
+          const shared = { tags: ['include-me'] };
+          const sharedMeta = { title: 'Button', tags: ['!test'], excludeStories: ['Helper'] };
+          export default { ...sharedMeta };
+          export const Included = { ...shared };
+          export const Helper = { ...shared };
+
+          export const NotIncluded = {};
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: ['include-me'], exclude: ['test'], skip: [] },
+        });
+
+        expect(result.code).toMatchInlineSnapshot(`
+          import { test as _test, expect as _expect } from "vitest";
+          import { testStory as _testStory, convertToFilePath } from "@storybook/addon-vitest/internal/test-utils";
+          const shared = { tags: ['include-me'] };
+                    const sharedMeta = { title: 'Button', tags: ['!test'], excludeStories: ['Helper'] };
+                    const _meta = { ...sharedMeta, title: "automatic/calculated/title" };
+          export default _meta;
+                    export const Included = { ...shared };
+                    export const Helper = { ...shared };
+
+                    export const NotIncluded = {};
+                  
+          const _isRunningFromThisFile = convertToFilePath(import.meta.url).includes(globalThis.__vitest_worker__.filepath ?? _expect.getState().testPath);
+          if (_isRunningFromThisFile) {
+            _test("Included", _testStory({ exportName: "Included", story: Included, meta: _meta, skipTags: [], storyId: "automatic-calculated-title--included" }));
+          }
+        `);
+      });
+
+      it('should warn when an object spread may hide the tags of a story', async () => {
+        const warn = vi.spyOn(once, 'warn').mockImplementation(() => {});
+        onTestFinished(() => warn.mockRestore());
+        const code = `
+          import { shared } from './shared';
+          export default {};
+          export const Hidden = { ...shared };
+          export const Known = { ...shared, tags: ['include-me'] };
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: ['include-me'], exclude: [], skip: [] },
+        });
+
+        expect(result.code).toContain('_test("Known"');
+        expect(result.code).not.toContain('_test("Hidden"');
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('Hidden (tags)'));
       });
 
       it('should pass skip tags to testStory call using tags.skip', async () => {

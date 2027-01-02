@@ -5,7 +5,7 @@ import {
   toId,
   toTestId,
 } from 'storybook/internal/csf/csf-utils';
-import { logger } from 'storybook/internal/node-logger';
+import { logger, once } from 'storybook/internal/node-logger';
 import type {
   ComponentAnnotations,
   IndexInput,
@@ -58,11 +58,16 @@ import {
 import { type ImportBindings, removeImport, setImport } from './estree/imports.ts';
 import { constantInit, generateUid, isDeclared } from './estree/scope.ts';
 import { findVarInitialization } from './findVarInitialization.ts';
+import { type Annotations, readAnnotations } from './story-shape/read-annotations.ts';
 
 type CsfMutationState = {
   diagnostics: CsfMutationDiagnostic[];
   changed: boolean;
 };
+
+// The annotations that decide which entries the index has, and their ids and tags.
+const META_INDEX_FIELDS = ['id', 'title', 'includeStories', 'excludeStories', 'tags'] as const;
+type IndexField = (typeof META_INDEX_FIELDS)[number];
 
 const mutationStates = new WeakMap<CsfFile, CsfMutationState>();
 const builtInTags = new Set<string>(Object.values(Tag));
@@ -121,9 +126,10 @@ function inheritedTags(tags: Node, program: E.Program) {
 // them has a play function. A `meta.story()` call inherits nothing.
 function extendedStoryTags(
   call: CsfFactoryCall,
-  program: E.Program,
+  csf: CsfFile,
   visited = new Set<string>()
 ): { tags: string[]; play: boolean } {
+  const { program } = csf;
   if (call.callee.property.name !== 'extend') {
     return { tags: [], play: false };
   }
@@ -142,24 +148,23 @@ function extendedStoryTags(
   if (!isCsfFactoryCall(parent)) {
     return { tags: [], play: false };
   }
-  const inherited = extendedStoryTags(parent, program, visited);
+  const inherited = extendedStoryTags(parent, csf, visited);
   const config = parent.arguments[0] && unwrapExpression(parent.arguments[0]);
-  const annotations = config?.type === 'ObjectExpression' ? config.properties : [];
-  const tags = annotations.find(
-    (property): property is E.ObjectProperty =>
-      property.type === 'Property' && staticKey(property) === 'tags' && !property.method
-  );
+  const annotations =
+    config?.type === 'ObjectExpression' ? csf._readAnnotations(config, parentName) : undefined;
+  const tags = annotations?.get('tags');
   return {
-    tags: [...inherited.tags, ...(tags ? inheritedTags(tags.value, program) : [])],
-    play:
-      inherited.play ||
-      annotations.some(
-        (property) => property.type === 'Property' && staticKey(property) === 'play'
-      ),
+    tags: [...inherited.tags, ...(tags && !tags.method ? inheritedTags(tags.value, program) : [])],
+    play: inherited.play || !!annotations?.has('play'),
   };
 }
 
-function parseTestTags(optionsNode: Node | null | undefined, program: E.Program) {
+function parseTestTags(
+  optionsNode: Node | null | undefined,
+  { exportName, testName }: { exportName: string; testName: string },
+  csf: CsfFile
+) {
+  const { program } = csf;
   if (!optionsNode) {
     return [] as string[];
   }
@@ -170,17 +175,13 @@ function parseTestTags(optionsNode: Node | null | undefined, program: E.Program)
   }
 
   if (node?.type === 'ObjectExpression') {
-    const tagsProp = node.properties.find(
-      (property): property is E.ObjectProperty =>
-        property.type === 'Property' && staticKey(property) === 'tags' && !property.method
-    );
+    const annotations = csf._readAnnotations(node, `${exportName} test '${testName}'`, {
+      story: exportName,
+    });
+    const tags = annotations.get('tags');
 
-    if (tagsProp) {
-      let tagsNode: Node | null = tagsProp.value;
-      if (tagsNode.type === 'Identifier') {
-        tagsNode = findVarInitialization(tagsNode.name, program);
-      }
-      return parseTags(tagsNode);
+    if (tags && !tags.method) {
+      return resolveTags(tags.value, program);
     }
   }
 
@@ -400,6 +401,9 @@ export class CsfFile {
   imports: string[];
 
   _tests: StoryTest[] = [];
+
+  // What a spread may set that the index can't read, by its owner. `story` must be indexed to matter.
+  _unreadFields = new Map<string, { fields: IndexField[]; story?: string }>();
 
   // Why the last commit left the index empty: its code is valid JS the CSF indexer rejects.
   _indexError: unknown;
@@ -656,6 +660,7 @@ export class CsfFile {
     this._namedExportsOrder = undefined;
     this.imports = [];
     this._tests = [];
+    this._unreadFields = new Map();
     this._indexError = undefined;
   }
 
@@ -693,6 +698,73 @@ export class CsfFile {
     `);
   }
 
+  _readIndexField(field: IndexField, value: Node) {
+    switch (field) {
+      case 'id':
+        if (isStringLiteral(value)) {
+          return value.value;
+        }
+        throw new Error(`Unexpected component id: ${value}`);
+      case 'title':
+        return this._parseTitle(value);
+      case 'tags':
+        return resolveTags(value, this.program);
+      default:
+        return parseIncludeExclude(value);
+    }
+  }
+
+  _canIndex(key: string, value: Node) {
+    const field = META_INDEX_FIELDS.find((name) => name === key);
+    if (!field) {
+      return key !== 'name' || isStringLiteral(value);
+    }
+    try {
+      this._readIndexField(field, value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // The annotations of a meta, story or test config, with those it spreads from an object of this
+  // file. A value that a spread sets and the index can't read is skipped, so a file that composes
+  // such an object still indexes, and `fields` that a spread may set are kept to warn about.
+  _readAnnotations(
+    object: E.ObjectExpression,
+    owner: string,
+    { fields = ['tags'], story }: { fields?: readonly IndexField[]; story?: string } = {}
+  ): Annotations['known'] {
+    const { known, uncertain, unread } = readAnnotations(
+      object,
+      { editor: this.editor, filePath: this._options.fileName ?? '' },
+      (key, value) => this._canIndex(key, value)
+    );
+    const unreadFields = fields.filter(
+      (field) =>
+        uncertain.has(field) ||
+        // A shared object seldom sets the other fields, so a spread alone is no reason to warn.
+        (unread && !known.has(field) && (field === 'title' || field === 'tags'))
+    );
+    if (unreadFields.length > 0) {
+      this._unreadFields.set(owner, { fields: unreadFields, story });
+    }
+    return known;
+  }
+
+  // Called where these fields pick the stories to index or test: other callers only read or edit the
+  // file.
+  _warnUnreadFields() {
+    const owners = [...this._unreadFields]
+      .filter(([, { story }]) => story === undefined || this._stories[story])
+      .map(([owner, { fields }]) => `${owner} (${fields.join(', ')})`);
+    if (owners.length > 0) {
+      once.warn(
+        `CSF: The index can't read what a spread sets in ${this._options.fileName}: ${owners.join(', ')}. Write these as literals after the spread to index them.`
+      );
+    }
+  }
+
   _parseMeta(declaration: E.ObjectExpression, program: E.Program) {
     if (this._metaNode) {
       throw new MultipleMetaError(
@@ -703,21 +775,18 @@ export class CsfFile {
     }
     this._metaNode = declaration;
     const meta: StaticMeta = {};
-    for (const p of declaration.properties) {
-      const key = staticKey(p);
-      if (p.type !== 'Property' || key === undefined) {
-        continue;
-      }
-      this._metaAnnotations[key] = p.value;
+    const annotations = this._readAnnotations(declaration, 'default export', {
+      fields: META_INDEX_FIELDS,
+    });
+    for (const [key, { value }] of annotations) {
+      this._metaAnnotations[key] = value;
 
-      if (key === 'title') {
-        meta.title = this._parseTitle(p.value);
-      } else if (key === 'includeStories' || key === 'excludeStories') {
-        (meta as any)[key] = parseIncludeExclude(p.value);
+      const field = META_INDEX_FIELDS.find((name) => name === key);
+      if (field) {
+        (meta as any)[field] = this._readIndexField(field, value);
       } else if (key === 'component') {
-        const n = p.value;
-        if (n.type === 'Identifier') {
-          const id = n.name;
+        if (value.type === 'Identifier') {
+          const id = value.name;
           const importStmt = program.body.find(
             (stmt): stmt is E.ImportDeclaration =>
               stmt.type === 'ImportDeclaration' &&
@@ -741,19 +810,7 @@ export class CsfFile {
             }
           }
         }
-        meta.component = this.editor.source(p.value);
-      } else if (key === 'tags') {
-        let node: Node | null = p.value;
-        if (node.type === 'Identifier') {
-          node = findVarInitialization(node.name, this.program);
-        }
-        meta.tags = parseTags(node);
-      } else if (key === 'id') {
-        if (isStringLiteral(p.value)) {
-          meta.id = p.value.value;
-        } else {
-          throw new Error(`Unexpected component id: ${p.value}`);
-        }
+        meta.component = this.editor.source(value);
       }
     }
     this._meta = meta;
@@ -935,25 +992,22 @@ export class CsfFile {
         if (storyNode?.type === 'ObjectExpression') {
           parameters.__isArgsStory = true; // assume default render is an args story
           // CSF3 object export
-          for (const p of storyNode.properties) {
-            const key = staticKey(p);
-            if (p.type !== 'Property' || key === undefined) {
-              continue;
-            }
-            if (p.method) {
-              this._storyAnnotations[exportName][key] = p.value;
+          const annotations = this._readAnnotations(storyNode, exportName, { story: exportName });
+          for (const [key, { value, method }] of annotations) {
+            this._storyAnnotations[exportName][key] = value;
+            if (method) {
               continue;
             }
             if (key === 'render') {
-              parameters.__isArgsStory = isArgsStory(p.value, isTopLevel, this);
-            } else if (key === 'name' && isStringLiteral(p.value)) {
-              name = p.value.value;
-            } else if (key === 'storyName' && isStringLiteral(p.value)) {
+              parameters.__isArgsStory = isArgsStory(value, isTopLevel, this);
+            } else if (key === 'name' && isStringLiteral(value)) {
+              name = value.value;
+            } else if (key === 'storyName' && isStringLiteral(value)) {
               logger.warn(
                 `Unexpected usage of "storyName" in "${exportName}". Please use "name" instead.`
               );
-            } else if (key === 'parameters' && p.value.type === 'ObjectExpression') {
-              const idProperty = p.value.properties.find(
+            } else if (key === 'parameters' && value.type === 'ObjectExpression') {
+              const idProperty = value.properties.find(
                 (property): property is E.ObjectProperty =>
                   property.type === 'Property' && staticKey(property) === '__id'
               );
@@ -961,7 +1015,6 @@ export class CsfFile {
                 parameters.__id = (idProperty.value as E.StringLiteral).value;
               }
             }
-            this._storyAnnotations[exportName][key] = p.value;
           }
         } else {
           parameters.__isArgsStory = storyNode ? isArgsStory(storyNode, isTopLevel, this) : false;
@@ -1020,11 +1073,9 @@ export class CsfFile {
             continue;
           }
           if (storyNode?.type === 'ObjectExpression') {
-            for (const p of storyNode.properties) {
-              const key = staticKey(p);
-              if (p.type === 'Property' && key !== undefined) {
-                annotations[key] = p.value;
-              }
+            const known = this._readAnnotations(storyNode, exportName, { story: exportName });
+            for (const [key, { value }] of known) {
+              annotations[key] = value;
             }
           }
           this._storyAnnotations[exportName] = annotations;
@@ -1062,6 +1113,9 @@ export class CsfFile {
 
       if (this._storyAnnotations[exportName]) {
         this._storyAnnotations[exportName][annotationKey] = annotationValue;
+        if (annotationKey === 'tags') {
+          this._unreadFields.delete(exportName);
+        }
       }
 
       if (annotationKey === 'storyName' && isStringLiteral(annotationValue)) {
@@ -1089,7 +1143,7 @@ export class CsfFile {
       const testFunction =
         expression.arguments.length === 2 ? expression.arguments[1] : expression.arguments[2];
       const testArguments = expression.arguments.length === 2 ? null : expression.arguments[1];
-      const tags = parseTestTags(testArguments, this.program);
+      const tags = parseTestTags(testArguments, { exportName, testName }, this);
 
       this._tests.push({
         function: testFunction,
@@ -1244,7 +1298,7 @@ export class CsfFile {
         const { tags, play } = storyAnnotations;
         const factoryCall = this._storyFactoryCalls[key];
         const inherited = factoryCall
-          ? extendedStoryTags(factoryCall, this.program)
+          ? extendedStoryTags(factoryCall, this)
           : { tags: [], play: false };
         if (tags || inherited.tags.length > 0) {
           acc[key].tags = [...inherited.tags, ...(tags ? resolveTags(tags, this.program) : [])];
@@ -1369,6 +1423,8 @@ export class CsfFile {
         Either add the fileName option when creating the CsfFile instance, or create the index inputs manually.`
       );
     }
+
+    this._warnUnreadFields();
 
     const index: IndexInput[] = [];
 

@@ -455,6 +455,33 @@ describe('write order', () => {
   });
 });
 
+describe('keepPartialSpreads', () => {
+  const code = dedent`
+    const partial = { size: 'small', ...makeBase(), label: 'known' };
+    export const Story = { ...partial };
+  `;
+  const membersOf = (ctx: ReferenceContext) => {
+    const members = resolveBindingMembers(ctx, 'Story');
+    return { ...members, properties: Object.keys(members?.properties ?? {}) };
+  };
+
+  it('leaves out a spread that it cannot read whole by default', () => {
+    expect(membersOf(contextOf({ 'entry.ts': code }))).toEqual({
+      properties: [],
+      shadowed: [],
+      unresolved: ['...partial'],
+    });
+  });
+
+  it('keeps the members it can read, and which of them may be replaced', () => {
+    expect(membersOf({ ...contextOf({ 'entry.ts': code }), keepPartialSpreads: true })).toEqual({
+      properties: ['size', 'label'],
+      shadowed: ['size'],
+      unresolved: ['...partial'],
+    });
+  });
+});
+
 describe('story initializers', () => {
   it('reports opaque calls while retaining members assigned after the call', () => {
     const code = dedent`

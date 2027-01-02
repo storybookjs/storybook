@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { logger } from 'storybook/internal/node-logger';
+import { logger, once } from 'storybook/internal/node-logger';
 
 import { Tag } from '../shared/constants/tags.ts';
 
@@ -2133,6 +2133,267 @@ describe('CsfFile', () => {
           `
         )
       ).toThrow('CSF: Expected tag to be string literal');
+    });
+  });
+
+  describe('object spreads', () => {
+    const indexInputs = (code: string) =>
+      loadCsf(code, { makeTitle, fileName: 'Button.stories.ts' }).parse().indexInputs;
+
+    const tagsByStory = (code: string) =>
+      Object.fromEntries(indexInputs(code).map(({ exportName, tags }) => [exportName, tags]));
+
+    let warn: MockInstance<typeof once.warn>;
+    beforeEach(() => {
+      warn = vi.spyOn(once, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      warn.mockRestore();
+    });
+
+    it('indexes local, nested and sibling spreads like the same annotations written inline', () => {
+      const spread = indexInputs(dedent`
+        import { Button } from './Button';
+        const base = { component: Button, tags: ['base'] } satisfies Meta;
+        const sharedMeta = { ...base, title: 'Components/Button', includeStories: ['A', 'B', 'C', 'D'] };
+        const presets = { critical: { tags: ['critical'], name: 'Critical' } } as const;
+        const { critical } = presets;
+        export default { ...sharedMeta } satisfies Meta;
+        export const A = { ...presets.critical, play() {} };
+        export const B = { ...A, name: 'Second' };
+        export const C = { ...{ ...critical } } as Story;
+        const Local = { ...critical };
+        export { Local as D };
+        export const Helper = {};
+      `);
+      const inline = indexInputs(dedent`
+        import { Button } from './Button';
+        export default {
+          component: Button,
+          tags: ['base'],
+          title: 'Components/Button',
+          includeStories: ['A', 'B', 'C', 'D'],
+        };
+        export const A = { tags: ['critical'], name: 'Critical', play() {} };
+        export const B = { tags: ['critical'], name: 'Second', play() {} };
+        export const C = { tags: ['critical'], name: 'Critical' };
+        const Local = { tags: ['critical'], name: 'Critical' };
+        export { Local as D };
+        export const Helper = {};
+      `);
+
+      expect(spread).toEqual(inline);
+      expect(spread.map(({ __id, name, tags }) => [__id, name, tags])).toEqual([
+        ['components-button--a', 'Critical', ['base', 'critical', 'play-fn']],
+        ['components-button--b', 'Second', ['base', 'critical', 'play-fn']],
+        ['components-button--c', 'Critical', ['base', 'critical']],
+        ['components-button--d', 'Critical', ['base', 'critical']],
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('takes the component id and excludeStories of the meta from a spread', () => {
+      const inputs = indexInputs(dedent`
+        const sharedMeta = { id: 'button', excludeStories: /^Helper/ };
+        export default { ...sharedMeta, title: 'Components/Button' };
+        export const Primary = {};
+        export const HelperData = {};
+      `);
+
+      expect(inputs.map(({ __id, metaId, title }) => [__id, metaId, title])).toEqual([
+        ['button--primary', 'button', 'Components/Button'],
+      ]);
+    });
+
+    it('applies the last write of an annotation', () => {
+      expect(
+        tagsByStory(dedent`
+          const shared = { tags: ['shared'] };
+          const other = { tags: ['other'] };
+          export default { title: 'Button' };
+          export const OwnLast = { ...shared, tags: ['own'] };
+          export const SpreadLast = { tags: ['own'], ...shared };
+          export const TwoSpreads = { ...shared, ...other };
+        `)
+      ).toEqual({ OwnLast: ['own'], SpreadLast: ['shared'], TwoSpreads: ['other'] });
+    });
+
+    it('reads an object as it is when the spread copies it', () => {
+      expect(
+        tagsByStory(dedent`
+          const shared = { tags: ['declared'] };
+          export default { title: 'Button' };
+          export const Before = { ...shared };
+          shared.tags = ['assigned'];
+          export const After = { ...shared };
+        `)
+      ).toEqual({ Before: ['declared'], After: ['assigned'] });
+    });
+
+    it('stops at objects that spread each other', () => {
+      expect(
+        tagsByStory(dedent`
+          const first = { ...second, tags: ['first'] };
+          const second = { ...first };
+          export default { title: 'Button' };
+          export const Cyclic = { ...second };
+          export const Self = { ...Self, tags: ['self'] };
+        `)
+      ).toEqual({ Cyclic: ['first'], Self: ['self'] });
+    });
+
+    it('keeps the tags it can read next to a spread it cannot', () => {
+      expect(
+        tagsByStory(dedent`
+          import { imported } from './shared';
+          const partial = { ...imported, tags: ['critical'] };
+          const presets = { ...imported, critical: { tags: ['critical'] } };
+          const { critical } = presets;
+          export default { title: 'Button' };
+          export const After = { ...imported, tags: ['critical'] };
+          export const Before = { tags: ['critical'], ...imported };
+          export const Nested = { ...partial };
+          export const Member = { ...presets.critical };
+          export const Destructured = { ...critical };
+          export const Call = { ...partial, ...createStory() };
+          export const Unknown = { ...(isCI && partial) };
+        `)
+      ).toEqual({
+        After: ['critical'],
+        Before: ['critical'],
+        Nested: ['critical'],
+        Member: ['critical'],
+        Destructured: ['critical'],
+        Call: ['critical'],
+        Unknown: [],
+      });
+    });
+
+    it('keeps the last value it can read when a spread sets one it cannot', () => {
+      const inputs = indexInputs(dedent`
+        import { commonTags, prefix, stories } from './shared';
+        const sharedMeta = { title: prefix + '/Button', id: prefix, includeStories: stories };
+        const shared = { tags: [...commonTags, 'critical'], name: prefix };
+        export default { title: 'Button', id: 'button', includeStories: /^Own/, ...sharedMeta };
+        export const Own = { tags: ['own'], name: 'Own name', ...shared };
+        export const OwnUnset = { ...shared };
+        export const Helper = {};
+      `);
+
+      expect(inputs.map(({ __id, title, name, tags }) => [__id, title, name, tags])).toEqual([
+        ['button--own', 'Button', 'Own name', ['own']],
+        ['button--own-unset', 'Button', 'Own Unset', []],
+      ]);
+    });
+
+    it('reads the spreads of CSF factories, parent stories and test options', () => {
+      const inputs = indexInputs(dedent`
+        import preview from '#.storybook/preview';
+        const shared = { tags: ['shared'], play: async () => {} };
+        const own = ['own'];
+        const meta = preview.meta({ ...{ title: 'Components/Button', tags: ['meta'] } });
+        const Base = meta.story({ ...shared });
+        export const Primary = meta.story({ ...shared });
+        export const Extended = Base.extend({ tags: own });
+        export const Input = meta.story({ ...Extended.input });
+        Input.test('renders', { ...shared }, () => {});
+      `);
+
+      expect(inputs.map(({ __id, tags }) => [__id, tags])).toEqual([
+        ['components-button--primary', ['meta', 'shared', 'play-fn']],
+        ['components-button--extended', ['meta', 'shared', 'own', 'play-fn']],
+        ['components-button--input', ['meta', 'shared', 'own', 'play-fn']],
+        [
+          'components-button--input:renders',
+          ['meta', 'shared', 'own', 'play-fn', '!autodocs', 'shared', 'test-fn'],
+        ],
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('warns about the fields that a spread may hide from the index', () => {
+      indexInputs(dedent`
+        import { imported, commonTags } from './shared';
+        const dynamic = { tags: [...commonTags] };
+        const changed = { tags: ['critical'] };
+        changed.tags[0] = 'smoke';
+        export default { excludeStories: ['Helper'], ...imported };
+        export const Before = { tags: ['critical'], ...imported };
+        export const After = { ...imported, tags: ['critical'] };
+        export const Dynamic = { ...dynamic };
+        export const Changed = { ...changed };
+        export const Assigned = { ...imported };
+        Assigned.tags = ['critical'];
+        export const Helper = { ...imported };
+      `);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatchInlineSnapshot(
+        `"CSF: The index can't read what a spread sets in Button.stories.ts: default export (title, excludeStories, tags), Before (tags), Dynamic (tags), Changed (tags). Write these as literals after the spread to index them."`
+      );
+    });
+
+    it('warns about the tags that an extended story may have besides the ones it can read', () => {
+      const inputs = indexInputs(dedent`
+        import preview from '#.storybook/preview';
+        import { imported, importedTags } from './shared';
+        const meta = preview.meta({ title: 'Button' });
+        const Own = meta.story({ tags: ['own'] });
+        const Opaque = meta.story({ ...imported });
+        const Unreadable = meta.story({ tags: importedTags });
+        const FromOpaque = Opaque.extend({ tags: ['child'] });
+        const WithOpaque = Own.extend({ ...imported });
+        const FromUnreadable = Unreadable.extend({ tags: ['child'] });
+        const Certain = Own.extend({ ...imported, tags: ['child'] });
+        export const A = meta.story({ ...FromOpaque.input });
+        export const B = meta.story({ ...WithOpaque.input });
+        export const C = meta.story({ ...FromUnreadable.input });
+        export const D = meta.story({ ...Certain.input });
+      `);
+
+      expect(Object.fromEntries(inputs.map(({ name, tags }) => [name, tags]))).toEqual({
+        A: ['child'],
+        B: ['own'],
+        C: ['child'],
+        D: ['own', 'child'],
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('Button.stories.ts: A (tags), B (tags), C (tags).');
+    });
+
+    it('does not warn about tags when the part it cannot read is another annotation', () => {
+      expect(
+        tagsByStory(dedent`
+          const accessor = { get args() { return {}; } };
+          const nested = { args: {}, tags: ['nested'] };
+          nested.args.label = 'Save';
+          const dynamic = {};
+          dynamic[key] = ['any'];
+          dynamic.tags = ['last'];
+          export default { title: 'Button' };
+          export const Accessor = { tags: ['own'], ...accessor };
+          export const Nested = { ...nested };
+          export const Dynamic = { ...dynamic };
+        `)
+      ).toEqual({ Accessor: ['own'], Nested: ['nested'], Dynamic: ['last'] });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('warns about the options of a test only when its story is indexed', () => {
+      indexInputs(dedent`
+        import preview from '#.storybook/preview';
+        import { imported } from './shared';
+        const meta = preview.meta({ title: 'Button', excludeStories: ['Helper'] });
+        export const Primary = meta.story({});
+        Primary.test('renders', { ...imported }, () => {});
+        export const Helper = meta.story({});
+        Helper.test('renders', { ...imported }, () => {});
+      `);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatchInlineSnapshot(
+        `"CSF: The index can't read what a spread sets in Button.stories.ts: Primary test 'renders' (tags). Write these as literals after the spread to index them."`
+      );
     });
   });
 

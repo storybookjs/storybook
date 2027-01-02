@@ -96,10 +96,11 @@ export async function getUncheckedRefs(options: Options): Promise<Record<string,
     return {};
   }
 
-  const configured = await options.presets.apply<Record<string, Ref>>(
-    'refs',
-    await getAutoRefs(options)
-  );
+  const configured =
+    (await options.presets.apply<Record<string, Ref> | undefined>(
+      'refs',
+      await getAutoRefs(options)
+    )) ?? {};
 
   // Ref ids must be lowercase: the router lowercases the URL before extracting refId (router/utils.ts).
   return Object.fromEntries(

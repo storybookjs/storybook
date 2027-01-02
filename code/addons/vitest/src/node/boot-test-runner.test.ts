@@ -919,6 +919,46 @@ describe('bootTestRunner', () => {
       expect(fatalErrors).toHaveBeenCalledTimes(1);
     });
 
+    it('should abort the boot after 30 seconds by default', async () => {
+      const bootErrors: Error[] = [];
+      const boot = runTestRunner({
+        channel: mockChannel,
+        store: mockStore,
+        options: mockOptions,
+      }).catch((error) => bootErrors.push(error));
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await boot;
+
+      expect(bootErrors.map((error) => error.message)).toEqual([
+        'Aborting test runner process because it took longer than 30 seconds to start.',
+      ]);
+    });
+
+    it('should abort the boot at the configured startTimeout instead of the default', async () => {
+      const fatalErrors = vi.fn();
+      mockStore.subscribe('FATAL_ERROR', fatalErrors);
+      const bootErrors: Error[] = [];
+      const boot = runTestRunner({
+        channel: mockChannel,
+        store: mockStore,
+        options: { ...mockOptions, startTimeout: 300_000 } as unknown as Options,
+      }).catch((error) => bootErrors.push(error));
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fatalErrors).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(300_000 - 30_000);
+      await boot;
+
+      expect(bootErrors.map((error) => error.message)).toEqual([
+        'Aborting test runner process because it took longer than 300 seconds to start.',
+      ]);
+      expect(fatalErrors).toHaveBeenCalledTimes(1);
+    });
+
     it('should shut down an idle child after a completed run without reporting a fatal error', async () => {
       const fatalErrors = vi.fn();
       mockStore.subscribe('FATAL_ERROR', fatalErrors);

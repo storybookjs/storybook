@@ -478,6 +478,28 @@ This option mirrors the [`initialGlobals`](../../../essentials/toolbars-and-glob
 
 </Callout>
 
+### Addon options
+
+The addon itself is configured in `.storybook/main.js|ts`, separately from the [plugin options](#options) above.
+
+#### `startTimeout`
+
+Type: `number`
+
+Default: `30000`
+
+How long, in milliseconds, the addon waits for the test runner process to start before it aborts the process.
+
+The addon runs Vitest in a background process. A cold start has to pre-bundle dependencies and compile your framework, which in a large project can take longer than the 30 second default. When that happens, the addon aborts the process and the testing widget reports that it took too long to start. Raise `startTimeout` to give the process more time:
+
+<CodeSnippets path="main-config-addon-vitest-start-timeout.md" />
+
+<Callout variant="info">
+
+This is the addon's own limit, not Vitest's. If you have also raised `browser.connectTimeout` in your Vitest config, set `startTimeout` to at least the same value, otherwise the addon aborts before Vitest reports.
+
+</Callout>
+
 </If>
 {/* End supported renderers */}
 

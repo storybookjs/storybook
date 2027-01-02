@@ -30,7 +30,7 @@ import { log } from '../logger.ts';
 import { errorToErrorLike } from '../utils.ts';
 import type { Store } from '../types.ts';
 
-const MAX_START_TIME = 30000;
+const DEFAULT_START_TIMEOUT = 30000;
 export const IDLE_SHUTDOWN_MS = 2 * 60 * 1000;
 export const GRACEFUL_SHUTDOWN_TIMEOUT_MS = CHILD_SHUTDOWN_TIMEOUT_MS + 1000;
 
@@ -376,13 +376,21 @@ const bootTestRunner = async ({
     });
   };
 
+  // A cold start in a big monorepo needs more than 30 seconds, so main.ts can raise it:
+  // addons: [{ name: '@storybook/addon-vitest', options: { startTimeout: 300000 } }]
+  const configuredStartTimeout = (options as { startTimeout?: unknown }).startTimeout;
+  const startTimeout =
+    typeof configuredStartTimeout === 'number' && configuredStartTimeout > 0
+      ? configuredStartTimeout
+      : DEFAULT_START_TIMEOUT;
+
   const timeout = new Promise((_, reject) =>
     setTimeout(
       reject,
-      MAX_START_TIME,
+      startTimeout,
       // eslint-disable-next-line local-rules/no-uncategorized-errors
       new Error(
-        `Aborting test runner process because it took longer than ${MAX_START_TIME / 1000} seconds to start.`
+        `Aborting test runner process because it took longer than ${startTimeout / 1000} seconds to start.`
       )
     )
   );

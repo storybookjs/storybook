@@ -5,7 +5,7 @@
   "description": "Build, preview, and test UI components",
   "keywords": [
     "components",
-    "mcp",
+    "ui",
     "stories",
     "storybook"
   ],
@@ -20,7 +20,6 @@
   "type": "module",
   "files": [
     ".claude-plugin",
-    ".mcp.json",
     "assets",
     "skills",
     "README.md"

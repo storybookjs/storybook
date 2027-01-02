@@ -1,7 +1,7 @@
 {
   "name": "storybook",
-  "version": "0.0.0",
-  "description": "Build, preview, and test UI components with Storybook Codex skills.",
+  "version": "0.1.0",
+  "description": "Develop UI with existing components, write stories, run tests, and preview changes with Storybook.",
   "author": {
     "name": "Storybook Core Team",
     "url": "https://storybook.js.org/"
@@ -9,27 +9,27 @@
   "homepage": "https://storybook.js.org/docs/ai/connect",
   "repository": "https://github.com/storybookjs/storybook",
   "license": "MIT",
-  "keywords": ["storybook", "mcp", "components", "stories", "codex"],
+  "keywords": ["storybook", "ui", "components", "stories", "codex"],
   "skills": "./skills/",
-  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
   "interface": {
     "displayName": "Storybook",
-    "shortDescription": "Build, preview, and test UI components",
-    "longDescription": "Give Codex Storybook setup, init, and upgrade skills for component development. Use it to prepare projects for Storybook MCP workflows, preview UI in the browser, run story tests, and repair Storybook setup.",
+    "shortDescription": "Build, test & preview UI work",
+    "longDescription": "Develop UI with your project’s existing components using Storybook. Look up component props and examples, write stories, run interaction and accessibility tests when configured, and review changed components with grouped previews and summaries. Also install, configure, and upgrade Storybook.\n\nRequires local project access and Storybook 11 or later. Installation and upgrade workflows can help prepare projects that don’t meet this requirement.",
     "developerName": "Storybook",
-    "category": "Coding",
-    "capabilities": ["Interactive", "Write"],
+    "category": "Developer Tools",
+    "capabilities": ["Skills"],
     "websiteURL": "https://storybook.js.org/",
-    "privacyPolicyURL": "https://storybook.js.org/privacy/",
-    "termsOfServiceURL": "https://storybook.js.org/terms/",
+    "supportURL": "https://github.com/storybookjs/storybook/issues/new?template=bug_report.yml",
+    "privacyPolicyURL": "https://www.chromatic.com/docs/privacy-policy",
+    "termsOfServiceURL": "https://www.chromatic.com/docs/terms-of-service",
     "defaultPrompt": [
-      "Set up Storybook for Codex",
-      "Preview changed stories in Storybook",
-      "Run Storybook tests for changed stories"
+      "Write stories for this component’s key states and interactions.",
+      "Show the components affected by my changes in Storybook.",
+      "Run tests for changed stories and explain any failures."
     ],
     "brandColor": "#FF4785",
     "composerIcon": "./assets/storybook.svg",
-    "logo": "./assets/storybook.svg",
-    "screenshots": []
+    "logo": "./assets/storybook.svg"
   }
 }

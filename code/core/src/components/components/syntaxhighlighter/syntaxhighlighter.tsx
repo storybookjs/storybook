@@ -98,12 +98,35 @@ const UnstyledScroller = ({ children, className }: ScrollAreaProps) => (
     {children}
   </ScrollArea>
 );
+const inheritedText = {
+  color: 'inherit',
+  fontSize: 'inherit',
+  lineHeight: 'inherit',
+  letterSpacing: 'inherit',
+};
+
+// A project's global `body`, `div`, `pre`, `span` or `*` rules must not reach the code, so the
+// scroller resets inherited text styles and every element inside it inherits explicitly.
 const Scroller = styled(UnstyledScroller)(
   {
     flex: 1,
     flexShrink: 0,
     flexBasis: 'fit-content',
     maxWidth: '100%',
+    color: 'inherit',
+    fontSize: 'inherit',
+    lineHeight: 'inherit',
+    letterSpacing: 'normal',
+    wordSpacing: 'normal',
+    fontWeight: 'normal',
+    fontStyle: 'normal',
+    textAlign: 'start',
+    textIndent: 0,
+    textShadow: 'none',
+    textTransform: 'none',
+    '& div, & pre': inheritedText,
+    '& span': { ...inheritedText, fontFamily: 'inherit', fontWeight: 'inherit' },
+    '& .token.token': { background: 'none', textShadow: 'none' },
   },
   ({ theme }) => themedSyntax(theme)
 );
@@ -117,6 +140,14 @@ const Pre = styled.pre<PreProps>(({ theme, padded }) => ({
   justifyContent: 'flex-start',
   margin: 0,
   padding: padded ? theme.layoutMargin : 0,
+  border: 'none',
+  borderRadius: 0,
+  boxShadow: 'none',
+  width: 'auto',
+  height: 'auto',
+  maxWidth: 'none',
+  maxHeight: 'none',
+  overflow: 'visible',
 }));
 
 /*
@@ -141,6 +172,7 @@ const processLineNumber = (row: any) => {
     children: [],
     properties: {
       ...lineNumberNode.properties,
+      className: lineNumberNode.properties.className.filter((name: string) => name !== 'comment'),
       // add a data-line-number attribute to line-number element, so we can access the line number with `content: attr(data-line-number)`
       'data-line-number': lineNumber,
       // remove the 'userSelect: none' style, which will produce extra empty lines when copy-pasting in firefox

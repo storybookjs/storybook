@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import React from 'react';
 
+import { expect, waitFor } from 'storybook/test';
 import { ThemeProvider, ensure, themes } from 'storybook/theming/emotion';
 
 import { SyntaxHighlighter } from './lazy-syntaxhighlighter.tsx';
@@ -233,6 +234,56 @@ export const Padded = {
     const result = () => <Good><Things /></Good>;
 
     export { result as default };`,
+  },
+};
+
+const RED = 'rgb(255, 0, 0)';
+
+const globalProjectStyles = `
+  body { text-align: center; }
+  body pre { color: ${RED}; border: 4px solid ${RED}; max-width: 50px; }
+  div { color: ${RED}; letter-spacing: 9px; }
+  span { color: ${RED}; font-weight: 900; }
+  .comment { background: ${RED}; }
+  .token.operator { background: ${RED}; }
+`;
+
+export const DarkWithGlobalStyles = {
+  args: {
+    language: 'jsx',
+    showLineNumbers: true,
+    children: `import { Good } from 'life';\nconst result = () => <Good />;`,
+  },
+  render: (args: ComponentProps<typeof SyntaxHighlighter>) => (
+    <ThemeProvider theme={ensure(themes.dark)}>
+      <style>{globalProjectStyles}</style>
+      <SyntaxHighlighter {...args} />
+    </ThemeProvider>
+  ),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const importedName = await waitFor(() => {
+      const token = canvasElement.querySelector('.token.imports');
+      expect(token).not.toBeNull();
+      return token!;
+    });
+    const pre = getComputedStyle(importedName.closest('pre')!);
+    const code = getComputedStyle(importedName.closest('pre')!.firstElementChild!);
+    const token = getComputedStyle(importedName);
+    const operator = getComputedStyle(canvasElement.querySelector('.token.operator')!);
+    const lineNumber = getComputedStyle(
+      canvasElement.querySelector('.react-syntax-highlighter-line-number')!
+    );
+
+    await expect(pre.color).not.toBe(RED);
+    await expect(pre.borderTopWidth).toBe('0px');
+    await expect(pre.maxWidth).toBe('none');
+    await expect(pre.textAlign).toBe('start');
+    await expect(code.color).not.toBe(RED);
+    await expect(code.letterSpacing).toBe('normal');
+    await expect(token.color).not.toBe(RED);
+    await expect(token.fontWeight).toBe('400');
+    await expect(operator.backgroundColor).not.toBe(RED);
+    await expect(lineNumber.backgroundColor).not.toBe(RED);
   },
 };
 

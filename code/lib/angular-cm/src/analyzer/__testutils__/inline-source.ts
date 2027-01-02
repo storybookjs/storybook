@@ -233,6 +233,17 @@ export const analyzeInline = (
 export const analyzeFiles = (entry: string, files: Record<string, string>): AngularFileMeta =>
   analyzeWith(entry, files, BASE_OPTIONS);
 
+/** Analyze `source` as `component.ts` under `strict`, as `ng new` sets a project up. */
+export const analyzeStrict = (
+  source: string,
+  extraFiles: Record<string, string> = {}
+): AngularFileMeta =>
+  analyzeWith(
+    'component.ts',
+    { 'component.ts': source, ...extraFiles },
+    { ...BASE_OPTIONS, strict: true }
+  );
+
 /**
  * Analyze `source` in a program that cannot resolve `@angular/core`, which is how a project with
  * unreachable Angular types looks.

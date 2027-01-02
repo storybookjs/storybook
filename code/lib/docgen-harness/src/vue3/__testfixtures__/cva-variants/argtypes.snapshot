@@ -1,0 +1,85 @@
+{
+  "class": {
+    "description": "Classes added to those of the variants.",
+    "name": "class",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "jsDocTags": undefined,
+      "type": {
+        "summary": "TSIndexedAccessType",
+      },
+    },
+    "type": {
+      "name": "other",
+      "required": false,
+      "value": "TSIndexedAccessType",
+    },
+  },
+  "default": {
+    "description": undefined,
+    "name": "default",
+    "table": {
+      "category": "slots",
+      "defaultValue": undefined,
+      "jsDocTags": undefined,
+      "type": undefined,
+    },
+    "type": {
+      "name": "other",
+      "required": false,
+      "value": "",
+    },
+  },
+  "inset": {
+    "description": "Whether the button sits inset.",
+    "name": "inset",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "jsDocTags": undefined,
+      "type": {
+        "summary": "TSIndexedAccessType",
+      },
+    },
+    "type": {
+      "name": "other",
+      "required": false,
+      "value": "TSIndexedAccessType",
+    },
+  },
+  "size": {
+    "description": "The size of the button.",
+    "name": "size",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "jsDocTags": undefined,
+      "type": {
+        "summary": "TSIndexedAccessType",
+      },
+    },
+    "type": {
+      "name": "other",
+      "required": false,
+      "value": "TSIndexedAccessType",
+    },
+  },
+  "variant": {
+    "description": "The look of the button.",
+    "name": "variant",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "jsDocTags": undefined,
+      "type": {
+        "summary": "TSIndexedAccessType",
+      },
+    },
+    "type": {
+      "name": "other",
+      "required": false,
+      "value": "TSIndexedAccessType",
+    },
+  },
+}

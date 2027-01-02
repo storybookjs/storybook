@@ -1,0 +1,27 @@
+{
+  "id": "cva-variants",
+  "name": "CvaVariants",
+  "path": "__PATH__",
+  "stories": {
+    "forms-cva-variants--props-as-written": {
+      "description": undefined,
+      "id": "forms-cva-variants--props-as-written",
+      "name": "Props As Written",
+      "snippet": "<script lang="ts" setup>
+import CvaVariants from './CvaVariants.vue';
+</script>
+
+<template>
+  <CvaVariants class="shadow" inset size="lg" variant="outline" />
+</template>",
+      "summary": undefined,
+      "template": "<script lang="ts" setup>
+import CvaVariants from './CvaVariants.vue';
+</script>
+
+<template>
+  <CvaVariants⟦attr class ~" "⟫ class="shadow"⟧⟦attr inset ~" "⟫ inset⟧⟦attr size ~" "⟫ size="lg"⟧⟦attr variant ~" "⟫ variant="outline"⟧⟦props * except=["variant","size","inset","class","default"] separator=" " ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="CvaVariants" closing=" />"⟫ />⟧
+</template>",
+    },
+  },
+}

@@ -1,15 +1,21 @@
 import React from 'react';
 
+import type { Decorator } from '@storybook/react-vite';
+
 import { PRELOAD_ENTRIES } from 'storybook/internal/core-events';
 import type { API_LeafEntry, API_Provider, StoryIndex } from 'storybook/internal/types';
 
 import type { API, State } from 'storybook/manager-api';
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+
+import { destroyAnnouncer } from '@react-aria/live-announcer';
 
 import preview from '../../../../../.storybook/preview.tsx';
 import { transformStoryIndexToStoriesHash } from '../../../manager-api/lib/stories.ts';
 import { defaultShortcuts } from '../../settings/defaultShortcuts.tsx';
+import { LayoutProvider } from '../layout/LayoutProvider.tsx';
+import { MobileMenuDrawer } from '../mobile/navigation/MobileMenuDrawer.tsx';
 import { IconSymbols } from './IconSymbols.tsx';
 import { Search } from './Search.tsx';
 import type { SearchProps } from './Search.tsx';
@@ -17,15 +23,77 @@ import { SearchResults } from './SearchResults.tsx';
 import { noResults } from './SearchResults.stories.tsx';
 import { DEFAULT_REF_ID } from './Sidebar.tsx';
 import { index } from './mockdata.large.ts';
-import type { Selection } from './types.ts';
 
 const refId = DEFAULT_REF_ID;
 const data = { [refId]: { id: refId, url: '/', index, previewInitialized: true, allStatuses: {} } };
 const dataset = { hash: data, entries: Object.entries(data) };
-const getLastViewed = () =>
-  Object.values(index)
-    .filter((item, i) => item.type === 'component' && item.parent && i % 20 === 0)
-    .map((component) => ({ storyId: component.id, refId }));
+const lastViewed = Object.values(index)
+  .filter((item, i) => item.type === 'story' && i % 20 === 0)
+  .map((story) => ({ storyId: story.id, refId }));
+const recentlyOpened = [
+  'emails-buildnotification--with-changes',
+  'emails-introduction',
+  'webapp-components-radar--radar',
+  'tooltip-tooltipbuildlist--default',
+].map((storyId) => ({ storyId, refId }));
+
+const composedData = {
+  ...data,
+  composed: {
+    id: 'composed',
+    title: 'Composed',
+    url: '/composed',
+    index,
+    previewInitialized: true,
+    allStatuses: {},
+  },
+};
+const composedDataset = { hash: composedData, entries: Object.entries(composedData) };
+
+const selectStory = fn().mockName('api::selectStory');
+const emit = fn().mockName('api::emit');
+const clearLastViewed = fn().mockName('clearLastViewed');
+
+const withApi: Decorator = (storyFn) => (
+  <ManagerContext.Provider
+    value={
+      {
+        api: {
+          getShortcutKeys: () => ({ search: ['/'] }),
+          selectStory,
+          resolveStory: (storyId: string) => index[storyId],
+          resolveLeafEntry: (storyId: string) => index[storyId],
+          emit,
+        },
+      } as unknown as React.ContextType<typeof ManagerContext>
+    }
+  >
+    {storyFn()}
+  </ManagerContext.Provider>
+);
+
+const renderOpenResults: SearchProps['children'] = ({
+  query,
+  results,
+  isRecentlyOpened,
+  isSearchResultRendered,
+  closeMenu,
+  getMenuProps,
+  getItemProps,
+  highlightedIndex,
+}) =>
+  isSearchResultRendered ? (
+    <SearchResults
+      query={query}
+      results={results}
+      isRecentlyOpened={isRecentlyOpened}
+      closeMenu={closeMenu}
+      getMenuProps={getMenuProps}
+      getItemProps={getItemProps}
+      highlightedIndex={highlightedIndex}
+      clearLastViewed={clearLastViewed}
+    />
+  ) : null;
 
 const meta = preview.meta({
   component: Search,
@@ -53,7 +121,7 @@ export default meta;
 
 const baseProps: Omit<SearchProps, 'children'> = {
   dataset,
-  getLastViewed: () => [] as Selection[],
+  lastViewed: [],
 };
 
 export const Simple = meta.story(() => <Search {...baseProps}>{() => null}</Search>);
@@ -149,13 +217,22 @@ export const ComponentWithSubcomponents = meta.story({
     return (
       <Search
         dataset={{ hash: { [refId]: ref }, entries: [[refId, ref]] }}
-        getLastViewed={() => []}
+        lastViewed={[]}
         initialQuery="Button"
       >
-        {({ query, results, closeMenu, getMenuProps, getItemProps, highlightedIndex }) => (
+        {({
+          query,
+          results,
+          isRecentlyOpened,
+          closeMenu,
+          getMenuProps,
+          getItemProps,
+          highlightedIndex,
+        }) => (
           <SearchResults
             query={query}
             results={results}
+            isRecentlyOpened={isRecentlyOpened}
             closeMenu={closeMenu}
             getMenuProps={getMenuProps}
             getItemProps={getItemProps}
@@ -268,20 +345,34 @@ export const PreloadsTheEntryThatSelectingOpens = ComponentWithSubcomponents.ext
   },
 });
 
-export const LastViewed = meta.story(() => (
-  <Search {...baseProps} getLastViewed={getLastViewed}>
-    {({ query, results, closeMenu, getMenuProps, getItemProps, highlightedIndex }) => (
-      <SearchResults
-        query={query}
-        results={results}
-        closeMenu={closeMenu}
-        getMenuProps={getMenuProps}
-        getItemProps={getItemProps}
-        highlightedIndex={highlightedIndex}
-      />
-    )}
-  </Search>
-));
+export const LastViewed = meta.story({
+  render: () => (
+    <Search {...baseProps} lastViewed={lastViewed}>
+      {({
+        query,
+        results,
+        isRecentlyOpened,
+        closeMenu,
+        getMenuProps,
+        getItemProps,
+        highlightedIndex,
+      }) => (
+        <SearchResults
+          query={query}
+          results={results}
+          isRecentlyOpened={isRecentlyOpened}
+          closeMenu={closeMenu}
+          getMenuProps={getMenuProps}
+          getItemProps={getItemProps}
+          highlightedIndex={highlightedIndex}
+        />
+      )}
+    </Search>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByRole('option')).toHaveLength(50);
+  },
+});
 
 const escapeAbove = fn().mockName('escapeAbove');
 
@@ -331,10 +422,19 @@ export const EscapeWithQueryStaysInSearch = meta.story({
 export const HighlightsSearchResults = meta.story({
   render: () => (
     <Search {...baseProps} initialQuery="buid error">
-      {({ query, results, closeMenu, getMenuProps, getItemProps, highlightedIndex }) => (
+      {({
+        query,
+        results,
+        isRecentlyOpened,
+        closeMenu,
+        getMenuProps,
+        getItemProps,
+        highlightedIndex,
+      }) => (
         <SearchResults
           query={query}
           results={results}
+          isRecentlyOpened={isRecentlyOpened}
           closeMenu={closeMenu}
           getMenuProps={getMenuProps}
           getItemProps={getItemProps}
@@ -392,4 +492,279 @@ export const CustomShortcuts = meta.story({
       </ManagerContext.Provider>
     ),
   ],
+});
+
+export const RecentlyOpened = meta.story({
+  decorators: [withApi],
+  beforeEach: () => {
+    destroyAnnouncer();
+  },
+  render: () => (
+    <Search {...baseProps} lastViewed={recentlyOpened}>
+      {renderOpenResults}
+    </Search>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggle = canvas.getByRole('switch', { name: 'Recently opened' });
+    await expect(toggle).not.toBeChecked();
+    await expect(canvas.queryByRole('option')).not.toBeInTheDocument();
+    await expect(canvas.getByText('/')).not.toBeVisible();
+
+    await userEvent.click(toggle);
+    await expect(toggle).toBeChecked();
+    await expect(canvas.getByRole('searchbox')).not.toHaveFocus();
+    await expect(canvas.getByText('Recently opened')).toBeVisible();
+    await expect(canvas.getByRole('listbox', { name: 'Recently opened' })).toBeVisible();
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({
+        text: 'Showing 4 recently opened items',
+        level: 'polite',
+      })
+    );
+    const options = canvas.getAllByRole('option');
+    await expect(options).toHaveLength(4);
+    await expect(options[0]).toHaveAccessibleName('BuildNotification / with changes Emails');
+    await expect(options[1]).toHaveAccessibleName('Introduction Emails');
+    await expect(options[2]).toHaveAccessibleName('Radar Webapp components');
+    await expect(options[3]).toHaveAccessibleName('TooltipBuildList / default tooltip');
+
+    await userEvent.click(toggle);
+    await expect(toggle).not.toBeChecked();
+    await expect(canvas.queryByRole('option')).not.toBeInTheDocument();
+  },
+});
+
+export const RecentlyOpenedOpensTheStory = RecentlyOpened.extend({
+  play: async ({ canvasElement }) => {
+    selectStory.mockClear();
+    const canvas = within(canvasElement);
+    const toggle = canvas.getByRole('switch', { name: 'Recently opened' });
+
+    await userEvent.click(toggle);
+    await userEvent.click(
+      canvas.getByRole('option', { name: 'TooltipBuildList / default tooltip' })
+    );
+
+    await expect(selectStory).toHaveBeenCalledWith('tooltip-tooltipbuildlist--default', undefined, {
+      ref: false,
+      scrollTo: undefined,
+    });
+    await expect(toggle).toBeChecked();
+    await expect(canvas.getAllByRole('option')).toHaveLength(4);
+  },
+});
+
+export const RecentlyOpenedSearch = RecentlyOpened.extend({
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggle = canvas.getByRole('switch', { name: 'Recently opened' });
+    const searchbox = canvas.getByRole('searchbox');
+
+    await userEvent.click(toggle);
+    await userEvent.type(searchbox, 'default');
+    await waitFor(() => expect(canvas.getAllByRole('option')).toHaveLength(1));
+    await expect(canvas.getByRole('option')).toHaveTextContent('TooltipBuildList / defaulttooltip');
+    await expect(canvas.getByText('Recently opened')).toBeVisible();
+
+    await userEvent.click(toggle);
+    await expect(toggle).not.toBeChecked();
+    await waitFor(() => expect(canvas.getAllByRole('option').length).toBeGreaterThan(1));
+    await expect(canvas.queryByText('Recently opened')).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    await waitFor(() => expect(canvas.getAllByRole('option')).toHaveLength(1));
+
+    await userEvent.type(searchbox, 'zzz');
+    await expect(await canvas.findByText('No recently opened items found')).toBeVisible();
+  },
+});
+
+export const RecentlyOpenedClosesOnEscape = RecentlyOpened.extend({
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggle = canvas.getByRole('switch', { name: 'Recently opened' });
+
+    await userEvent.click(toggle);
+    await expect(toggle).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await expect(toggle).not.toBeChecked();
+    await expect(canvas.queryByRole('option')).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    await userEvent.click(canvas.getByRole('searchbox'));
+    await userEvent.keyboard('{Escape}');
+    await expect(toggle).not.toBeChecked();
+    await expect(canvas.queryByRole('option')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(canvasElement.querySelector('#storybook-explorer-menu')).toHaveFocus()
+    );
+  },
+});
+
+export const RecentlyOpenedWithoutHistory = meta.story({
+  decorators: [withApi],
+  render: () => (
+    <Search {...baseProps} lastViewed={[{ storyId: 'removed--story', refId }]}>
+      {renderOpenResults}
+    </Search>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('switch', { name: 'Recently opened' })
+    ).not.toBeInTheDocument();
+  },
+});
+
+export const EscapeAfterOpeningAResult = meta.story({
+  decorators: [withApi],
+  render: () => <Search {...baseProps}>{renderOpenResults}</Search>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const searchbox = canvas.getByRole('searchbox');
+
+    await userEvent.type(searchbox, 'default');
+    await userEvent.click((await canvas.findAllByRole('option'))[0]);
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear search' }));
+    await expect(searchbox).toHaveValue('');
+
+    await userEvent.keyboard('{Escape}');
+    await expect(searchbox).toHaveValue('');
+  },
+});
+
+export const RecentlyOpenedClearWithKeyboard = RecentlyOpened.extend({
+  play: async ({ canvasElement }) => {
+    clearLastViewed.mockClear();
+    const canvas = within(canvasElement);
+    const toggle = canvas.getByRole('switch', { name: 'Recently opened' });
+    const clear = () => canvas.getByRole('button', { name: 'Clear recently opened items' });
+
+    await userEvent.click(toggle);
+    await expect(clear()).not.toBeVisible();
+
+    await userEvent.tab();
+    await expect(clear()).toHaveFocus();
+    await expect(clear()).toBeVisible();
+
+    await userEvent.keyboard('{Enter}');
+    await expect(clearLastViewed).toHaveBeenCalledOnce();
+    await expect(toggle).not.toBeChecked();
+  },
+});
+
+export const TouchOutsideKeepsTheQuery = meta.story({
+  decorators: [withApi],
+  render: () => <Search {...baseProps}>{renderOpenResults}</Search>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const searchbox = canvas.getByRole('searchbox');
+
+    await userEvent.type(searchbox, 'default');
+    await userEvent.click((await canvas.findAllByRole('option'))[0]);
+    await userEvent.clear(searchbox);
+    await userEvent.type(searchbox, 'radar');
+
+    document.body.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    document.body.dispatchEvent(new Event('touchend', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect(searchbox).toHaveValue('radar');
+  },
+});
+
+export const NewQueryAfterOpeningAResult = meta.story({
+  decorators: [withApi],
+  render: () => <Search {...baseProps}>{renderOpenResults}</Search>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const searchbox = canvas.getByRole('searchbox');
+
+    await userEvent.type(searchbox, 'default');
+    await userEvent.click((await canvas.findAllByRole('option'))[0]);
+    await userEvent.click(searchbox);
+    await userEvent.keyboard('{Backspace}');
+    await userEvent.tab();
+
+    await expect(searchbox).not.toHaveFocus();
+    await expect(searchbox).toHaveValue('defaul');
+    await waitFor(() => expect(canvas.getAllByRole('option').length).toBeGreaterThan(0));
+  },
+});
+
+export const RecentlyOpenedPreloadsStories = meta.story({
+  decorators: [withApi],
+  render: () => (
+    <Search
+      dataset={composedDataset}
+      lastViewed={[
+        { storyId: 'tooltip-tooltipbuildlist--default', refId },
+        { storyId: 'emails-buildnotification--with-changes', refId: 'composed' },
+      ]}
+    >
+      {renderOpenResults}
+    </Search>
+  ),
+  play: async ({ canvasElement }) => {
+    emit.mockClear();
+    const canvas = within(canvasElement);
+
+    await userEvent.click(canvas.getByRole('switch', { name: 'Recently opened' }));
+    await userEvent.hover(canvas.getByRole('option', { name: /BuildNotification/ }));
+    await expect(emit).toHaveBeenCalledWith(PRELOAD_ENTRIES, {
+      ids: ['emails-buildnotification--with-changes'],
+      source: 'search',
+      options: { target: 'composed' },
+    });
+
+    emit.mockClear();
+    await userEvent.click(canvas.getByRole('searchbox'));
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(emit).toHaveBeenCalledWith(PRELOAD_ENTRIES, {
+      ids: ['tooltip-tooltipbuildlist--default'],
+      source: 'search',
+      options: { target: refId },
+    });
+  },
+});
+
+const drawerOpenChange = fn().mockName('onOpenChange');
+
+const InMobileDrawer = () => {
+  const [isOpen, setOpen] = React.useState(true);
+  return (
+    <LayoutProvider forceDesktop={false}>
+      <MobileMenuDrawer
+        isOpen={isOpen}
+        onOpenChange={(open) => {
+          drawerOpenChange(open);
+          setOpen(open);
+        }}
+      >
+        <Search {...baseProps} lastViewed={recentlyOpened}>
+          {renderOpenResults}
+        </Search>
+      </MobileMenuDrawer>
+    </LayoutProvider>
+  );
+};
+
+export const RecentlyOpenedInMobileDrawer = meta.story({
+  decorators: [withApi],
+  render: () => <InMobileDrawer />,
+  play: async () => {
+    drawerOpenChange.mockClear();
+    const toggle = await screen.findByRole('switch', { name: 'Recently opened' });
+
+    await userEvent.click(toggle);
+    await expect(toggle).toBeChecked();
+
+    await userEvent.keyboard('{Escape}');
+    await expect(toggle).not.toBeChecked();
+    await expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    await expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
+    await expect(drawerOpenChange).not.toHaveBeenCalledWith(false);
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(drawerOpenChange).toHaveBeenCalledWith(false));
+  },
 });

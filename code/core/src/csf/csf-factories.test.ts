@@ -6,6 +6,7 @@ import { getCoreAnnotations, hasCoreAnnotations } from './core-annotations.ts';
 import * as legacyDefault from './__testfixtures__/legacy-preview-default.ts';
 import * as legacyNamed from './__testfixtures__/legacy-preview-named.ts';
 import { definePreview, definePreviewAddon, getStoryChildren } from './csf-factories.ts';
+import { includeConditionalArg } from './includeConditionalArg.ts';
 import type { Tag } from './story.ts';
 
 interface Addon1Types {
@@ -59,6 +60,20 @@ test('a story keeps the tags that the story it extends removes from the meta', (
 
   expect(Child.composed.tags).not.toContain('autodocs');
   expect(Child.composed.tags).toContain('child');
+});
+
+test('an extended story replaces the parent condition and inherits the description', () => {
+  const Parent = meta.story({
+    argTypes: { label: { if: { arg: 'title', exists: true }, description: 'Body' } },
+  });
+  const Child = Parent.extend({
+    argTypes: { label: { if: { arg: 'showBodyText', eq: true } } },
+  });
+
+  const { label } = Child.composed.argTypes;
+  expect(includeConditionalArg(label, { showBodyText: true }, {})).toBe(true);
+  expect(includeConditionalArg(label, { showBodyText: false }, {})).toBe(false);
+  expect(label.description).toBe('Body');
 });
 
 describe('legacy preview annotation namespaces', () => {

@@ -22,7 +22,7 @@ import { applyHooks } from '../../addons/index.ts';
 import { mountDestructured } from '../../preview-web/render/mount-utils.ts';
 import { UNTARGETED, groupArgsByTarget } from '../args.ts';
 import { defaultDecorateStory } from '../decorators.ts';
-import { combineParameters } from '../parameters.ts';
+import { combineArgTypes, combineParameters } from '../parameters.ts';
 import { hideArgTypes } from './hideArgTypes.ts';
 import { normalizeArrays } from './normalizeArrays.ts';
 
@@ -212,7 +212,7 @@ function preparePartialAnnotations<TRenderer extends Renderer>(
   // Currently it is only possible to set these globally
   const { argTypesEnhancers = [], argsEnhancers = [] } = projectAnnotations;
 
-  const passedArgTypes: StrictArgTypes = combineParameters(
+  const passedArgTypes = combineArgTypes(
     projectAnnotations.argTypes,
     componentAnnotations.argTypes,
     storyAnnotations?.argTypes

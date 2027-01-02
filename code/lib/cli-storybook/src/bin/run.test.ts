@@ -1,5 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
 
+import { HandledError } from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
+
 import { run } from './run.ts';
 
 const mockAdd = vi.hoisted(() => vi.fn());
@@ -46,17 +49,22 @@ describe('run', () => {
       args: ['sandbox'],
       commandFn: mockSandbox,
     },
-    {
-      name: 'upgrade',
-      args: ['upgrade', '--yes'],
-      commandFn: mockUpgrade,
-    },
   ] as const)('$name command exits 1 when its setup fails', async ({ name, args, commandFn }) => {
     commandFn.mockRejectedValueOnce(new Error(`${name} failed`));
 
     await run(['node', 'storybook', ...args]);
 
     expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
+  test('upgrade command exits 1 without logging an error it already reported', async () => {
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    mockUpgrade.mockRejectedValueOnce(new HandledError('upgrade failed'));
+
+    await run(['node', 'storybook', 'upgrade', '--yes']);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('upgrade failed'));
   });
 
   test('add command does not exit nonzero when it succeeds', async () => {

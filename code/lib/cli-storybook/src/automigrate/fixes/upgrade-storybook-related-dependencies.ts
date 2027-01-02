@@ -8,7 +8,7 @@ import {
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import { isGreaterThan } from 'verkit';
+import { isGreaterThan, isPrerelease, satisfies } from 'verkit';
 
 import { isAtOrPastVersion } from '../helpers/versionBoundary.ts';
 import type { Fix } from '../types.ts';
@@ -32,6 +32,34 @@ const VERSION_CEILINGS: Record<string, string> = {
 
 const scopeOf = (packageName: string) =>
   packageName.startsWith('@') ? packageName.slice(0, packageName.indexOf('/')) : null;
+
+const resolveUpgradeVersion = async ({
+  packageManager,
+  packageName,
+  constraint,
+  storybookVersion,
+}: {
+  packageManager: JsPackageManager;
+  packageName: string;
+  constraint?: string;
+  storybookVersion: string;
+}) => {
+  const latestVersion = await packageManager.latestVersion(packageName, constraint);
+  if (!isPrerelease(storybookVersion) || !isSatelliteAddon(packageName)) {
+    return latestVersion;
+  }
+
+  const nextVersion = await packageManager.latestVersion(`${packageName}@next`);
+  if (
+    nextVersion &&
+    (!constraint || satisfies(nextVersion, constraint)) &&
+    (!latestVersion || isGreaterThan(nextVersion, latestVersion))
+  ) {
+    return nextVersion;
+  }
+
+  return latestVersion;
+};
 
 // A helping hand when upgrading to `latest`, not a complete solution: the user still has to check
 // other dependencies. See https://github.com/storybookjs/storybook/issues/25731#issuecomment-1977346398
@@ -90,7 +118,12 @@ export const upgradeStorybookRelatedDependencies = {
         return {
           packageName,
           beforeVersion,
-          afterVersion: await packageManager.latestVersion(packageName, constraint || undefined),
+          afterVersion: await resolveUpgradeVersion({
+            packageManager,
+            packageName,
+            constraint: constraint || undefined,
+            storybookVersion,
+          }),
         };
       })
     );

@@ -5,7 +5,7 @@ import {
 } from '../../../shared/constants/iframe-resize.ts';
 import type { ResolvedViewportDimensions } from '../../../viewport/resolveViewport.ts';
 
-import { shouldEmbed } from './embedMode.ts';
+import { shouldEmbed, shouldResizeDocs } from './embedMode.ts';
 import { shouldFreeze } from './setupStoryFreezer.ts';
 
 const EMBED_STYLE_ID = 'storybook-embed-sizing';
@@ -213,6 +213,24 @@ export const isPassThroughContainer = (element: Element): boolean => {
   return isStretchedToParent(element);
 };
 
+/**
+ * Viewport-sized decorative layers (such as modal backdrops) should not determine
+ * the intrinsic size of a story. Their dimensions follow the iframe viewport.
+ */
+const isViewportBackdrop = (element: Element): boolean => {
+  const style = window.getComputedStyle(element);
+  if (style.position !== 'fixed' && style.position !== 'absolute') {
+    return false;
+  }
+
+  return (
+    coversViewport(element) &&
+    hasVisibleDecoration(style) &&
+    !isReplacedOrControl(element) &&
+    !hasDirectText(element)
+  );
+};
+
 const shouldExcludeFromMeasurement = (element: Element): boolean => {
   return isPassThroughContainer(element) || isViewportOverlayUnderlay(element);
 };
@@ -241,41 +259,131 @@ const getBodyPadding = (
   };
 };
 
+const getElementScale = (element: HTMLElement | null): { x: number; y: number } => {
+  if (!element) {
+    return { x: 1, y: 1 };
+  }
+
+  const rect = element.getBoundingClientRect();
+  return {
+    x: element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1,
+    y: element.offsetHeight > 0 ? rect.height / element.offsetHeight : 1,
+  };
+};
+
+type MeasurementPolicy = {
+  /** Include the root's vertical border box and its horizontal padding in Docs measurements. */
+  includeRootBox: boolean;
+  excludeViewportBackdrops: boolean;
+  scaleMargins: boolean;
+};
+
+const EMBED_MEASUREMENT_POLICY: MeasurementPolicy = {
+  includeRootBox: false,
+  excludeViewportBackdrops: false,
+  scaleMargins: false,
+};
+
 const getDimensions = (
   elements: Iterable<Element>,
-  documentRef: Document
+  documentRef: Document,
+  policy: MeasurementPolicy
 ): { width: number; height: number } => {
   let minTop = Infinity;
   let minLeft = Infinity;
-  let maxBottom = 0;
-  let maxRight = 0;
+  let maxBottom = -Infinity;
+  let maxRight = -Infinity;
 
-  for (const element of getMeasurableElements(elements)) {
+  const includeBounds = (element: Element) => {
     const rect = element.getBoundingClientRect();
     const computedStyle = window.getComputedStyle(element);
-    const marginTop = parseFloat(computedStyle.marginTop) || 0;
-    const marginLeft = parseFloat(computedStyle.marginLeft) || 0;
-    const marginBottom = parseFloat(computedStyle.marginBottom) || 0;
-    const marginRight = parseFloat(computedStyle.marginRight) || 0;
+    const scale = policy.scaleMargins ? getElementScale(element as HTMLElement) : { x: 1, y: 1 };
+    const marginTop = (parseFloat(computedStyle.marginTop) || 0) * scale.y;
+    const marginLeft = (parseFloat(computedStyle.marginLeft) || 0) * scale.x;
+    const marginBottom = (parseFloat(computedStyle.marginBottom) || 0) * scale.y;
+    const marginRight = (parseFloat(computedStyle.marginRight) || 0) * scale.x;
 
     minTop = Math.min(minTop, rect.top - marginTop);
     minLeft = Math.min(minLeft, rect.left - marginLeft);
     maxBottom = Math.max(maxBottom, rect.bottom + marginBottom);
     maxRight = Math.max(maxRight, rect.right + marginRight);
+  };
+
+  const root = documentRef.getElementById('storybook-root');
+  for (const element of getMeasurableElements(elements)) {
+    // In Docs mode the root is observed separately so inline line-box changes
+    // trigger a remeasure, but its stretched width must not become intrinsic.
+    if (policy.includeRootBox && element === root) {
+      continue;
+    }
+    // Keep intrinsic descendant bounds, including overflowing and fixed content.
+    // Only ignore viewport-sized decorative backdrops, which mirror the iframe
+    // viewport and would otherwise make each resize measurement grow again.
+    if (policy.excludeViewportBackdrops && isViewportBackdrop(element)) {
+      continue;
+    }
+    includeBounds(element);
   }
 
-  const padding = getBodyPadding(documentRef);
+  const hasIntrinsicBounds = minTop !== Infinity;
+  if (!hasIntrinsicBounds && root) {
+    // The root rectangle already includes its own padding; don't add it twice.
+    includeBounds(root);
+  }
+
+  // The root border box includes inline line boxes and its own padding. Keep its
+  // vertical layout contribution, while descendant bounds still capture overflow.
+  // Do not use its width: the root commonly stretches to the iframe viewport.
+  const rootStyle = root ? window.getComputedStyle(root) : undefined;
+  const rootScale = getElementScale(root);
+  if (policy.includeRootBox && root) {
+    const rootRect = root.getBoundingClientRect();
+    const rootElement = root as HTMLElement;
+    // A max-height: 100% rule in centered Docs layouts can constrain the root's
+    // border box to the iframe viewport while inline line boxes overflow it.
+    // scrollHeight retains that full vertical layout extent; convert it to the
+    // same visual coordinate system as getBoundingClientRect().
+    const rootLayoutHeight = Math.max(rootElement.offsetHeight, rootElement.scrollHeight);
+    const rootVisualHeight = Math.max(rootRect.height, rootLayoutHeight * rootScale.y);
+    minTop = Math.min(minTop, rootRect.top);
+    maxBottom = Math.max(maxBottom, rootRect.top + rootVisualHeight);
+  }
+
+  const bodyPadding = getBodyPadding(documentRef);
+  const bodyScale = getElementScale(documentRef.body);
+  const rootPaddingRight =
+    policy.includeRootBox && hasIntrinsicBounds
+      ? (parseFloat(rootStyle?.paddingRight || '') || 0) * rootScale.x
+      : 0;
+  const rootPaddingLeft =
+    policy.includeRootBox && hasIntrinsicBounds
+      ? (parseFloat(rootStyle?.paddingLeft || '') || 0) * rootScale.x
+      : 0;
   const contentWidth = maxRight - minLeft;
   const contentHeight = maxBottom - minTop;
 
   return {
-    width: Math.ceil(contentWidth + padding.left + padding.right),
-    height: Math.ceil(contentHeight + padding.top + padding.bottom),
+    width: Math.ceil(
+      contentWidth +
+        bodyPadding.left * bodyScale.x +
+        bodyPadding.right * bodyScale.x +
+        rootPaddingLeft +
+        rootPaddingRight
+    ),
+    height: Math.ceil(
+      contentHeight +
+        bodyPadding.top * bodyScale.y +
+        bodyPadding.bottom * bodyScale.y
+    ),
   };
 };
 
-const getTrackedElements = (): Set<Element> => {
+const getTrackedElements = (includeStoryRoot = false): Set<Element> => {
   const elements = new Set<Element>();
+  const storyRoot = includeStoryRoot ? document.getElementById('storybook-root') : null;
+  if (storyRoot) {
+    elements.add(storyRoot);
+  }
 
   const nodes = [
     ...Array.from(document.getElementById('storybook-root')?.children || []),
@@ -335,19 +443,174 @@ let lastDimensions: {
   viewport?: ResolvedViewportDimensions;
 } | null = null;
 
+const hasViewportRelativeHeight = (
+  root: HTMLElement | null,
+  windowRef: Window,
+  documentRef: Document
+): boolean => {
+  if (!root) {
+    return false;
+  }
+
+  const viewportLength = /(?:^|[^\w.-])(?:\d*\.)?\d+(?:svh|lvh|dvh|vh)\b/i;
+  const properties = ['height', 'min-height', 'max-height'] as const;
+  const elements = [root, ...root.querySelectorAll<HTMLElement>('*')];
+  const hasViewportLength = (style: CSSStyleDeclaration) =>
+    properties.some((property) => viewportLength.test(style.getPropertyValue(property)));
+
+  if (
+    elements.some(
+      (element) =>
+        hasViewportLength(element.style) ||
+        hasViewportLength(windowRef.getComputedStyle(element))
+    )
+  ) {
+    return true;
+  }
+
+  const matchesRules = (rules: CSSRuleList, element: HTMLElement): boolean => {
+    for (const rule of Array.from(rules)) {
+      if (typeof CSSRule !== 'undefined' && rule.type === CSSRule.MEDIA_RULE) {
+        const mediaRule = rule as CSSMediaRule;
+        if (
+          typeof windowRef.matchMedia === 'function' &&
+          !windowRef.matchMedia(mediaRule.conditionText).matches
+        ) {
+          continue;
+        }
+      }
+
+      if (typeof CSSRule !== 'undefined' && rule.type === CSSRule.SUPPORTS_RULE) {
+        const supportsRule = rule as CSSSupportsRule;
+        if (
+          typeof windowRef.CSS?.supports === 'function' &&
+          !windowRef.CSS.supports(supportsRule.conditionText)
+        ) {
+          continue;
+        }
+      }
+
+      if (typeof CSSRule !== 'undefined' && rule.type === CSSRule.STYLE_RULE) {
+        const styleRule = rule as CSSStyleRule;
+        let matches = false;
+        try {
+          matches = element.matches(styleRule.selectorText);
+        } catch {
+          // Ignore selectors this browser does not support.
+        }
+        if (matches && hasViewportLength(styleRule.style)) {
+          return true;
+        }
+      }
+
+      if ('cssRules' in rule && matchesRules((rule as CSSGroupingRule).cssRules, element)) {
+        return true;
+      }
+
+      if (typeof CSSRule !== 'undefined' && rule.type === CSSRule.IMPORT_RULE) {
+        const importedSheet = (rule as CSSImportRule).styleSheet;
+        if (importedSheet) {
+          try {
+            if (matchesRules(importedSheet.cssRules, element)) {
+              return true;
+            }
+          } catch {
+            // Cross-origin stylesheets cannot be inspected; computed styles above still apply.
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  const styleSheets = Array.from(documentRef.styleSheets);
+  for (const element of elements) {
+    for (const styleSheet of styleSheets) {
+      try {
+        if (matchesRules(styleSheet.cssRules, element)) {
+          return true;
+        }
+      } catch {
+        // Cross-origin stylesheets cannot be inspected; computed styles above still apply.
+      }
+    }
+  }
+
+  return false;
+};
+
+const getDocsDimensions = (
+  elements: Set<Element>,
+  windowRef: Window,
+  documentRef: Document
+): { width: number; height: number } => {
+  const measured = getDimensions(elements, documentRef, {
+    includeRootBox: true,
+    excludeViewportBackdrops: true,
+    scaleMargins: true,
+  });
+  const root = documentRef.getElementById('storybook-root');
+  const rootRect = root?.getBoundingClientRect();
+  const rootStyle = root ? windowRef.getComputedStyle(root) : undefined;
+  const rootScale = getElementScale(root);
+  const bodyPadding = getBodyPadding(documentRef);
+  const bodyScale = getElementScale(documentRef.body);
+  const rootPaddingTop = parseFloat(rootStyle?.paddingTop || '') || 0;
+  const rootPaddingBottom = parseFloat(rootStyle?.paddingBottom || '') || 0;
+  const rootPaddingHeight = (rootPaddingTop + rootPaddingBottom) * rootScale.y;
+  const bodyPaddingHeight = (bodyPadding.top + bodyPadding.bottom) * bodyScale.y;
+  const viewportHeight = windowRef.innerHeight * bodyScale.y;
+  const rootElement = root as HTMLElement | null;
+  const rootContentHeight = rootElement
+    ? Math.max(rootElement.scrollHeight, rootElement.clientHeight) * rootScale.y -
+      rootPaddingHeight
+    : 0;
+  // Only constrain a root whose border box follows the scaled iframe viewport
+  // and whose inner content itself is viewport-relative. This avoids a padding
+  // feedback loop without clipping shorter inline content or taller overflow.
+  const rootTracksViewport =
+    !!rootRect &&
+    viewportHeight > 0 &&
+    rootRect.height >= viewportHeight - 1 &&
+    rootRect.height <= viewportHeight + rootPaddingHeight + bodyPaddingHeight + 1;
+  const rootContentTracksViewport = Math.abs(rootContentHeight - viewportHeight) <= 1;
+  const viewportFlowHeight = viewportHeight + rootPaddingHeight + bodyPaddingHeight;
+  const shouldConstrainViewportHeight =
+    measured.height > viewportHeight + 1 &&
+    rootTracksViewport &&
+    rootContentTracksViewport &&
+    measured.height <= viewportFlowHeight + 1 &&
+    hasViewportRelativeHeight(rootElement, windowRef, documentRef);
+  const dimensions = {
+    ...measured,
+    height: shouldConstrainViewportHeight ? viewportHeight : measured.height,
+  };
+
+  return dimensions;
+};
+
 const sendResizeMessage = (
   elements: Set<Element>,
   windowRef: Window,
   documentRef: Document,
-  getViewport?: () => ResolvedViewportDimensions | undefined
+  getViewport: (() => ResolvedViewportDimensions | undefined) | undefined,
+  mode: 'embed' | 'docs'
 ): void => {
+  const applyEmbedSizingStyles = mode === 'embed';
   if (!elements.size) {
     return;
   }
 
-  injectEmbedSizingStyles(documentRef);
-  const dimensions = getDimensions(elements, documentRef);
-  removeEmbedSizingStyles(documentRef);
+  if (applyEmbedSizingStyles) {
+    injectEmbedSizingStyles(documentRef);
+  }
+  const dimensions =
+    mode === 'docs'
+      ? getDocsDimensions(elements, windowRef, documentRef)
+      : getDimensions(elements, documentRef, EMBED_MEASUREMENT_POLICY);
+  if (applyEmbedSizingStyles) {
+    removeEmbedSizingStyles(documentRef);
+  }
   const viewport = getViewport?.();
 
   if (
@@ -380,12 +643,15 @@ const debounce = (callback: () => void): (() => void) & { cancel: () => void } =
   let rafId: number | null = null;
 
   const debounced = () => {
+    // Coalesce notifications into the first pending frame. Replacing the
+    // scheduled frame on every notification can starve measurements when a
+    // story updates styles continuously (for example, in an animation loop).
     if (rafId !== null) {
-      cancelAnimationFrame(rafId);
+      return;
     }
     rafId = requestAnimationFrame(() => {
-      callback();
       rafId = null;
+      callback();
     });
   };
 
@@ -412,8 +678,8 @@ export type ContentResizeBroadcast = {
 };
 
 /**
- * When `embed=true`, measure story content and notify the parent frame via
- * postMessage so embedded thumbnails can size themselves to the content.
+ * When an embedded thumbnail or a Docs story iframe requests content sizing,
+ * measure the preview and notify its parent frame via postMessage.
  */
 export const setupContentResizeBroadcast = (
   options: ContentResizeBroadcastOptions = {}
@@ -425,7 +691,9 @@ export const setupContentResizeBroadcast = (
     return {};
   }
 
-  if (!shouldEmbed({ search: documentRef.location.search })) {
+  const isEmbed = shouldEmbed({ search: documentRef.location.search });
+  const isDocsResize = !isEmbed && shouldResizeDocs({ search: documentRef.location.search });
+  if (!isEmbed && !isDocsResize) {
     return {};
   }
 
@@ -440,8 +708,8 @@ export const setupContentResizeBroadcast = (
   let contentFrozen = false;
 
   const measureAndSend = () => {
-    const elements = getTrackedElements();
-    sendResizeMessage(elements, windowRef, documentRef, getViewport);
+    const elements = getTrackedElements(isDocsResize);
+    sendResizeMessage(elements, windowRef, documentRef, getViewport, isEmbed ? 'embed' : 'docs');
   };
 
   const onParentMessage = (event: MessageEvent) => {
@@ -479,8 +747,9 @@ export const setupContentResizeBroadcast = (
     };
   }
 
-  const trackedElements = getTrackedElements();
-  const update = () => sendResizeMessage(trackedElements, windowRef, documentRef, getViewport);
+  const trackedElements = getTrackedElements(isDocsResize);
+  const update = () =>
+    sendResizeMessage(trackedElements, windowRef, documentRef, getViewport, isEmbed ? 'embed' : 'docs');
   const debouncedUpdate = debounce(update);
 
   const resizeObserver = new ResizeObserver(debouncedUpdate);
@@ -491,7 +760,7 @@ export const setupContentResizeBroadcast = (
   const mutationObserver = new MutationObserver(() => {
     debouncedUpdate();
 
-    const updatedElements = getTrackedElements();
+    const updatedElements = getTrackedElements(isDocsResize);
     for (const element of updatedElements) {
       if (!trackedElements.has(element)) {
         resizeObserver.observe(element);
@@ -508,6 +777,10 @@ export const setupContentResizeBroadcast = (
   mutationObserver.observe(documentRef.body, {
     childList: true,
     subtree: true,
+    // Docs content can move without changing its size (for example, a fixed
+    // element's top/left or a class-driven layout change). Embed thumbnails
+    // retain their existing child-list-only observation behavior.
+    ...(isDocsResize ? { attributes: true, attributeFilter: ['class', 'style'] } : {}),
   });
 
   windowRef.addEventListener('resize', debouncedUpdate);

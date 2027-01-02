@@ -135,6 +135,11 @@
       "code": "./src/docs-tools/snippets.ts",
       "default": "./dist/docs-tools/snippets.js"
     },
+    "./internal/iframe-resize": {
+      "types": "./dist/shared/constants/iframe-resize.d.ts",
+      "code": "./src/shared/constants/iframe-resize.ts",
+      "default": "./dist/shared/constants/iframe-resize.js"
+    },
     "./internal/instrumenter": {
       "types": "./dist/instrumenter/index.d.ts",
       "code": "./src/instrumenter/index.ts",

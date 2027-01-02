@@ -9,8 +9,7 @@ import {
 } from 'react';
 
 import {
-  IFRAME_RESIZE_REQUEST_CONTEXT,
-  parseIframeResizeMessage,
+  observeIframeResize,
   type IframeResizeDimensions,
 } from '../../../../shared/constants/iframe-resize.ts';
 import {
@@ -181,35 +180,11 @@ export const usePreviewThumbnail = ({
       return undefined;
     }
 
-    const onMessage = (event: MessageEvent) => {
-      // Guard against null === null when the iframe is detached; cross-origin
-      // sources are WindowProxy objects, but identity comparison still works.
-      if (event.source === null || event.source !== iframe.contentWindow) {
-        return;
-      }
-      const dimensions = parseIframeResizeMessage(event.data);
-      if (dimensions) {
-        handleResize(dimensions);
-      }
-    };
-    window.addEventListener('message', onMessage);
-
-    const requestRemeasure = () => {
-      try {
-        iframe.contentWindow?.postMessage(
-          JSON.stringify({ context: IFRAME_RESIZE_REQUEST_CONTEXT }),
-          '*'
-        );
-      } catch {
-        // Cross-origin or detached iframe; ignore.
-      }
-    };
-    requestRemeasure();
-    iframe.addEventListener('load', requestRemeasure);
-    return () => {
-      window.removeEventListener('message', onMessage);
-      iframe.removeEventListener('load', requestRemeasure);
-    };
+    return observeIframeResize({
+      iframe,
+      targetWindow: window,
+      onResize: handleResize,
+    });
   }, [src, handleResize]);
 
   const finishCurrent = useCallback(() => {

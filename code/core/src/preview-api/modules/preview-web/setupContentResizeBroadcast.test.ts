@@ -11,6 +11,7 @@ import {
   isViewportOverlayUnderlay,
   setupContentResizeBroadcast,
 } from './setupContentResizeBroadcast.ts';
+import { createResizeTestHarness } from './setupContentResizeBroadcast.test-utils.ts';
 
 describe('isPassThroughContainer', () => {
   beforeEach(() => {
@@ -150,72 +151,10 @@ describe('isViewportOverlayUnderlay', () => {
 });
 
 describe('setupContentResizeBroadcast', () => {
-  let previousHref: string;
-  let postMessageSpy: ReturnType<typeof vi.spyOn>;
-  let activeCleanup: (() => void) | undefined;
-
-  const installBroadcast = () => {
-    activeCleanup?.();
-    const result = setupContentResizeBroadcast();
-    activeCleanup = result.cleanup;
-    return result;
-  };
-
-  const measureAfterFreeze = async (setupBody?: () => void) => {
-    window.history.replaceState(
-      {},
-      '',
-      '/iframe.html?id=example--story&viewMode=story&embed=true&freeze=finished'
-    );
-    setupBody?.();
-    const { onContentFrozen } = installBroadcast();
-    onContentFrozen?.();
-    await vi.waitFor(() => {
-      expect(postMessageSpy).toHaveBeenCalled();
-    });
-    const [message] = postMessageSpy.mock.calls.at(-1) ?? [];
-    return JSON.parse(message as string) as {
-      context: string;
-      width: number;
-      height: number;
-      src: string;
-    };
-  };
-
-  const mockRect = (
-    element: HTMLElement,
-    rect: {
-      top: number;
-      left: number;
-      bottom: number;
-      right: number;
-      width: number;
-      height: number;
-    }
-  ) => {
-    Object.defineProperty(element, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => rect,
-    });
-  };
-
-  beforeEach(() => {
-    previousHref = window.location.href;
-    window.history.replaceState({}, '', '/iframe.html?id=example--story&viewMode=story&embed=true');
-    document.body.innerHTML = '<div id="storybook-root"><div id="content">Hello</div></div>';
-    postMessageSpy = vi.fn();
-    vi.stubGlobal('parent', { postMessage: postMessageSpy });
-  });
-
-  afterEach(() => {
-    activeCleanup?.();
-    activeCleanup = undefined;
-    window.history.replaceState({}, '', previousHref);
-    document.body.innerHTML = '';
-    document.head.querySelector('#storybook-embed-sizing')?.remove();
-    document.head.querySelector('#storybook-embed-ui')?.remove();
-  });
-
+  const harness = createResizeTestHarness();
+  const { installBroadcast, measureAfterFreeze, mockRect } = harness;
+  beforeEach(harness.beforeEach);
+  afterEach(harness.afterEach);
   describe('when freeze=finished', () => {
     beforeEach(() => {
       window.history.replaceState(
@@ -260,15 +199,15 @@ describe('setupContentResizeBroadcast', () => {
       });
 
       const { onContentFrozen } = installBroadcast();
-      expect(postMessageSpy).not.toHaveBeenCalled();
+      expect(harness.postMessageSpy).not.toHaveBeenCalled();
 
       onContentFrozen?.();
 
       await vi.waitFor(() => {
-        expect(postMessageSpy).toHaveBeenCalled();
+        expect(harness.postMessageSpy).toHaveBeenCalled();
       });
 
-      const [message] = postMessageSpy.mock.calls.at(-1) ?? [];
+      const [message] = harness.postMessageSpy.mock.calls.at(-1) ?? [];
       const payload = JSON.parse(message as string);
       expect(payload.width).toBe(160);
       expect(payload.height).toBe(40);
@@ -295,15 +234,15 @@ describe('setupContentResizeBroadcast', () => {
           source: parent,
         })
       );
-      expect(postMessageSpy).not.toHaveBeenCalled();
+      expect(harness.postMessageSpy).not.toHaveBeenCalled();
 
       onContentFrozen?.();
 
       await vi.waitFor(() => {
-        expect(postMessageSpy).toHaveBeenCalled();
+        expect(harness.postMessageSpy).toHaveBeenCalled();
       });
 
-      postMessageSpy.mockClear();
+      harness.postMessageSpy.mockClear();
       window.dispatchEvent(
         new MessageEvent('message', {
           data: JSON.stringify({ context: IFRAME_RESIZE_REQUEST_CONTEXT }),
@@ -312,7 +251,7 @@ describe('setupContentResizeBroadcast', () => {
       );
 
       await vi.waitFor(() => {
-        expect(postMessageSpy).toHaveBeenCalled();
+        expect(harness.postMessageSpy).toHaveBeenCalled();
       });
     });
   });
@@ -348,9 +287,9 @@ describe('setupContentResizeBroadcast', () => {
     installBroadcast();
 
     await vi.waitFor(() => {
-      expect(postMessageSpy).toHaveBeenCalled();
+      expect(harness.postMessageSpy).toHaveBeenCalled();
     });
-    const [message] = postMessageSpy.mock.calls.at(-1) ?? [];
+    const [message] = harness.postMessageSpy.mock.calls.at(-1) ?? [];
     expect(JSON.parse(message as string).context).toBe(IFRAME_RESIZE_CONTEXT);
   });
 
@@ -367,9 +306,9 @@ describe('setupContentResizeBroadcast', () => {
 
     installBroadcast();
     await vi.waitFor(() => {
-      expect(postMessageSpy).toHaveBeenCalled();
+      expect(harness.postMessageSpy).toHaveBeenCalled();
     });
-    postMessageSpy.mockClear();
+    harness.postMessageSpy.mockClear();
 
     const parent = window.parent as Window;
     window.dispatchEvent(
@@ -380,16 +319,16 @@ describe('setupContentResizeBroadcast', () => {
     );
 
     await vi.waitFor(() => {
-      expect(postMessageSpy).toHaveBeenCalled();
+      expect(harness.postMessageSpy).toHaveBeenCalled();
     });
-    const [message] = postMessageSpy.mock.calls.at(-1) ?? [];
+    const [message] = harness.postMessageSpy.mock.calls.at(-1) ?? [];
     expect(JSON.parse(message as string).context).toBe(IFRAME_RESIZE_CONTEXT);
   });
 
   it('does not install when embed=true is absent', () => {
     window.history.replaceState({}, '', '/iframe.html?id=example--story&viewMode=story');
     expect(setupContentResizeBroadcast()).toEqual({});
-    expect(postMessageSpy).not.toHaveBeenCalled();
+    expect(harness.postMessageSpy).not.toHaveBeenCalled();
   });
 
   it('removes embed sizing styles after measuring content', async () => {
@@ -452,9 +391,9 @@ describe('setupContentResizeBroadcast', () => {
     onContentFrozen?.();
 
     await vi.waitFor(() => {
-      expect(postMessageSpy).toHaveBeenCalled();
+      expect(harness.postMessageSpy).toHaveBeenCalled();
     });
-    const [message] = postMessageSpy.mock.calls.at(-1) ?? [];
+    const [message] = harness.postMessageSpy.mock.calls.at(-1) ?? [];
     expect(JSON.parse(message as string)).toMatchObject({
       context: IFRAME_RESIZE_CONTEXT,
       viewport: { name: 'Small mobile', value: 'mobile1', width: 320, height: 568 },
@@ -496,6 +435,63 @@ describe('setupContentResizeBroadcast', () => {
     });
     expect(payload.width).toBe(80);
     expect(payload.height).toBe(40);
+  });
+
+  it('preserves centered embed thumbnail sizing without Docs-only root padding', async () => {
+    const payload = await measureAfterFreeze(() => {
+      document.body.style.padding = '0';
+      const root = document.getElementById('storybook-root') as HTMLDivElement;
+      root.style.padding = '16px';
+      const content = document.getElementById('content') as HTMLDivElement;
+      mockRect(root, {
+        top: 0,
+        left: 0,
+        bottom: 332,
+        right: 332,
+        width: 332,
+        height: 332,
+      });
+      mockRect(content, {
+        top: 16,
+        left: 16,
+        bottom: 316,
+        right: 316,
+        width: 300,
+        height: 300,
+      });
+    });
+
+    expect(payload.width).toBe(300);
+    expect(payload.height).toBe(300);
+  });
+
+  it('includes fixed descendants that overflow the story root', async () => {
+    const payload = await measureAfterFreeze(() => {
+      document.body.innerHTML =
+        '<div id="storybook-root"><div id="fixed-content">Fixed content</div></div>';
+      const root = document.getElementById('storybook-root') as HTMLDivElement;
+      const content = document.getElementById('fixed-content') as HTMLDivElement;
+      mockRect(root, {
+        top: 0,
+        left: 0,
+        bottom: 40,
+        right: 120,
+        width: 120,
+        height: 40,
+      });
+      content.style.position = 'fixed';
+      mockRect(content, {
+        top: 0,
+        left: 0,
+        bottom: 140,
+        right: 180,
+        width: 180,
+        height: 140,
+      });
+    });
+
+    expect(payload.width).toBe(180);
+    expect(payload.height).toBe(140);
   });
 
   it('does not apply fit-content sizing to inline icon sprites while measuring', async () => {
@@ -566,6 +562,76 @@ describe('setupContentResizeBroadcast', () => {
     });
     expect(payload.width).toBe(332);
     expect(payload.height).toBe(332);
+  });
+
+  it('keeps embed measurement rules when both resize modes are present', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/iframe.html?id=example--story&viewMode=story&embed=true&docsResize=true&freeze=finished'
+    );
+    document.body.style.padding = '0';
+    const root = document.getElementById('storybook-root') as HTMLDivElement;
+    root.style.padding = '16px';
+    const content = document.getElementById('content') as HTMLDivElement;
+    mockRect(root, {
+      top: 0,
+      left: 0,
+      bottom: 332,
+      right: 332,
+      width: 332,
+      height: 332,
+    });
+    mockRect(content, {
+      top: 16,
+      left: 16,
+      bottom: 316,
+      right: 316,
+      width: 300,
+      height: 300,
+    });
+
+    const { onContentFrozen } = installBroadcast();
+    onContentFrozen?.();
+    await vi.waitFor(() => expect(harness.postMessageSpy).toHaveBeenCalled());
+    const [message] = harness.postMessageSpy.mock.calls.at(-1) ?? [];
+    const payload = JSON.parse(message as string) as { width: number; height: number };
+
+    expect(payload.width).toBe(300);
+    expect(payload.height).toBe(300);
+  });
+
+  it('keeps visible viewport backdrops in embed thumbnail dimensions', async () => {
+    const payload = await measureAfterFreeze(() => {
+      vi.stubGlobal('innerWidth', 600);
+      vi.stubGlobal('innerHeight', 600);
+      const root = document.getElementById('storybook-root') as HTMLDivElement;
+      const content = document.getElementById('content') as HTMLDivElement;
+      const backdrop = document.createElement('div');
+      backdrop.style.position = 'fixed';
+      backdrop.style.inset = '0';
+      backdrop.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+      root.appendChild(backdrop);
+      mockRect(content, {
+        top: 0,
+        left: 0,
+        bottom: 300,
+        right: 300,
+        width: 300,
+        height: 300,
+      });
+      mockRect(backdrop, {
+        top: 0,
+        left: 0,
+        bottom: 600,
+        right: 600,
+        width: 600,
+        height: 600,
+      });
+    });
+
+    expect(payload.width).toBe(600);
+    expect(payload.height).toBe(600);
   });
 
   it('does not add padding when the iframe body has none', async () => {

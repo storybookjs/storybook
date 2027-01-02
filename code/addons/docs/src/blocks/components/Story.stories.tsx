@@ -23,7 +23,9 @@ const preview = (window as any).__STORYBOOK_PREVIEW__ as PreviewWeb<ReactRendere
 const channel = (window as any).__STORYBOOK_ADDONS_CHANNEL__ as Channel;
 const renderStoryToElement = preview.renderStoryToElement.bind(preview);
 
-type ExtendedStoryProps = Omit<StoryProps, 'story'> & {
+type OmitStory<P> = P extends unknown ? Omit<P, 'story'> : never;
+
+type ExtendedStoryProps = OmitStory<StoryProps> & {
   storyExport: ModuleExport;
 };
 

@@ -158,7 +158,7 @@ test.describe('Svelte', () => {
         sbPage
           .previewIframe()
           .frameLocator(
-            `#iframe--stories-frameworks-sveltekit-modules-docs-page-isolated-mocks--${name}`
+            `iframe[id^="iframe--stories-frameworks-sveltekit-modules-docs-page-isolated-mocks--${name}"]`
           )
           .first();
 

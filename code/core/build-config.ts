@@ -171,6 +171,10 @@ const config: BuildEntries = {
         entryPoint: './src/preview-api/index.ts',
       },
       {
+        exportEntries: ['./internal/iframe-resize'],
+        entryPoint: './src/shared/constants/iframe-resize.ts',
+      },
+      {
         exportEntries: ['./highlight'],
         entryPoint: './src/highlight/index.ts',
       },

@@ -1,15 +1,16 @@
 /* oxlint-disable react-classic/destructuring-assignment */
 import type { FunctionComponent } from 'react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useRef, useState } from 'react';
 
 import { ErrorFormatter, Loader } from 'storybook/internal/components';
+import { observeIframeResize } from 'storybook/internal/iframe-resize';
 import type { DocsContextProps, PreparedStory } from 'storybook/internal/types';
 
 import { styled } from 'storybook/theming/emotion';
 
-import { getStoryHref } from '../getStoryHref';
-import { IFrame } from './IFrame';
-import { ZoomContext } from './ZoomContext';
+import { getStoryHref } from '../getStoryHref.ts';
+import { IFrame } from './IFrame.tsx';
+import { ZoomContext } from './ZoomContext.ts';
 
 interface CommonProps {
   story: PreparedStory;
@@ -28,6 +29,7 @@ interface InlineStoryProps extends CommonProps {
 interface IFrameStoryProps extends CommonProps {
   inline: false;
   height: string;
+  autoResize?: boolean;
 }
 
 export type StoryProps = InlineStoryProps | IFrameStoryProps;
@@ -94,29 +96,68 @@ const InlineStory: FunctionComponent<InlineStoryProps> = (props) => {
   );
 };
 
-const IFrameStory: FunctionComponent<IFrameStoryProps> = ({ story, height = '500px' }) => (
-  <div style={{ width: '100%', height }}>
-    <ZoomContext.Consumer>
-      {({ scale }) => {
-        return (
-          <IFrame
-            key="iframe"
-            id={`iframe--${story.id}`}
-            title={story.name}
-            src={getStoryHref(story.id, { viewMode: 'story' })}
-            allowFullScreen
-            scale={scale}
-            style={{
-              width: '100%',
-              height: '100%',
-              border: '0 none',
-            }}
-          />
-        );
-      }}
-    </ZoomContext.Consumer>
-  </div>
-);
+const IFrameStory: FunctionComponent<IFrameStoryProps> = ({
+  story,
+  height = '500px',
+  autoResize = false,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const iframeId = useId();
+  const [measuredHeight, setMeasuredHeight] = useState<string | null>(null);
+  const { scale } = useContext(ZoomContext);
+
+  useEffect(() => {
+    if (!autoResize) {
+      return undefined;
+    }
+
+    const iframe = containerRef.current?.querySelector('iframe');
+    if (!iframe) {
+      return undefined;
+    }
+
+    return observeIframeResize({
+      iframe,
+      targetWindow: window,
+      requestTargetOrigin: window.location.origin,
+      requireSameOrigin: true,
+      scheduleRequest: (callback) => {
+        const frame = requestAnimationFrame(callback);
+        return () => cancelAnimationFrame(frame);
+      },
+      onResize: ({ height: nextHeight }) => {
+        setMeasuredHeight(`${Math.ceil(nextHeight)}px`);
+      },
+    });
+  }, [autoResize, height, scale, story.id]);
+
+  const iframeHeight = autoResize ? measuredHeight ?? height : height;
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="docs-story-iframe-container"
+      style={{ width: '100%', height: iframeHeight }}
+    >
+      <IFrame
+        key={`${story.id}-${autoResize ? 'auto-resize' : 'fixed-height'}`}
+        id={`iframe--${story.id}-${iframeId}`}
+        title={story.name}
+        src={getStoryHref(story.id, {
+          viewMode: 'story',
+          ...(autoResize ? { docsResize: 'true' } : {}),
+        })}
+        allowFullScreen
+        scale={scale}
+        style={{
+          width: '100%',
+          height: '100%',
+          border: '0 none',
+        }}
+      />
+    </div>
+  );
+};
 
 /** A story element, either rendered inline or in an iframe, with configurable height. */
 
@@ -145,7 +186,10 @@ const Story: FunctionComponent<StoryProps> = (props) => {
         // Another story needs its own element, because the last one may still be cleaning up.
         <InlineStory key={story.id} {...(props as InlineStoryProps)} />
       ) : (
-        <IFrameStory {...(props as IFrameStoryProps)} />
+        <IFrameStory
+          key={`${story.id}-${(props as IFrameStoryProps).height}-${(props as IFrameStoryProps).autoResize}`}
+          {...(props as IFrameStoryProps)}
+        />
       )}
     </div>
   );

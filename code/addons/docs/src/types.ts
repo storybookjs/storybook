@@ -18,11 +18,15 @@ type StoryBlockParameters = {
   /** Whether a story's play function runs when shown in docs page */
   autoplay?: boolean;
   /**
-   * Set a minimum height (note for an iframe this is the actual height) when rendering a story in
-   * an iframe or inline. This overrides `parameters.docs.story.iframeHeight` for iframes.
+   * Set a minimum height when rendering a story inline, or the fixed height when rendering in an
+   * iframe. For iframes, this overrides `parameters.docs.story.iframeHeight`. When omitted along
+   * with `iframeHeight`, the Docs iframe automatically resizes to fit the rendered story content.
    */
   height?: string;
-  /** IFrame configuration */
+  /**
+   * Set an explicit height for iframe stories. When omitted (and no `height` prop is supplied),
+   * Docs iframes automatically resize to fit their rendered content.
+   */
   iframeHeight?: string;
   /**
    * Whether the story is rendered inline (in the same browser frame as the other docs content) or

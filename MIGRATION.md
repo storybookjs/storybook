@@ -2,6 +2,7 @@
 
 - [From version 11.0.3 to 11.0.4](#from-version-1103-to-1104)
   - [Server-side docgen builds its TypeScript program from the stories](#server-side-docgen-builds-its-typescript-program-from-the-stories)
+  - [Docs story iframes resize to fit their content](#docs-story-iframes-resize-to-fit-their-content)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -654,6 +655,18 @@
   - [Deprecated embedded addons](#deprecated-embedded-addons)
 
 ## From version 11.0.3 to 11.0.4
+
+### Docs story iframes resize to fit their content
+
+Docs stories rendered in an iframe now automatically resize the iframe to fit the story's content when no height is configured. This can change the layout of Docs pages that previously relied on the default iframe height.
+
+To keep a Docs story rendered in a `Canvas` at a fixed height, pass the height through the `Canvas` block's `story` prop, or configure `parameters.docs.story.height` (or `parameters.docs.story.iframeHeight`). For example:
+
+```mdx
+<Canvas of={ButtonStories.Primary} story={{ inline: false, height: '300px' }} />
+```
+
+If you use a standalone `Story` block instead of `Canvas`, you can set its `height` prop directly. An explicitly configured height disables automatic resizing for that story.
 
 ### Server-side docgen builds its TypeScript program from the stories
 

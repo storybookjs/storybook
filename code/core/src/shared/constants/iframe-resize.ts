@@ -127,3 +127,83 @@ export const iframeResizeDimensionsEqual = (
   }
   return iframeResizeViewportsEqual(left.viewport, right.viewport);
 };
+
+export type ObserveIframeResizeOptions = {
+  iframe: HTMLIFrameElement;
+  targetWindow: Window;
+  onResize: (dimensions: IframeResizeDimensions) => void;
+  // Origin used when requesting a measurement from the iframe. Defaults to '*'.
+  requestTargetOrigin?: string;
+  // Reject resize messages unless they come from the target window's origin.
+  requireSameOrigin?: boolean;
+  // Optional scheduler for requests, returning a cancellation function.
+  scheduleRequest?: (callback: () => void) => () => void;
+};
+
+// Subscribes to one iframe's resize messages and requests measurements on mount and load.
+export const observeIframeResize = ({
+  iframe,
+  targetWindow,
+  onResize,
+  requestTargetOrigin = '*',
+  requireSameOrigin = false,
+  scheduleRequest,
+}: ObserveIframeResizeOptions): (() => void) => {
+  let cancelScheduledRequest: (() => void) | undefined;
+
+  const requestResize = () => {
+    cancelScheduledRequest?.();
+    cancelScheduledRequest = undefined;
+
+    const sendRequest = () => {
+      cancelScheduledRequest = undefined;
+      try {
+        iframe.contentWindow?.postMessage(
+          JSON.stringify({ context: IFRAME_RESIZE_REQUEST_CONTEXT }),
+          requestTargetOrigin
+        );
+      } catch {
+        // The iframe may have navigated or become detached.
+      }
+    };
+
+    if (scheduleRequest) {
+      let requestPending = true;
+      const cancel = scheduleRequest(() => {
+        requestPending = false;
+        sendRequest();
+      });
+      if (requestPending) {
+        cancelScheduledRequest = cancel;
+      }
+    } else {
+      sendRequest();
+    }
+  };
+
+  const onMessage = (event: MessageEvent) => {
+    const iframeWindow = iframe.contentWindow;
+    if (!iframeWindow || event.source === null || event.source !== iframeWindow) {
+      return;
+    }
+    if (requireSameOrigin && event.origin !== targetWindow.location.origin) {
+      return;
+    }
+
+    const dimensions = parseIframeResizeMessage(event.data);
+    if (dimensions) {
+      onResize(dimensions);
+    }
+  };
+
+  targetWindow.addEventListener('message', onMessage);
+  iframe.addEventListener('load', requestResize);
+  requestResize();
+
+  return () => {
+    targetWindow.removeEventListener('message', onMessage);
+    iframe.removeEventListener('load', requestResize);
+    cancelScheduledRequest?.();
+    cancelScheduledRequest = undefined;
+  };
+};

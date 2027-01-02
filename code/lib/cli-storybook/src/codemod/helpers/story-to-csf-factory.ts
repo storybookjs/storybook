@@ -15,6 +15,7 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 
 import type { FileInfo } from '../../automigrate/codemod.ts';
+import { migrateDocsParameters } from './migrate-docs-parameters.ts';
 import {
   type PreviewImportOptions,
   STORY_FILE_IMPORT,
@@ -81,7 +82,10 @@ const isTypeWrapped = (node: Node): node is E.TSAsExpression | E.TSSatisfiesExpr
 const typeAnnotationOf = (id: Node) =>
   (id as { typeAnnotation?: E.TSTypeAnnotation | null }).typeAnnotation;
 
-export async function storyToCsfFactory(info: FileInfo, options: PreviewImportOptions) {
+export async function storyToCsfFactory(
+  info: FileInfo,
+  options: PreviewImportOptions & { isImported?: () => boolean }
+) {
   let csf;
   try {
     csf = loadCsf(info.source, { makeTitle: () => 'FIXME', fileName: info.path });
@@ -461,6 +465,7 @@ export async function storyToCsfFactory(info: FileInfo, options: PreviewImportOp
   wrapArgsMocks(editor);
   editor.commit();
   removeUnusedTypes(editor);
+  migrateDocsParameters(csf, options.isImported);
 
   return printCsf(csf).code;
 }

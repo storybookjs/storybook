@@ -71,7 +71,6 @@ async function runStoriesCodemod({
   storiesPaths: string[];
   previewPackageJsonPath: string | undefined;
 }) {
-  const transform = (info: FileInfo) => storyToCsf4(info, codemodOptions);
   const inSandbox = optionalEnvToBoolean(process.env.IN_STORYBOOK_SANDBOX) ?? false;
   const storiesGlob = glob ?? (inSandbox ? SANDBOX_STORIES_GLOB : undefined);
   const storyFiles =
@@ -97,7 +96,16 @@ async function runStoriesCodemod({
 
   if (convertible.length > 0) {
     logger.step('Applying codemod on your stories, this might take some time...');
-    await runCodemod(convertible, transform);
+    let imported: Set<string> | undefined;
+    await runCodemod(convertible, (info) =>
+      storyToCsf4(info, {
+        ...codemodOptions,
+        isImported: () => {
+          imported ??= importedStoryStems(storyFiles);
+          return imported.has(storyStem(resolve(info.path)));
+        },
+      })
+    );
   }
   if (previewPackageJsonPath !== undefined && left.outside.length > 0) {
     warnStoriesLeft(left, previewPackageJsonPath);
@@ -131,6 +139,18 @@ function storiesLeftUnchanged(storyFiles: string[], packageDir: string): Stories
     links.get(file)!.forEach((linked) => left.add(linked));
   }
   return { outside, linked: [...left].filter((file) => !outside.includes(file)) };
+}
+
+function importedStoryStems(files: string[]) {
+  const imported = new Set<string>();
+  for (const file of files) {
+    for (const source of storyImportsOf(file)) {
+      if (source.startsWith('.')) {
+        imported.add(storyStem(resolve(dirname(file), source)));
+      }
+    }
+  }
+  return imported;
 }
 
 function storyStem(file: string) {

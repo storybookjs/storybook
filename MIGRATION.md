@@ -660,15 +660,13 @@
 
 Docs stories rendered in an iframe now automatically resize the iframe to fit the story's content when no height is configured. This can change the layout of Docs pages that previously relied on the default iframe height.
 
-To keep a Docs story at a fixed height, set an explicit height on the `Story` block or configure `parameters.docs.story.height` (or `parameters.docs.story.iframeHeight`). For example:
+To keep a Docs story rendered in a `Canvas` at a fixed height, pass the height through the `Canvas` block's `story` prop, or configure `parameters.docs.story.height` (or `parameters.docs.story.iframeHeight`). For example:
 
 ```mdx
-<Canvas>
-  <Story of={ButtonStories.Primary} height="300px" />
-</Canvas>
+<Canvas of={ButtonStories.Primary} story={{ inline: false, height: '300px' }} />
 ```
 
-An explicitly configured height disables automatic resizing for that story.
+If you use a standalone `Story` block instead of `Canvas`, you can set its `height` prop directly. An explicitly configured height disables automatic resizing for that story.
 
 ### Server-side docgen builds its TypeScript program from the stories
 

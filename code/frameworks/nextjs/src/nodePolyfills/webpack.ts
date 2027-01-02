@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import type { Configuration } from 'webpack';
 import type webpack from 'webpack';
 
@@ -40,6 +40,18 @@ export const configureNodePolyfills = (
       fs: false,
       ...baseConfig.resolve?.fallback,
     },
+    plugins: [
+      ...(baseConfig.resolve?.plugins || []),
+      {
+        apply: (resolver) => {
+          resolver.hooks.noResolve.tap('StorybookNodePolyfills', ({ request }, error) => {
+            if (request && isBuiltin(request)) {
+              error.message += `\n\n@storybook/nextjs no longer polyfills most Node.js built-ins. See https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-most-nodejs-built-in-polyfills-removed-from-storybooknextjs`;
+            }
+          });
+        },
+      },
+    ],
   };
 
   return baseConfig;

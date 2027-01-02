@@ -56,3 +56,19 @@ it('creates plugins from the selected compiler instance', () => {
   expect(config.plugins?.[0]).toBeInstanceOf(CompilerNormalModuleReplacementPlugin);
   expect(config.plugins?.[1]).toBeInstanceOf(CompilerProvidePlugin);
 });
+
+it.each([
+  ['console', true],
+  ['./missing', false],
+])('links the migration guide when %s cannot be resolved: %s', async (request, hasLink) => {
+  const compiler = webpack(configureNodePolyfills({}, webpack))!;
+
+  const message = await new Promise((done) =>
+    compiler.resolverFactory
+      .get('normal')
+      .resolve({}, import.meta.dirname, request, {}, (error) => done(error?.message))
+  );
+
+  expect(message).toContain(`Can't resolve '${request}'`);
+  expect(String(message).includes('MIGRATION.md#nextjs-most-nodejs-built-in')).toBe(hasLink);
+});

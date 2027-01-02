@@ -83,6 +83,13 @@ export interface SubAPI {
    */
   restoreDefaultShortcut(action: API_Action): Promise<API_KeyCollection>;
   /**
+   * Replaces what a built-in shortcut does and keeps the keys the user chose for it. Returns a
+   * function that brings back the built-in behavior.
+   *
+   * @experimental
+   */
+  experimental_overrideShortcutAction(action: API_Action, handler: () => void): () => void;
+  /**
    * Handles a keydown event.
    *
    * @param event The event to handle.
@@ -197,6 +204,8 @@ function shouldSkipShortcut(event: KeyboardEvent) {
 }
 
 export const init: ModuleFn = ({ store, fullAPI, provider }) => {
+  const actionOverrides = new Map<API_MatchableAction, () => void>();
+
   // A shortcut's focus move may have to wait for its target to mount (a region that was just
   // toggled on, or a button that replaces one toggled off). Only the latest move may complete:
   // an older one finishing later would pull focus away from wherever the user has moved it since.
@@ -288,6 +297,15 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
       return api.setShortcut(action, defaultShortcut);
     },
 
+    experimental_overrideShortcutAction(action, handler) {
+      actionOverrides.set(action, handler);
+      return () => {
+        if (actionOverrides.get(action) === handler) {
+          actionOverrides.delete(action);
+        }
+      };
+    },
+
     // Listening to shortcut events
     handleKeydownEvent(event) {
       // Report no match while shortcuts are disabled. The capture listener stops propagation
@@ -305,7 +323,11 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
 
         // Do not match the sidebar shortcuts while the sidebar is hidden.
         const isSidebarShortcutBlocked = fullAPI.getNavAvailability() === 'unavailable';
-        if (isSidebarShortcutBlocked && ['focusNav', 'search', 'toggleNav'].includes(feature)) {
+        if (
+          isSidebarShortcutBlocked &&
+          ['focusNav', 'search', 'toggleNav'].includes(feature) &&
+          !actionOverrides.has(feature)
+        ) {
           return false;
         }
 
@@ -333,6 +355,13 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
         viewMode,
       } = state;
       if (!enableShortcuts) {
+        return;
+      }
+
+      const override = actionOverrides.get(feature);
+      if (override) {
+        event?.preventDefault?.();
+        override();
         return;
       }
 

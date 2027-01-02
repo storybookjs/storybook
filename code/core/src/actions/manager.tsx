@@ -10,6 +10,7 @@ export default addons.register(ADDON_ID, (api) => {
   if (globalThis?.FEATURES?.actions) {
     addons.add(PANEL_ID, {
       title: Title,
+      experimental_name: 'Actions',
       type: types.PANEL,
       render: ({ active }) => <ActionLogger api={api} active={!!active} />,
       paramKey: PARAM_KEY,

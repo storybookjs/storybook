@@ -54,6 +54,7 @@
     "@storybook/addon-docs": "workspace:*",
     "@storybook/addon-links": "workspace:*",
     "@storybook/addon-mcp": "workspace:*",
+    "@storybook/addon-minimal-ui": "workspace:*",
     "@storybook/addon-onboarding": "workspace:*",
     "@storybook/addon-themes": "workspace:*",
     "@storybook/addon-vitest": "workspace:*",

@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import React, { Component, useMemo, useRef } from 'react';
+import React, { type ReactNode, useMemo, useRef } from 'react';
 
 import {
   Button,
@@ -19,6 +18,7 @@ import { styled } from 'storybook/theming/emotion';
 
 import { focusableUIElements } from '../../../manager-api/modules/layout.ts';
 import { useLandmark } from '../../hooks/useLandmark.ts';
+import { AddonErrorBoundary } from '../error-boundary/AddonErrorBoundary.tsx';
 import { useLayout } from '../layout/LayoutProvider.tsx';
 
 export interface SafeTabProps {
@@ -27,41 +27,12 @@ export interface SafeTabProps {
   children: Addon_BaseType['render'];
 }
 
-interface ErrorBoundaryProps {
-  children: ReactNode;
-}
-
-class TabErrorBoundary extends Component<ErrorBoundaryProps, { hasError: boolean }> {
-  constructor(props: ErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Error rendering addon panel');
-    console.error(error);
-    console.error(info.componentStack);
-  }
-
-  render() {
-    const { hasError } = this.state;
-    if (hasError) {
-      return (
-        <EmptyTabContent
-          title="This addon has errors"
-          description="Check your browser logs and addon code to pinpoint what went wrong. This issue was not caused by Storybook."
-        />
-      );
-    }
-
-    const { children } = this.props;
-    return children;
-  }
-}
+const panelErrorMessage = (
+  <EmptyTabContent
+    title="This addon has errors"
+    description="Check your browser logs and addon code to pinpoint what went wrong. This issue was not caused by Storybook."
+  />
+);
 
 const Aside = styled.aside({
   height: '100%',
@@ -79,7 +50,9 @@ function renderChild(RenderProp: Addon_BaseType['render']) {
 const PreRenderAddons = ({ panels }: { panels: Record<string, Addon_BaseType> }) => {
   return Object.entries(panels).map(([k, v]) => (
     <StatelessTabPanel key={k} name={k} hasScrollbar={false}>
-      <TabErrorBoundary key={k}>{renderChild(v.render)}</TabErrorBoundary>
+      <AddonErrorBoundary name="addon panel" fallback={panelErrorMessage}>
+        {renderChild(v.render)}
+      </AddonErrorBoundary>
     </StatelessTabPanel>
   ));
 };
@@ -91,7 +64,9 @@ export const AddonPanel = React.memo<{
   shortcuts: State['shortcuts'];
   panelPosition?: 'bottom' | 'right';
   absolute?: boolean;
-}>(({ panels, shortcuts, actions, selectedPanel = null, panelPosition = 'right' }) => {
+  /** Renders another view of the panels in place of the tabs. */
+  renderView?: (tools: ReactNode) => ReactNode;
+}>(({ panels, shortcuts, actions, selectedPanel = null, panelPosition = 'right', renderView }) => {
   const { isDesktop, setMobilePanelOpen } = useLayout();
 
   const emptyState = (
@@ -160,33 +135,45 @@ export const AddonPanel = React.memo<{
     asideRef
   );
 
+  const tabs = (
+    <StatelessTabsView
+      id={focusableUIElements.storyPanelRoot}
+      showToolsWhenEmpty
+      emptyState={emptyState}
+      selected={selectedPanel ?? undefined}
+      onSelectionChange={(id) => actions.onSelect(id)}
+      tools={tools}
+    >
+      <StatelessTabList aria-label="Available addons">
+        {Object.entries(panels).map(([k, v]) => (
+          <StatelessTab key={k} name={k}>
+            {typeof v.title === 'function' ? <v.title /> : v.title}
+          </StatelessTab>
+        ))}
+      </StatelessTabList>
+      {Object.keys(panels).length ? <PreRenderAddons panels={panels} /> : null}
+    </StatelessTabsView>
+  );
+
   return (
     <Aside ref={asideRef} id={focusableUIElements.addonPanel} {...landmarkProps}>
       <h2 id="storybook-panel-heading" className="sb-sr-only">
         Addon panel
       </h2>
-      <StatelessTabsView
-        id={focusableUIElements.storyPanelRoot}
-        showToolsWhenEmpty
-        emptyState={emptyState}
-        selected={selectedPanel ?? undefined}
-        onSelectionChange={(id) => actions.onSelect(id)}
-        tools={tools}
-      >
-        <StatelessTabList aria-label="Available addons">
-          {Object.entries(panels).map(([k, v]) => (
-            <StatelessTab key={k} name={k}>
-              {typeof v.title === 'function' ? <v.title /> : v.title}
-            </StatelessTab>
-          ))}
-        </StatelessTabList>
-        {Object.keys(panels).length ? <PreRenderAddons panels={panels} /> : null}
-      </StatelessTabsView>
+      {renderView ? (
+        <AddonErrorBoundary name="panel view" fallback={tabs}>
+          <PanelViewRoot id={focusableUIElements.storyPanelRoot}>{renderView(tools)}</PanelViewRoot>
+        </AddonErrorBoundary>
+      ) : (
+        tabs
+      )}
     </Aside>
   );
 });
 
 AddonPanel.displayName = 'AddonPanel';
+
+const PanelViewRoot = styled.div({ height: '100%' });
 
 const ActionsWrapper = styled.div({
   display: 'flex',

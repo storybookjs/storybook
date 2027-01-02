@@ -7,7 +7,9 @@ import type {
   Addon_Config,
   Addon_Elements,
   Addon_Loaders,
+  Addon_OverlayType,
   Addon_PageType,
+  Addon_PanelViewType,
   Addon_TestProviderType,
   Addon_Type,
   Addon_Types,
@@ -104,6 +106,8 @@ export class AddonStore {
       | Omit<Addon_TestProviderType, 'id'>
       | Omit<Addon_PageType, 'id'>
       | Omit<Addon_WrapperType, 'id'>
+      | Omit<Addon_OverlayType, 'id'>
+      | Omit<Addon_PanelViewType, 'id'>
   ): void {
     const { type } = addon;
     const collection = this.getElements(type);

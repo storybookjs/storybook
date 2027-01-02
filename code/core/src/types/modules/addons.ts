@@ -2,7 +2,13 @@ import type { FC, PropsWithChildren, ReactElement, ReactNode } from 'react';
 
 import type { RenderData as RouterData } from '../../router/types.ts';
 import type { ThemeVars } from '../../theming/types.ts';
-import type { API_Layout, API_LayoutCustomisations, API_SidebarOptions, API_UI } from './api.ts';
+import type {
+  API_Layout,
+  API_LayoutCustomisations,
+  API_PanelPositions,
+  API_SidebarOptions,
+  API_UI,
+} from './api.ts';
 import type { API_HashEntry, API_StoryEntry } from './api-stories.ts';
 import type {
   Args,
@@ -321,13 +327,21 @@ export type Addon_Type =
   | Addon_BaseType
   | Addon_PageType
   | Addon_WrapperType
-  | Addon_TestProviderType;
+  | Addon_TestProviderType
+  | Addon_OverlayType
+  | Addon_PanelViewType;
 export interface Addon_BaseType {
   /**
    * The title of the addon. This can be a simple string, but it can also be a
    * React.FunctionComponent or a React.ReactElement.
    */
   title: FC | ReactNode | (() => string);
+  /**
+   * The name of the addon as plain text, for places that cannot render `title`, such as search.
+   *
+   * @unstable
+   */
+  experimental_name?: string;
   /**
    * The type of the addon.
    *
@@ -342,6 +356,8 @@ export interface Addon_BaseType {
     | Addon_TypesEnum.PREVIEW
     | Addon_TypesEnum.experimental_PAGE
     | Addon_TypesEnum.experimental_TEST_PROVIDER
+    | Addon_TypesEnum.experimental_OVERLAY
+    | Addon_TypesEnum.experimental_PANEL_VIEW
   >;
   /**
    * The unique id of the addon.
@@ -436,17 +452,54 @@ export interface Addon_TestProviderType {
   clear?: () => void;
 }
 
+export interface Addon_OverlayType {
+  type: Addon_TypesEnum.experimental_OVERLAY;
+  /** The unique id of the overlay. */
+  id: string;
+  /**
+   * A component that stays mounted on every route, outside the layout of the Storybook UI. Render
+   * nothing until the overlay opens.
+   */
+  render: FC;
+}
+
+export interface Addon_PanelViewProps {
+  /** The panels available for the current story, in registration order. */
+  panels: Addon_Collection<Addon_BaseType>;
+  /** The last id that was selected, which may be missing or no longer in `panels`. */
+  selectedPanel: string | undefined;
+  onSelectPanel: (id: string) => void;
+  panelPosition: API_PanelPositions;
+  /** The buttons that move and hide the addon panel. */
+  tools: ReactNode;
+}
+
+export interface Addon_PanelViewType {
+  type: Addon_TypesEnum.experimental_PANEL_VIEW;
+  /** The unique id of the panel view. */
+  id: string;
+  /**
+   * A component that replaces the tabs of the addon panel and lays out the panels itself. Render
+   * each panel once at most. The first registered view is used, and the tabs return if it throws.
+   */
+  render: FC<Addon_PanelViewProps>;
+}
+
 type Addon_TypeBaseNames = Exclude<
   Addon_TypesEnum,
   | Addon_TypesEnum.PREVIEW
   | Addon_TypesEnum.experimental_PAGE
   | Addon_TypesEnum.experimental_TEST_PROVIDER
+  | Addon_TypesEnum.experimental_OVERLAY
+  | Addon_TypesEnum.experimental_PANEL_VIEW
 >;
 
 export interface Addon_TypesMapping extends Record<Addon_TypeBaseNames, Addon_BaseType> {
   [Addon_TypesEnum.PREVIEW]: Addon_WrapperType;
   [Addon_TypesEnum.experimental_PAGE]: Addon_PageType;
   [Addon_TypesEnum.experimental_TEST_PROVIDER]: Addon_TestProviderType;
+  [Addon_TypesEnum.experimental_OVERLAY]: Addon_OverlayType;
+  [Addon_TypesEnum.experimental_PANEL_VIEW]: Addon_PanelViewType;
 }
 
 export type Addon_Loader<API> = (api: API) => void;
@@ -496,4 +549,16 @@ export enum Addon_TypesEnum {
   experimental_PAGE = 'page',
   /** This adds items to the Testing Module in the sidebar. */
   experimental_TEST_PROVIDER = 'test-provider',
+  /**
+   * This adds a component on top of the whole Storybook UI, such as a dialog.
+   *
+   * @unstable
+   */
+  experimental_OVERLAY = 'overlay',
+  /**
+   * This replaces the tabs of the addon panel with another way to show the panels.
+   *
+   * @unstable
+   */
+  experimental_PANEL_VIEW = 'panel-view',
 }

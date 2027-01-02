@@ -1,0 +1,64 @@
+{
+  "name": "@storybook/addon-minimal-ui",
+  "version": "11.2.0-alpha.1",
+  "description": "Storybook Minimal UI addon: Hide the sidebar, find anything with a command palette, and see every addon panel in one inspector",
+  "keywords": [
+    "storybook",
+    "storybook-addon",
+    "minimal",
+    "command palette",
+    "inspector",
+    "navigation",
+    "layout"
+  ],
+  "homepage": "https://github.com/storybookjs/storybook/tree/next/code/addons/minimal-ui",
+  "bugs": {
+    "url": "https://github.com/storybookjs/storybook/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/storybookjs/storybook.git",
+    "directory": "code/addons/minimal-ui"
+  },
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/storybook"
+  },
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "code": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./manager": "./dist/manager.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**/*",
+    "README.md",
+    "*.js",
+    "*.d.ts",
+    "!src/**/*"
+  ],
+  "devDependencies": {
+    "@storybook/icons": "^2.0.2",
+    "fuse.js": "^3.6.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "storybook": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "storybook": {
+    "displayName": "Minimal UI",
+    "unsupportedFrameworks": [
+      "react-native"
+    ]
+  }
+}

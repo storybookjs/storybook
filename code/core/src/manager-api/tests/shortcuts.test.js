@@ -631,6 +631,75 @@ describe('keydown match gating', () => {
   });
 });
 
+describe('overridden shortcut actions', () => {
+  const searchEvent = () =>
+    new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, cancelable: true });
+
+  const setup = ({ navAvailability = 'shown' } = {}) => {
+    const store = createMockStore();
+    const fullAPI = {
+      getNavAvailability: () => navAvailability,
+      toggleNav: vi.fn(),
+      getIsNavShown: () => true,
+      getIsFullscreen: () => false,
+      focusOnUIElement: vi.fn(),
+    };
+    const { api, state } = initShortcuts({ store, provider: {}, fullAPI });
+    store.setState({ ...state, ui: { enableShortcuts: true }, storyId: 'a' });
+    Object.assign(fullAPI, api);
+    return { api, fullAPI };
+  };
+
+  it('runs the override instead of the built-in action until it is removed', async () => {
+    const { api, fullAPI } = setup();
+    const handler = vi.fn();
+    const restore = api.experimental_overrideShortcutAction('search', handler);
+
+    const event = searchEvent();
+    api.handleShortcutFeature('search', event);
+    expect(handler).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    expect(fullAPI.focusOnUIElement).not.toHaveBeenCalled();
+
+    restore();
+    api.handleShortcutFeature('search', searchEvent());
+    expect(handler).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(fullAPI.focusOnUIElement).toHaveBeenCalledOnce());
+  });
+
+  it('follows the keys the user chose', async () => {
+    const { api } = setup();
+    const handler = vi.fn();
+    api.experimental_overrideShortcutAction('search', handler);
+    await api.setShortcut('search', ['P']);
+
+    api.handleKeydownEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP' }));
+
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it('still runs while the sidebar is unavailable', () => {
+    const { api } = setup({ navAvailability: 'unavailable' });
+    const handler = vi.fn();
+    api.experimental_overrideShortcutAction('search', handler);
+
+    expect(api.handleKeydownEvent(searchEvent())).toBe('search');
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a later override when an earlier one is removed', () => {
+    const { api } = setup();
+    const restoreFirst = api.experimental_overrideShortcutAction('search', vi.fn());
+    const second = vi.fn();
+    api.experimental_overrideShortcutAction('search', second);
+
+    restoreFirst();
+    api.handleShortcutFeature('search', searchEvent());
+
+    expect(second).toHaveBeenCalledOnce();
+  });
+});
+
 describe('keydown listeners registered by init', () => {
   let fullAPI;
 

@@ -2,11 +2,12 @@ import type { ComponentProps } from 'react';
 import React, { useEffect } from 'react';
 
 import Events from 'storybook/internal/core-events';
-import type { Addon_PageType } from 'storybook/internal/types';
+import type { Addon_OverlayType, Addon_PageType } from 'storybook/internal/types';
 
 import { addons } from 'storybook/manager-api';
 import { Global, createGlobal } from 'storybook/theming/emotion';
 
+import { AddonErrorBoundary } from './components/error-boundary/AddonErrorBoundary.tsx';
 import { ManagerErrorBoundary } from './components/error-boundary/ManagerErrorBoundary.tsx';
 import { Layout } from './components/layout/Layout.tsx';
 import { useLayout } from './components/layout/LayoutProvider.tsx';
@@ -31,9 +32,10 @@ type Props = {
   managerLayoutState: ComponentProps<typeof Layout>['managerLayoutState'];
   setManagerLayoutState: ComponentProps<typeof Layout>['setManagerLayoutState'];
   pages: Addon_PageType[];
+  overlays: Addon_OverlayType[];
 };
 
-export const App = ({ managerLayoutState, setManagerLayoutState, pages }: Props) => {
+export const App = ({ managerLayoutState, setManagerLayoutState, pages, overlays }: Props) => {
   const { setMobileAboutOpen } = useLayout();
 
   /**
@@ -93,6 +95,11 @@ export const App = ({ managerLayoutState, setManagerLayoutState, pages }: Props)
         {/* The provider wraps the whole layout so the sidebar, toolbar, and content
             overlay share one review context. */}
         <ReviewProvider>{layout}</ReviewProvider>
+        {overlays.map(({ id, render: Overlay }) => (
+          <AddonErrorBoundary key={id} name={`overlay "${id}"`} fallback={null}>
+            <Overlay />
+          </AddonErrorBoundary>
+        ))}
       </ManagerErrorBoundary>
     </>
   );

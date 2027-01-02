@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => {
     channelHandlers,
     getCurrentStoryData: vi.fn<() => unknown>(),
     getElements: vi.fn<() => unknown>(),
+    getPanelViews: vi.fn<() => unknown>(),
+    state: { layout: { panelPosition: 'bottom' }, selectedPanel: undefined as string | undefined },
     getSelectedPanel: vi.fn<() => string | null>(() => null),
   };
 });
@@ -25,12 +27,13 @@ vi.mock('storybook/manager-api', () => ({
   },
   useStorybookApi: () => ({
     getCurrentStoryData: mocks.getCurrentStoryData,
-    getElements: mocks.getElements,
+    getElements: (type: string) =>
+      type === 'panel-view' ? mocks.getPanelViews() : mocks.getElements(),
     getSelectedPanel: mocks.getSelectedPanel,
     getShortcutKeys: () => ({}),
     setSelectedPanel: () => {},
   }),
-  useStorybookState: () => ({ layout: { panelPosition: 'bottom' } }),
+  useStorybookState: () => mocks.state,
 }));
 
 // Generic fixtures exercise the container's filtering contract without tying
@@ -74,6 +77,8 @@ describe('Panel container', () => {
   beforeEach(() => {
     mocks.getCurrentStoryData.mockReturnValue(undefined);
     mocks.getSelectedPanel.mockReturnValue(null);
+    mocks.getPanelViews.mockReturnValue({});
+    mocks.state.selectedPanel = undefined;
     mocks.getElements.mockReturnValue({
       'storybook/internal/flagged': flaggedPanel,
       'storybook/internal/static': staticallyDisabledPanel,
@@ -160,5 +165,38 @@ describe('Panel container', () => {
 
     expect(tabTitles()).not.toContain('Disabled');
     expect(tabTitles()).toContain('Plain');
+  });
+
+  it('replaces the tabs with the first registered panel view', () => {
+    const view = vi.fn(({ panels }) => <output>{Object.keys(panels).join()}</output>);
+    mocks.getPanelViews.mockReturnValue({
+      first: { id: 'first', render: view },
+      second: { id: 'second', render: () => <div>second</div> },
+    });
+    mocks.state.selectedPanel = 'not-a-panel';
+    renderPanel();
+
+    expect(tabTitles()).toEqual([]);
+    expect(screen.getByRole('status').textContent).toBe('storybook/internal/plain');
+    expect(screen.queryByText('second')).toBeNull();
+    expect(view.mock.calls[0][0]).toMatchObject({
+      selectedPanel: 'not-a-panel',
+      panelPosition: 'bottom',
+    });
+  });
+
+  it('shows the tabs when the panel view throws', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getPanelViews.mockReturnValue({
+      broken: {
+        id: 'broken',
+        render: () => {
+          throw new Error('broken view');
+        },
+      },
+    });
+    renderPanel();
+
+    expect(tabTitles()).toEqual(['Plain']);
   });
 });

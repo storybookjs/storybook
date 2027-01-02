@@ -119,6 +119,7 @@ export default addons.register(ADDON_ID, (api) => {
 
     addons.add(ADDON_ID, {
       title: Title,
+      experimental_name: 'Controls',
       type: types.PANEL,
       paramKey: PARAM_KEY,
       render: ({ active }) => {

@@ -87,6 +87,10 @@ const config = defineMain({
       titlePrefix: 'addons/links',
     },
     {
+      directory: '../addons/minimal-ui/src',
+      titlePrefix: 'addons/minimal-ui',
+    },
+    {
       directory: '../addons/themes/template/stories',
       titlePrefix: 'addons/themes',
     },

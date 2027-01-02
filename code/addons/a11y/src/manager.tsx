@@ -43,6 +43,7 @@ addons.register(ADDON_ID, (api) => {
 
   addons.add(PANEL_ID, {
     title: Title,
+    experimental_name: 'Accessibility',
     type: types.PANEL,
     render: ({ active = true }) => (
       <A11yContextProvider>{active ? <A11YPanel /> : null}</A11yContextProvider>

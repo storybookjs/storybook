@@ -4,6 +4,7 @@ export default {
   '@storybook/addon-docs': '11.2.0-alpha.1',
   '@storybook/addon-links': '11.2.0-alpha.1',
   '@storybook/addon-mcp': '11.2.0-alpha.1',
+  '@storybook/addon-minimal-ui': '11.2.0-alpha.1',
   '@storybook/addon-onboarding': '11.2.0-alpha.1',
   'storybook-addon-pseudo-states': '11.2.0-alpha.1',
   '@storybook/addon-themes': '11.2.0-alpha.1',

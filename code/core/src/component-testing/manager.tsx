@@ -28,6 +28,7 @@ export default addons.register(ADDON_ID, (api) => {
     addons.add(PANEL_ID, {
       type: types.PANEL,
       title: () => <PanelTitle />,
+      experimental_name: 'Interactions',
       match: ({ viewMode }) => viewMode === 'story',
       disabled: isInteractionsDisabled,
       render: ({ active }) => {

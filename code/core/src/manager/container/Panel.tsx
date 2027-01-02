@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 import React, { useMemo, useState } from 'react';
 
 import { Addon_TypesEnum } from 'storybook/internal/types';
@@ -74,13 +74,32 @@ const Panel: FC<any> = (props) => {
     return filteredPanels;
   }, [api, story]);
 
+  const [view] = Object.values(api.getElements(Addon_TypesEnum.experimental_PANEL_VIEW) ?? {});
+  const { selectedPanel } = state;
+  const { panelPosition } = state.layout;
+  const renderView = useMemo(
+    () =>
+      view &&
+      ((tools: ReactNode) => (
+        <view.render
+          panels={panels ?? {}}
+          selectedPanel={selectedPanel}
+          onSelectPanel={panelActions.onSelect}
+          panelPosition={panelPosition}
+          tools={tools}
+        />
+      )),
+    [panelActions, panelPosition, panels, selectedPanel, view]
+  );
+
   return (
     <AddonPanel
       panels={panels}
       selectedPanel={ensurePanel(panels, api.getSelectedPanel())}
-      panelPosition={state.layout.panelPosition}
+      panelPosition={panelPosition}
       actions={panelActions}
       shortcuts={api.getShortcutKeys()}
+      renderView={renderView}
       {...props}
     />
   );

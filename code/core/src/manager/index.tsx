@@ -75,6 +75,7 @@ export const Main: FC<{ provider: Provider }> = ({ provider }) => {
                   <App
                     key="app"
                     pages={pages}
+                    overlays={Object.values(api.getElements(types.experimental_OVERLAY))}
                     managerLayoutState={{
                       ...state.layout,
                       viewMode: state.viewMode,

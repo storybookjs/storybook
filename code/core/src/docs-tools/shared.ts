@@ -5,6 +5,10 @@ export const PARAM_KEY = `docs`;
 /** DOM id of the wrapper element the `Anchor` doc block renders around each story in a docs page. */
 export const anchorBlockIdFromId = (storyId: string) => `anchor--${storyId}`;
 
+/** DOM id of the story element the `Story` and `Canvas` doc blocks render on a docs page. */
+export const storyBlockIdFromId = (storyId: string, primary = false) =>
+  `story--${storyId}${primary ? '--primary' : ''}`;
+
 export const SNIPPET_RENDERED = `${ADDON_ID}/snippet-rendered`;
 
 export enum SourceType {

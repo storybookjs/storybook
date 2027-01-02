@@ -48,6 +48,23 @@ test.describe('addon-backgrounds', () => {
       await expect(sbPage.page.locator(backgroundToolbarSelector)).toBeVisible();
     });
 
+    test('should apply a dark background to MDX docs canvases', async ({ page }) => {
+      const sbPage = new SbPage(page, expect);
+
+      await sbPage.navigateToStory('addons/docs/docs2/button', 'canvas', 'docs');
+
+      const canvases = sbPage.previewIframe().locator('.docs-story');
+      await expect(canvases.first()).toBeVisible();
+      await expect(canvases).toHaveCount(2);
+      await expect(canvases.first()).not.toHaveCSS('background-color', 'rgb(51, 51, 51)');
+
+      await sbPage.selectToolbar(backgroundToolbarSelector, 'text=/dark/');
+
+      for (const canvas of await canvases.all()) {
+        await expect(canvas).toHaveCSS('background-color', 'rgb(51, 51, 51)');
+      }
+    });
+
     test('button should appear for unattached .mdx files', async ({ page }) => {
       const sbPage = new SbPage(page, expect);
 

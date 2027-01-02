@@ -493,13 +493,7 @@ describe('a composed source that requires its own MCP', () => {
       },
     ],
   });
-  const notice = `# Private
-id: private
-
-This composed Storybook is private and cannot be read through the local Storybook MCP proxy.
-
-Use this source's own MCP endpoint instead:
-https://private.example.com/mcp`;
+  const notice = new RequiresOwnMcpError(privateSource).message;
 
   it('answers show with the own-MCP notice', async () => {
     const outcome = await composed.methods.show.handler(

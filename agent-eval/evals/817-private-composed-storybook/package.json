@@ -1,0 +1,8 @@
+{
+  "name": "817-private-composed-storybook",
+  "type": "module",
+  "evals": {
+    "template": "reshaped-storybook",
+    "privateStorybook": true
+  }
+}

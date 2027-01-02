@@ -38,11 +38,16 @@ ${v.ref('docs.showStory')} --storyId <id>   # the code of a story that docs show
     v.cli && inputs.composed
       ? `\n\nThe docs of a composed Storybook come from its URL. When a command reports that it could not fetch them and it runs in a sandbox, re-run it with escalated permissions, outside the sandbox.`
       : '';
+  // Repeats what `docs list` prints: agents act on the skill text more than on command output.
+  const privateSource =
+    v.cli && inputs.composed
+      ? `\n\nWhen ${list} shows a composed Storybook as private, it prints the MCP server that lists the components of that Storybook. Look them up there before you edit any file. When your tools do not include that MCP server, do not add a component or a native element that it could have: end your turn and ask the user to connect it, as ${list} describes. Go on without it only after the user says so.`
+      : '';
   return `# Storybook component docs
 
 ${v.notes}
 
 ${tools}
 
-Do this before you edit any file: ${v.run} ${list} once and read its ${v.output}, then ${v.run} ${show} with an id from that ${v.output} for every listed component your change uses, even one you only add such as a button, and for each one you are asked about. Never guess an id. Reuse what exists instead of building a duplicate. Use only the props that ${show} documents, never one you assume from a name or another library. ${v.Run} ${show} ${oncePerId}: the props often come after long story examples. Answer props, API and usage questions from these ${v.commands}. Read source files or \`node_modules\` only when the ${v.commands} return nothing relevant. When ${list} groups its entries under sources (\`id: acme\`), pass the source of the entry ${sources}.${remote}`;
+Do this before you edit any file: ${v.run} ${list} once and read its ${v.output}, then ${v.run} ${show} with an id from that ${v.output} for every listed component your change uses, even one you only add such as a button, and for each one you are asked about. Never guess an id. Reuse what exists instead of building a duplicate. Use only the props that ${show} documents, never one you assume from a name or another library. ${v.Run} ${show} ${oncePerId}: the props often come after long story examples. Answer props, API and usage questions from these ${v.commands}. Read source files or \`node_modules\` only when the ${v.commands} return nothing relevant. When ${list} groups its entries under sources (\`id: acme\`), pass the source of the entry ${sources}.${remote}${privateSource}`;
 }

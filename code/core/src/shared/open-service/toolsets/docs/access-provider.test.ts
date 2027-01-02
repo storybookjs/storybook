@@ -758,8 +758,26 @@ describe('sourceUrlManifestProvider', () => {
     );
   });
 
-  it('lists a source that answers 401 as a notice pointing at its own MCP endpoint', async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 401 }));
+  it('reads a 401 without an OAuth challenge as a failed fetch, not as a private Storybook with an MCP server', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response('', { status: 401, headers: { 'www-authenticate': 'Basic realm="preview"' } })
+    );
+
+    await expect(
+      sourceUrlManifestProvider(undefined, './manifests/components.json', source)
+    ).rejects.toBeInstanceOf(ManifestGetError);
+  });
+
+  it('lists a source that answers 401 with an OAuth challenge as a notice pointing at its own MCP endpoint', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response('{}', {
+        status: 401,
+        headers: {
+          'www-authenticate':
+            'Bearer resource_metadata="https://ds.example.com/.well-known/oauth-protected-resource"',
+        },
+      })
+    );
 
     const [listing] = await listSources(
       createCompositionDocsSources({

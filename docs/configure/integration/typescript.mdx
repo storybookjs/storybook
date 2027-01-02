@@ -198,7 +198,7 @@ TypeScript's `exclude` only filters initial entry files, not imports. Make sure 
 
 #### Option 1: Separate build config
 
-Turn off `declaration` (and `isolatedDeclarations`, if you use it) in your base `tsconfig.json` so story type-checking doesn't hit `TS5069`. Then enable declaration emit in a dedicated `tsconfig.build.json` with `"noEmit": false` (in case your base config sets `"noEmit": true`) and `"include": ["src"]` (because `exclude` replaces rather than merges with the base config's `exclude`):
+Turn off `declaration` (and `isolatedDeclarations`, if you use it) in your base `tsconfig.json` so story type-checking doesn't hit `TS5069`. Then enable declaration emit in a dedicated `tsconfig.build.json` with `"noEmit": false` and `"emitDeclarationOnly": true` (so Vite-style configs using `noEmit` with `allowImportingTsExtensions` don't hit `TS5096`), and `"include": ["src"]` (because `exclude` replaces rather than merges with the base config's `exclude`):
 
 ```json title="tsconfig.json"
 {
@@ -214,7 +214,8 @@ Turn off `declaration` (and `isolatedDeclarations`, if you use it) in your base 
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "declaration": true,
-    "noEmit": false
+    "noEmit": false,
+    "emitDeclarationOnly": true
   },
   "include": ["src"],
   "exclude": ["**/*.stories.*", "**/*.story.*", "**/*.test.*", "**/*.spec.*"]
@@ -231,7 +232,7 @@ tsc -p tsconfig.build.json
 
 #### Option 2: Project references
 
-If you use TypeScript project references, keep stories in a separate non-composite config that references your declaration-emitting project. Move your existing `compilerOptions` into `tsconfig.build.json` (or a shared base config it extends). Keep `tsconfig.storybook.json` as `"composite": false` (because composite projects can't disable declaration emit), and reference it only from a solution-style root config (`"files": []`) rather than from a project that has its own files (`TS6310`). Including it in the root `references` lets both `tsc -b` and your editor discover `tsconfig.storybook.json` and preserve your compiler settings in story files:
+If you use TypeScript project references, keep stories and tests in a separate non-composite config that references your declaration-emitting project. Move your existing `compilerOptions` (except `noEmit`) into `tsconfig.build.json` (or a shared base config it extends). Keep `"emitDeclarationOnly": true` in `tsconfig.build.json` so `allowImportingTsExtensions` doesn't fail with `TS5096`, and set `"emitDeclarationOnly": false` in `tsconfig.storybook.json` so it doesn't inherit it with `"declaration": false` (`TS5069`). Keep `tsconfig.storybook.json` as `"composite": false` (because composite projects can't disable declaration emit), and reference it only from a solution-style root config (`"files": []`) rather than from a project that has its own files (`TS6310`). Including it in the root `references` lets both `tsc -b` and your editor discover `tsconfig.storybook.json` and preserve your compiler settings in story files:
 
 ```json title="tsconfig.json"
 {
@@ -247,7 +248,8 @@ If you use TypeScript project references, keep stories in a separate non-composi
 {
   "compilerOptions": {
     "composite": true,
-    "declaration": true
+    "declaration": true,
+    "emitDeclarationOnly": true
   },
   "include": ["src"],
   "exclude": ["**/*.stories.*", "**/*.story.*", "**/*.test.*", "**/*.spec.*"]
@@ -260,24 +262,31 @@ If you use TypeScript project references, keep stories in a separate non-composi
   "compilerOptions": {
     "composite": false,
     "declaration": false,
+    "emitDeclarationOnly": false,
     "noEmit": true,
     "isolatedDeclarations": false
   },
-  "include": ["src/**/*.stories.*", "src/**/*.story.*", ".storybook"],
+  "include": [
+    "src/**/*.stories.*",
+    "src/**/*.story.*",
+    "src/**/*.test.*",
+    "src/**/*.spec.*",
+    ".storybook/**/*"
+  ],
   "exclude": [],
   "references": [{ "path": "./tsconfig.build.json" }]
 }
 ```
 
-Build declarations for your app or library code and type-check your stories with:
+Build declarations for your app or library code and type-check your stories and tests with:
 
 ```sh
 tsc -b
 ```
 
-You can also type-check stories on their own with `tsc --noEmit -p tsconfig.storybook.json`.
+You can also type-check stories and tests on their own with `tsc --noEmit -p tsconfig.storybook.json`.
 
-Adjust the `include` and `exclude` patterns to match your project layout. Don't end `include` patterns with `/**` (such as `.storybook/**`), because TypeScript rejects them (`TS5010`); use the directory name (such as `.storybook`) instead.
+Adjust the `include` and `exclude` patterns to match your project layout. Don't end `include` patterns with `/**` (such as `.storybook/**`), because TypeScript rejects them (`TS5010`). End them with `/**/*` instead (such as `.storybook/**/*`).
 
 <Callout variant="info" icon="ℹ️">
 

@@ -162,9 +162,8 @@ export class TestManager {
     this.store
       .untilReady()
       .then(() => {
-        return this.vitestManager.startVitest({
-          coverage: this.store.getState().config.coverage,
-        });
+        const { watching, config } = this.store.getState();
+        return this.vitestManager.startVitest({ coverage: config.coverage && !watching });
       })
       .then(() => this.onReady?.())
       .catch((e) => {
@@ -180,7 +179,6 @@ export class TestManager {
       configOverride: event.payload.configOverride,
       callback: async () => {
         try {
-          await this.vitestManager.vitestRestartPromise;
           await this.vitestManager.runTests(event.payload);
         } catch (err) {
           this.reportFatalError('Failed to run tests', err);

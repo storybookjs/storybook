@@ -9,6 +9,7 @@ import {
   HIGHLIGHT,
   HIGHLIGHT_MENU_CLICK,
   REMOVE_HIGHLIGHT,
+  RESET_HIGHLIGHT,
   SCROLL_INTO_VIEW,
 } from './constants.ts';
 
@@ -31,8 +32,8 @@ const highlight = (
   }
 ) => {
   const emit = useChannel({});
-  const id = Math.random().toString(36).substring(2, 15);
   React.useEffect(() => {
+    const { id = Math.random().toString(36).substring(2, 15), ...rest } = options ?? {};
     emit(HIGHLIGHT, {
       id,
       selectors,
@@ -44,7 +45,7 @@ const highlight = (
       focusStyles: {
         backgroundColor: 'transparent',
       },
-      ...options,
+      ...rest,
     });
     return () => emit(REMOVE_HIGHLIGHT, id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -228,6 +229,10 @@ export const Menu = meta.story({
 });
 
 export const FixedMenuScroll = meta.story({
+  beforeEach: () => {
+    // Clear previous overlays before the decorator registers the fixed target.
+    addons.getChannel().emit(RESET_HIGHLIGHT);
+  },
   parameters: {
     highlights: [
       {
@@ -250,10 +255,15 @@ export const FixedMenuScroll = meta.story({
     channel.on(HIGHLIGHT_MENU_CLICK, scrollDown);
     try {
       window.scrollTo({ top: 0, behavior: 'instant' });
+      const target = within(canvasElement).getByRole('button', { name: 'Open menu' });
+      const { left, top } = target.getBoundingClientRect();
+      // A pending frame from the previous story can briefly render a stale highlight.
       await waitFor(() =>
-        expect(document.querySelector('[data-highlight-dimensions]')).toBeVisible()
+        expect(
+          document.querySelector(`[data-highlight-coordinates="x${left}y${top}"]`)
+        ).toBeVisible()
       );
-      await clickAt(within(canvasElement).getByRole('button', { name: 'Open menu' }));
+      await clickAt(target);
 
       const action = await within(document.body).findByRole('button', { name: 'Scroll down' });
       const menu = document.getElementById('storybook-highlights-menu')!;

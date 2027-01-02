@@ -352,6 +352,29 @@ describe('prepareStory', () => {
       expect(argTypes.text.description).toBe('Body');
     });
 
+    it('replaces a component arg condition with a story global condition', () => {
+      const { argTypes } = prepareStory(
+        {
+          id,
+          name,
+          moduleExport,
+          argTypes: {
+            text: { name: 'text', type: stringType, if: { global: 'theme', eq: 'dark' } },
+          },
+        },
+        {
+          id,
+          title,
+          argTypes: {
+            text: { name: 'text', type: stringType, if: { arg: 'title', exists: true } },
+          },
+        },
+        { render }
+      );
+
+      expect(argTypes.text.if).toEqual({ global: 'theme', eq: 'dark' });
+    });
+
     describe('argTypesEnhancers', () => {
       it('allows you to alter argTypes when stories are added', () => {
         const enhancer = vi.fn((context) => ({ ...context.argTypes, c: { name: 'd' } }));
@@ -967,6 +990,22 @@ describe('moduleExport', () => {
 });
 
 describe('prepareMeta', () => {
+  it('replaces the project condition with the component condition without a story', () => {
+    const { argTypes } = prepareMeta(
+      {
+        id,
+        title,
+        argTypes: { text: { name: 'text', type: stringType, if: { arg: 'title', exists: true } } },
+      },
+      normalizeProjectAnnotations(
+        composeConfigs([{ render, argTypes: { text: { if: { global: 'theme', eq: 'dark' } } } }])
+      ),
+      {}
+    );
+
+    expect(argTypes.text.if).toEqual({ arg: 'title', exists: true });
+  });
+
   it('returns a similar object as prepareStory', () => {
     const meta = {
       id,

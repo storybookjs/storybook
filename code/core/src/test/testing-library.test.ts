@@ -26,6 +26,7 @@ const placeholderMarkers = [
   'sb-preparing-docs',
   'sb-nopreview',
   'sb-errordisplay',
+  'noscript',
 ];
 
 const errorMessage = async (fn: () => unknown) => {
@@ -62,6 +63,15 @@ describe('DOM dumps in failing queries', () => {
 
   it("adds Storybook's placeholders to Testing Library's defaultIgnore", () => {
     expect(storybookDefaultIgnore).toBe('script, style, body > .sb-wrapper');
+  });
+
+  it('keeps the message for visitors without JavaScript in an ignored placeholder', () => {
+    const fallback = document.querySelector('body > noscript.sb-wrapper');
+
+    expect(fallback?.textContent).toContain('JavaScript is required');
+    expect(fallback?.textContent).toContain(
+      'Enable JavaScript in your browser, then reload this page.'
+    );
   });
 
   it('leaves the placeholders out of screen query errors and keeps the whole story', async () => {

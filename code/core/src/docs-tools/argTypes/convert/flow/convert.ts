@@ -41,7 +41,13 @@ export const convert = (type: FlowType): SBType | void => {
       return { ...base, name };
     }
     case 'Array': {
-      return { ...base, name: 'array', value: type.elements.map(convert) };
+      // `SBArrayType` has one element type; `react-docgen` lists the one element of `X[]`.
+      const [element] = type.elements;
+      return {
+        ...base,
+        name: 'array',
+        value: element ? convert(element) : { name: 'other', value: 'unknown' },
+      };
     }
     case 'signature':
       return { ...base, ...convertSig(type) };

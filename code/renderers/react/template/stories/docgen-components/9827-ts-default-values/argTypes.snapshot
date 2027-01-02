@@ -17,11 +17,9 @@
       "name": "array",
       "raw": "string[]",
       "required": false,
-      "value": [
-        {
-          "name": "string",
-        },
-      ],
+      "value": {
+        "name": "string",
+      },
     },
   },
   "foo": {

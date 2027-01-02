@@ -37,11 +37,9 @@
       "sbType": {
         "name": "array",
         "raw": "string[]",
-        "value": [
-          {
-            "name": "string",
-          },
-        ],
+        "value": {
+          "name": "string",
+        },
       },
       "type": {
         "detail": undefined,

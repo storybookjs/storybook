@@ -353,49 +353,41 @@ describe('storybook type system', () => {
           "arrayOfPoints": {
             "raw": "Point[]",
             "name": "array",
-            "value": [
-              {
-                "name": "other",
-                "value": "Point"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "Point"
+            }
           },
           "arrayOfInlineObjects": {
             "raw": "{ w: number; h: number }[]",
             "name": "array",
-            "value": [
-              {
-                "raw": "{ w: number; h: number }",
-                "name": "object",
-                "value": {
-                  "w": {
-                    "name": "number"
-                  },
-                  "h": {
-                    "name": "number"
-                  }
+            "value": {
+              "raw": "{ w: number; h: number }",
+              "name": "object",
+              "value": {
+                "w": {
+                  "name": "number"
+                },
+                "h": {
+                  "name": "number"
                 }
               }
-            ]
+            }
           },
           "arrayOfPrimitive": {
             "raw": "string[]",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              }
-            ]
+            "value": {
+              "name": "string"
+            }
           },
           "arrayOfComplexObject": {
             "raw": "ItemInterface[]",
             "name": "array",
-            "value": [
-              {
-                "name": "other",
-                "value": "ItemInterface"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
           }
         }
       `);
@@ -556,6 +548,22 @@ describe('storybook type system', () => {
           }
         }
       `);
+    });
+    it('gives an Array without elements an unknown element type', () => {
+      expect(convert({ tsType: { name: 'Array', raw: 'Array', elements: [] } } as any)).toEqual({
+        raw: 'Array',
+        name: 'array',
+        value: { name: 'other', value: 'unknown' },
+      });
+    });
+  });
+  describe('Flow', () => {
+    it('gives arrays one element type', () => {
+      expect(
+        convert({
+          flowType: { name: 'Array', raw: 'Array<string>', elements: [{ name: 'string' }] },
+        } as any)
+      ).toEqual({ raw: 'Array<string>', name: 'array', value: { name: 'string' } });
     });
   });
   describe('PropTypes', () => {

@@ -285,6 +285,29 @@ async function migrateProject(
   return { paths, written };
 }
 
+it('preserves a legacy height read through a story import', async () => {
+  const producer = resolve(projectDir, '.storybook/Modal.stories.tsx');
+  const consumer = resolve(projectDir, '.storybook/Small.stories.tsx');
+  addSource(
+    producer,
+    dedent`
+    export default {};
+    export const Open = { parameters: { docs: { iframeHeight: 300 } } };
+  `
+  );
+  addSource(
+    consumer,
+    dedent`
+    import * as Modal from './Modal.stories';
+    export default {};
+    export const Small = { args: { height: Modal.Open.parameters.docs.iframeHeight } };
+  `
+  );
+  await migrateProject('.storybook', { storyFiles: [producer, consumer] });
+  expect(written.get(producer)).toContain('docs: { iframeHeight: 300 }');
+  expect(written.get(consumer)).toContain('Modal.Open.input.parameters.docs.iframeHeight');
+});
+
 describe('a .rnstorybook config without a framework', () => {
   it('migrates the story files of the main config without its MDX files', async () => {
     const { paths, written } = await migrateProject('.rnstorybook', {

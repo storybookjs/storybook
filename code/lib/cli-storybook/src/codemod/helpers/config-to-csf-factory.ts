@@ -1,5 +1,6 @@
 import { formatFileContent } from 'storybook/internal/common';
 import {
+  type ConfigFile,
   type ESTree as E,
   appendStatement,
   type ESTreeNode as Node,
@@ -16,11 +17,35 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 
 import type { FileInfo } from '../../automigrate/codemod.ts';
+import { migrateDocsParameters } from './migrate-docs-parameters.ts';
 import {
   cleanupTypeImports,
   getConfigProperties,
   removeExportDeclarations,
 } from './csf-factories-utils.ts';
+
+function retainSharedParameters(config: ConfigFile) {
+  const {
+    editor,
+    _exportDecls: { parameters },
+  } = config;
+  if (parameters?.type !== 'VariableDeclarator') {
+    return false;
+  }
+  const binding = editor.scopes.bindingOf(parameters.id);
+  if (
+    !binding?.declaration ||
+    !binding.references.some((ref) => ref.type !== 'ExportNamedDeclaration')
+  ) {
+    return false;
+  }
+  const statement = editor.parentOf(binding.declaration);
+  if (statement?.type !== 'ExportNamedDeclaration') {
+    return false;
+  }
+  editor.edits.remove(statement.start, binding.declaration.start);
+  return true;
+}
 
 export async function configToCsfFactory(
   info: FileInfo,
@@ -37,9 +62,15 @@ export async function configToCsfFactory(
 
   const methodName = configType === 'main' ? 'defineMain' : 'definePreview';
   const editor = config.editor;
-  const exportDecls = config._exportDecls;
-
+  const exportDecls = { ...config._exportDecls };
+  const keepParameters = configType === 'preview' && retainSharedParameters(config);
+  if (keepParameters) {
+    delete exportDecls.parameters;
+  }
   const defineConfigProps = getConfigProperties(editor, exportDecls, { configType });
+  if (keepParameters) {
+    defineConfigProps.push('parameters');
+  }
   const hasNamedExports = defineConfigProps.length > 0;
 
   // Early return if the code is already transformed (default export is already defineMain/definePreview)
@@ -202,6 +233,9 @@ export async function configToCsfFactory(
   // Remove type imports – now inferred – from @storybook/* packages
   const disallowList = ['StorybookConfig', 'Preview'];
   cleanupTypeImports(editor, disallowList);
+  if (configType === 'preview') {
+    migrateDocsParameters(config);
+  }
 
   const output = printConfig(config).code;
 

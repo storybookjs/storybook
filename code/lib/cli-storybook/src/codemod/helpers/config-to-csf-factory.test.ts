@@ -253,6 +253,27 @@ describe('preview specific functionality', () => {
       )
     ).trim();
 
+  it.each([
+    'export default { parameters: { docs: { inlineStories: false, iframeHeight: 600 } } };',
+    'export const parameters = { docs: { inlineStories: false, iframeHeight: 600 } };',
+  ])('migrates legacy Docs settings in %s', async (source) => {
+    const result = await transform(source);
+    expect(result).toContain('definePreview(');
+    expect(result).toMatch(/story: \{ inline: false, iframeHeight: ['"]600px['"] \}/);
+    expect(await transform(result)).toBe(result);
+  });
+
+  it('keeps a named parameters binding that other preview code reads', async () => {
+    const result = await transform(dedent`
+      export const parameters = { docs: { iframeHeight: 600 } };
+      const height = parameters.docs.iframeHeight;
+    `);
+    expect(result).toContain('const parameters = { docs: { iframeHeight: 600 } };');
+    expect(result).toContain('const height = parameters.docs.iframeHeight;');
+    expect(result).toMatch(/definePreview\(\{\s*parameters,?\s*\}\)/);
+    expect(await transform(result)).toBe(result);
+  });
+
   it('should contain a named config export', async () => {
     await expect(
       transform(dedent`

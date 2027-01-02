@@ -1,0 +1,1 @@
+declare var CONFIG_TYPE: 'DEVELOPMENT' | 'PRODUCTION';

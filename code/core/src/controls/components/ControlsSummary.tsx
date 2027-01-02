@@ -45,13 +45,15 @@ const isIncluded = (row: StrictArgTypes[string], args: Args, globals: Args) => {
   }
 };
 
+type ControlRow = StrictArgTypes[string] & { key: string };
+
 /** The rows that have a control, with the args that the story itself sets first. */
 export const getControlRows = (
   rows: StrictArgTypes,
   args: Args,
   initialArgs: Args,
   globals: Args
-) => {
+): ControlRow[] => {
   const withControl = Object.entries(rows)
     .filter(([, row]) => hasControl(row) && !row.table?.disable && isIncluded(row, args, globals))
     .map(([key, row]) => ({ ...row, key, name: row.name ?? key }));

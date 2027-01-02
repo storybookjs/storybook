@@ -168,6 +168,27 @@ export const DeepFolders: Story = {
   },
 };
 
+export const NarrowWindow: Story = {
+  globals: { viewport: { value: 'mobile2' } },
+  play: async ({ userEvent }) => {
+    await waitFor(async () => expect(await getActiveOption()).toBeVisible());
+    await expect(screen.getAllByRole('listbox')).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back from Button' }));
+    await expect(await getInput()).toHaveFocus();
+    await expect(await getActiveOption()).toHaveTextContent('Button');
+    await expect(screen.getAllByRole('listbox')).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole('option', { name: 'Calendar 2 stories' }));
+    await expect(screen.getByRole('button', { name: 'Back from Calendar' })).toBeVisible();
+    await expect(getColumn('Stories in Calendar').getAllByRole('option')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('option', { name: 'Week' }));
+    await expect(api.selectStory).toHaveBeenCalledWith('calendar--week', undefined, {
+      ref: undefined,
+    });
+  },
+};
+
 export const RecentlyOpened: Story = {
   play: async ({ userEvent }) => {
     await userEvent.type(await getInput(), '{Home}{Home}');

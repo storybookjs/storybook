@@ -10,7 +10,11 @@ import {
   SearchIcon,
 } from '@storybook/icons';
 
-import { shortcutToHumanString } from 'storybook/manager-api';
+import {
+  type API_KeyCollection,
+  eventMatchesShortcut,
+  shortcutToHumanString,
+} from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
 import { PreviewPane } from './PreviewPane.tsx';
@@ -48,7 +52,7 @@ const KindIcon = styled(({ kind, ...props }: { kind: Kind; className?: string })
     component: theme.color.secondary,
     story: theme.color.seafoam,
     docs: theme.color.gold,
-    command: theme.color.purple,
+    command: theme.base === 'dark' ? '#B88DE0' : theme.color.purple,
   }[kind],
 }));
 
@@ -202,6 +206,8 @@ export interface PaletteProps {
   /** The items listed before the user types. */
   suggestions: Item[];
   onSelect: (item: Item) => void;
+  /** The keys that opened the palette. They close it too. */
+  shortcut?: API_KeyCollection;
 }
 
 export const Palette = ({ open, onOpenChange, ...props }: PaletteProps) => (
@@ -212,7 +218,7 @@ export const Palette = ({ open, onOpenChange, ...props }: PaletteProps) => (
     width={720}
     transitionDuration={120}
   >
-    <PaletteContent {...props} />
+    <PaletteContent {...props} onClose={() => onOpenChange(false)} />
   </Modal>
 );
 
@@ -221,7 +227,9 @@ const PaletteContent = ({
   recent,
   suggestions,
   onSelect,
-}: Omit<PaletteProps, 'open' | 'onOpenChange'>) => {
+  onClose,
+  shortcut,
+}: Omit<PaletteProps, 'open' | 'onOpenChange'> & { onClose: () => void }) => {
   const id = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -270,6 +278,12 @@ const PaletteContent = ({
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) {
+      return;
+    }
+    // Storybook ignores shortcuts in inputs, and the browser would act on the keys instead.
+    if (shortcut && shortcut.length > 1 && eventMatchesShortcut(event, shortcut)) {
+      event.preventDefault();
+      onClose();
       return;
     }
     const isOnTile = activeIndex < tiles.length;

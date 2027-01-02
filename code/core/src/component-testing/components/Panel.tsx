@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import React, { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { FORCE_REMOUNT, STORY_THREW_EXCEPTION } from 'storybook/internal/core-events';
+import { STORY_THREW_EXCEPTION } from 'storybook/internal/core-events';
 import type { StatusValue } from 'storybook/internal/types';
 
 import {
@@ -19,6 +19,7 @@ import {
 import { EVENTS } from '../../instrumenter/EVENTS.ts';
 import { type Call, CallStates, type LogItem, type SyncPayload } from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
+import { createControls } from './createControls.ts';
 import { InteractionsPanel } from './InteractionsPanel.tsx';
 import {
   INITIAL_CONTROL_STATES,
@@ -251,19 +252,7 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
       );
     }, [set, collapsed, toggles, status]);
 
-    const controls = useMemo(
-      () => ({
-        start: () => emit(EVENTS.START, { storyId }),
-        back: () => emit(EVENTS.BACK, { storyId }),
-        goto: (callId: string) => emit(EVENTS.GOTO, { storyId, callId }),
-        next: () => emit(EVENTS.NEXT, { storyId }),
-        end: () => emit(EVENTS.END, { storyId }),
-        rerun: () => {
-          emit(FORCE_REMOUNT, { storyId });
-        },
-      }),
-      [emit, storyId]
-    );
+    const controls = useMemo(() => createControls(emit, storyId), [emit, storyId]);
 
     const storyFilePath = useParameter('fileName', '');
     const [fileName] = storyFilePath.toString().split('/').slice(-1);

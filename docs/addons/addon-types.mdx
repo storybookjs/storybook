@@ -36,6 +36,28 @@ The `match` property allows you to conditionally render your toolbar addon, [bas
 
 </Callout>
 
+### Overlays
+
+(⚠️ **Experimental**)
+
+Overlay addons add a component on top of the whole Storybook UI, such as a dialog. The component stays mounted on every page, so render nothing until the overlay opens. For example, [`@storybook/addon-minimal-ui`](https://github.com/storybookjs/storybook/tree/next/code/addons/minimal-ui) uses this pattern for its command palette.
+
+Use this boilerplate code to add a new overlay to Storybook's UI:
+
+<CodeSnippets path="storybook-addon-overlay-example.md" />
+
+### Panel views
+
+(⚠️ **Experimental**)
+
+A panel view replaces the tabs of Storybook's addon panel with another way to show the panels. It receives the panels that are available for the current story and decides how to lay them out. Render each panel at most once, because panels keep state and listen to events. Storybook uses the first view that is registered, and brings back the tabs if the view throws an error.
+
+Use this boilerplate code to replace the tabs of the addon panel:
+
+<CodeSnippets path="storybook-addon-panel-view-example.md" />
+
+A view that shows several panels at once can use the short version that a panel offers with the `experimental_summary` property. The [Controls](../essentials/controls.mdx), [Interactions](../writing-tests/interaction-testing.mdx), and [Accessibility](../writing-tests/accessibility-testing.mdx) panels have one.
+
 <Callout variant="info">
 
 Learn how to write your own addon that includes these UI elements [here](./writing-addons.mdx).

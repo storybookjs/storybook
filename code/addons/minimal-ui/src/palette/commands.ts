@@ -1,7 +1,10 @@
 import { FORCE_REMOUNT } from 'storybook/internal/core-events';
-import type { Addon_BaseType } from 'storybook/internal/types';
 
 import { type API, type API_KeyCollection, type State, types } from 'storybook/manager-api';
+
+import { getConfig } from '../config.ts';
+import { INSPECTOR_ID } from '../constants.ts';
+import { getPanelName } from '../panelNames.tsx';
 
 export interface Command {
   id: string;
@@ -9,9 +12,6 @@ export interface Command {
   keys?: API_KeyCollection;
   run: () => void;
 }
-
-const getPanelName = ({ experimental_name: name, title }: Addon_BaseType) =>
-  name ?? (typeof title === 'string' ? title : undefined);
 
 /** The commands that make sense for what Storybook shows now. */
 export const getCommands = (api: API, state: State): Command[] => {
@@ -65,19 +65,20 @@ export const getCommands = (api: API, state: State): Command[] => {
             keys: keys.panelPosition,
             run: () => api.togglePanelPosition(),
           },
-          ...Object.entries(api.getElements(types.PANEL)).flatMap(([id, panel]) => {
-            const name = getPanelName(panel);
-            return name
-              ? {
-                  id: `open-${id}`,
-                  label: `Open ${name}`,
-                  run: () => {
-                    api.togglePanel(true);
-                    api.setSelectedPanel(id);
-                  },
-                }
-              : [];
-          }),
+          ...[
+            ...(getConfig().inspector ? [[INSPECTOR_ID, 'Inspector']] : []),
+            ...Object.entries(api.getElements(types.PANEL)).map(([id, panel]) => [
+              id,
+              getPanelName(id, panel),
+            ]),
+          ].map(([id, name]) => ({
+            id: `open-${id}`,
+            label: `Open ${name}`,
+            run: () => {
+              api.togglePanel(true);
+              api.setSelectedPanel(id);
+            },
+          })),
           {
             id: 'remount',
             label: 'Reload story',

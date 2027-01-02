@@ -5,6 +5,7 @@ import { Badge } from 'storybook/internal/components';
 import { addons, types, useStorybookApi } from 'storybook/manager-api';
 
 import { A11YPanel } from './components/A11YPanel.tsx';
+import { A11ySummary } from './components/A11ySummary.tsx';
 import { A11yContextProvider } from './components/A11yContext.tsx';
 import { VisionSimulator } from './components/VisionSimulator.tsx';
 import { ADDON_ID, PANEL_ID, PARAM_KEY } from './constants.ts';
@@ -44,6 +45,7 @@ addons.register(ADDON_ID, (api) => {
   addons.add(PANEL_ID, {
     title: Title,
     experimental_name: 'Accessibility',
+    experimental_summary: A11ySummary,
     type: types.PANEL,
     render: ({ active = true }) => (
       <A11yContextProvider>{active ? <A11YPanel /> : null}</A11yContextProvider>

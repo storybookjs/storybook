@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
 import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
@@ -51,20 +51,28 @@ const AddonWrapper = styled.div<{ showSaveFromUI: boolean }>(({ showSaveFromUI, 
   },
 }));
 
-interface ControlsParameters {
+export interface ControlsParameters {
   sort?: SortType;
   expanded?: boolean;
   presetColors?: PresetColor[];
   disableSaveFromUI?: boolean;
 }
 
-interface ControlsPanelProps {
+interface SaveHandlers {
   saveStory: () => Promise<unknown>;
   createStory: (storyName: string) => Promise<unknown>;
+}
+
+interface ControlsPanelProps extends SaveHandlers {
   docgenService?: DocgenService;
 }
 
-function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
+interface RowsProps {
+  docgenService?: DocgenService;
+  children: (rows: ArgTypes, isLoading: boolean) => ReactNode;
+}
+
+export function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
   const withPresetColors = Object.entries(rows).reduce((acc, [key, arg]) => {
     const control = arg?.control;
 
@@ -84,7 +92,7 @@ function ControlsPanelTable({
   isLoading,
   saveStory,
   createStory,
-}: ControlsPanelProps & { rows: ArgTypes; isLoading: boolean }) {
+}: SaveHandlers & { rows: ArgTypes; isLoading: boolean }) {
   const [args, updateArgs, resetArgs, initialArgs] = useArgs();
   const [globals] = useGlobals();
   const {
@@ -132,7 +140,7 @@ function ControlsPanelTable({
   );
 }
 
-function LegacyControlsPanel(props: ControlsPanelProps) {
+function LegacyRows({ children }: RowsProps) {
   const [isLoading, setIsLoading] = useState(true);
   const rows = useArgTypes();
   const { refs, previewInitialized } = useStorybookState();
@@ -152,7 +160,7 @@ function LegacyControlsPanel(props: ControlsPanelProps) {
     }
   }, [isPreviewInitialized]);
 
-  return <ControlsPanelTable {...props} rows={rows} isLoading={isLoading} />;
+  return <>{children(rows, isLoading)}</>;
 }
 
 // Mounted only once the docgen gate opens, because subscribing starts the load. It reports upward so the
@@ -210,10 +218,7 @@ function useStoryDocgenGateReady(storyId: StoryId): boolean {
   return ready;
 }
 
-function ServiceControlsPanel({
-  docgenService,
-  ...props
-}: ControlsPanelProps & { docgenService: DocgenService }) {
+function ServiceRows({ docgenService, children }: RowsProps & { docgenService: DocgenService }) {
   const api = useStorybookApi();
   const storyData = api.getCurrentStoryData();
   const [, , , initialArgs] = useArgs();
@@ -272,19 +277,21 @@ function ServiceControlsPanel({
       {queryReady && (
         <DocgenQuery docgenService={docgenService} id={id} onChange={onDocgenChange} />
       )}
-      <ControlsPanelTable
-        {...props}
-        rows={rows}
-        isLoading={!isStoryPrepared || (isDocgenLoading && !hasAnyControl(rows))}
-      />
+      {children(rows, !isStoryPrepared || (isDocgenLoading && !hasAnyControl(rows)))}
     </>
   );
 }
 
-export const ControlsPanel = ({ docgenService, ...props }: ControlsPanelProps) => {
-  if (docgenService) {
-    return <ServiceControlsPanel {...props} docgenService={docgenService} />;
-  }
+/** Gives its child the argTypes of the current story, once they are known. */
+export const ControlsRows = ({ docgenService, children }: RowsProps) =>
+  docgenService ? (
+    <ServiceRows docgenService={docgenService}>{children}</ServiceRows>
+  ) : (
+    <LegacyRows>{children}</LegacyRows>
+  );
 
-  return <LegacyControlsPanel {...props} />;
-};
+export const ControlsPanel = ({ docgenService, ...props }: ControlsPanelProps) => (
+  <ControlsRows docgenService={docgenService}>
+    {(rows, isLoading) => <ControlsPanelTable {...props} rows={rows} isLoading={isLoading} />}
+  </ControlsRows>
+);

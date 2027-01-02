@@ -4,6 +4,7 @@ import { AddonPanel } from 'storybook/internal/components';
 
 import { type Combo, Consumer, addons, types } from 'storybook/manager-api';
 
+import { InteractionsSummary } from './components/InteractionsSummary.tsx';
 import { Panel } from './components/Panel.tsx';
 import { PanelTitle } from './components/PanelTitle.tsx';
 import { listenForRenderLifecycle } from './components/renderLifecycle.ts';
@@ -29,6 +30,7 @@ export default addons.register(ADDON_ID, (api) => {
       type: types.PANEL,
       title: () => <PanelTitle />,
       experimental_name: 'Interactions',
+      experimental_summary: InteractionsSummary,
       match: ({ viewMode }) => viewMode === 'story',
       disabled: isInteractionsDisabled,
       render: ({ active }) => {

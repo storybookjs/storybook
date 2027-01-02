@@ -16,6 +16,7 @@ import { addons, experimental_requestResponse, getService, types } from 'storybo
 import { color } from 'storybook/theming/emotion';
 
 import { ControlsPanel } from './components/ControlsPanel.tsx';
+import { ControlsSummary } from './components/ControlsSummary.tsx';
 import { Title } from './components/Title.tsx';
 import { ADDON_ID, PARAM_KEY } from './constants.ts';
 import { trySelectStory } from '../manager/utils/trySelectStory.ts';
@@ -120,6 +121,10 @@ export default addons.register(ADDON_ID, (api) => {
     addons.add(ADDON_ID, {
       title: Title,
       experimental_name: 'Controls',
+      experimental_summary: ({ openPanel }) =>
+        api.getCurrentStoryData() ? (
+          <ControlsSummary docgenService={docgenService} openPanel={openPanel} />
+        ) : null,
       type: types.PANEL,
       paramKey: PARAM_KEY,
       render: ({ active }) => {

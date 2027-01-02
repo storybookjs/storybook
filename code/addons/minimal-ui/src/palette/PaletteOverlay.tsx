@@ -56,6 +56,7 @@ const OpenPalette = ({ currentKey }: { currentKey: string }) => {
       recent={recent}
       suggestions={commands.filter(({ command }) => SUGGESTED_COMMANDS.includes(command.id))}
       onSelect={onSelect}
+      shortcut={api.getShortcutKeys().search}
     />
   );
 };

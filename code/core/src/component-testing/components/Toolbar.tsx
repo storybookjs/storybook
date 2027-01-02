@@ -103,7 +103,7 @@ const RerunButton = styled(StyledIconButton)<
 
 // The five playback buttons depend on the controls alone. The status, which changes on every
 // render phase of the story, reaches the badge and the scroll button only.
-const PlaybackControls = React.memo<Pick<ToolbarProps, 'controls' | 'controlStates'>>(
+export const PlaybackControls = React.memo<Pick<ToolbarProps, 'controls' | 'controlStates'>>(
   function PlaybackControls({ controls, controlStates }) {
     const preventFocusLoss = (e: React.PointerEvent) => e.preventDefault();
 

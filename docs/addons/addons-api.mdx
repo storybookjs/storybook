@@ -161,6 +161,14 @@ Toggles the visibility of the addon panel. Pass `true` to show the panel, `false
 
 <CodeSnippets path="storybook-addons-api-togglepanel.md" />
 
+### api.experimental_overrideShortcutAction(action, handler)
+
+(⚠️ **Experimental**)
+
+This method replaces what a built-in keyboard shortcut does and keeps the keys that the user chose for it. It returns a function that brings back the built-in behavior.
+
+<CodeSnippets path="storybook-addons-api-overrideshortcutaction.md" />
+
 ### api.addNotification(notification)
 
 Displays a notification in the Storybook UI. The notification object should contain `id`, `content`, and optionally `duration` and `icon`.

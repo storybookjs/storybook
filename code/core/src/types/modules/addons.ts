@@ -330,6 +330,10 @@ export type Addon_Type =
   | Addon_TestProviderType
   | Addon_OverlayType
   | Addon_PanelViewType;
+export interface Addon_PanelSummaryProps {
+  /** Shows the full panel. */
+  openPanel: () => void;
+}
 export interface Addon_BaseType {
   /**
    * The title of the addon. This can be a simple string, but it can also be a
@@ -342,6 +346,13 @@ export interface Addon_BaseType {
    * @unstable
    */
   experimental_name?: string;
+  /**
+   * A short version of the panel, for views that show several panels at once. It is mounted next to
+   * the full panel, so share state between the two in a store.
+   *
+   * @unstable
+   */
+  experimental_summary?: FC<Addon_PanelSummaryProps>;
   /**
    * The type of the addon.
    *

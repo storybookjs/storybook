@@ -56,6 +56,7 @@ const api = {
     prevComponent: ['alt', 'ArrowUp'],
     toggleNav: ['alt', 'S'],
     togglePanel: ['alt', 'A'],
+    search: ['control', 'K'],
   }),
 };
 
@@ -157,6 +158,13 @@ export const FilteredByKind: Story = {
     const options = screen.getAllByRole('option');
     await expect(options).toHaveLength(1);
     await expect(options[0]).toHaveTextContent('Docs');
+  },
+};
+
+export const ClosesWithItsShortcut: Story = {
+  play: async ({ userEvent }) => {
+    await userEvent.type(await getInput(), '{Control>}k{/Control}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   },
 };
 

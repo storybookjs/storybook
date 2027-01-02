@@ -15,7 +15,7 @@ overrides:
   '@storybook/mcp': file:../../code/lib/mcp
   '@storybook/react': file:../../code/renderers/react
   '@storybook/react-vite': file:../../code/frameworks/react-vite
-  playwright: 1.58.2
+  playwright: 1.66.1
   storybook: file:../../code/core
 
 pnpmfileChecksum: sha256-TmzYNdJ2fJ5ibpTDPSeMBF5IEsaJF12w3Icrdxf3rj8=
@@ -53,10 +53,10 @@ importers:
         version: 5.2.0(vite@7.3.8)
       '@vitest/browser-playwright':
         specifier: 4.0.6
-        version: 4.0.6(playwright@1.58.2)(vite@7.3.8)(vitest@4.0.6)
+        version: 4.0.6(playwright@1.66.1)(vite@7.3.8)(vitest@4.0.6)
       playwright:
-        specifier: 1.58.2
-        version: 1.58.2
+        specifier: 1.66.1
+        version: 1.66.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -739,13 +739,13 @@ packages:
   '@storybook/addon-a11y@file:../../code/addons/a11y':
     resolution: {directory: ../../code/addons/a11y, type: directory}
     peerDependencies:
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
 
   '@storybook/addon-docs@file:../../code/addons/docs':
     resolution: {directory: ../../code/addons/docs, type: directory}
     peerDependencies:
       '@types/react': ^18.0.0 || ^19.0.0
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
     peerDependenciesMeta:
       '@types/react':
         optional: true
@@ -753,8 +753,8 @@ packages:
   '@storybook/addon-mcp@file:../../code/addons/mcp':
     resolution: {directory: ../../code/addons/mcp, type: directory}
     peerDependencies:
-      '@storybook/addon-vitest': ^11.1.0-alpha.0
-      storybook: ^11.1.0-alpha.0
+      '@storybook/addon-vitest': ^11.2.0-alpha.1
+      storybook: ^11.2.0-alpha.1
     peerDependenciesMeta:
       '@storybook/addon-vitest':
         optional: true
@@ -762,14 +762,14 @@ packages:
   '@storybook/addon-themes@file:../../code/addons/themes':
     resolution: {directory: ../../code/addons/themes, type: directory}
     peerDependencies:
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
 
   '@storybook/addon-vitest@file:../../code/addons/vitest':
     resolution: {directory: ../../code/addons/vitest, type: directory}
     peerDependencies:
       '@vitest/browser': ^4.0.0 || ^5.0.0
       '@vitest/browser-playwright': ^4.0.0 || ^5.0.0
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
       vitest: ^4.0.0 || ^5.0.0
     peerDependenciesMeta:
       '@vitest/browser':
@@ -782,7 +782,7 @@ packages:
   '@storybook/builder-vite@file:../../code/builders/builder-vite':
     resolution: {directory: ../../code/builders/builder-vite, type: directory}
     peerDependencies:
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
       vite: ^6.3.0 || ^7.0.0 || ^8.0.0
 
   '@storybook/global@5.0.0':
@@ -801,7 +801,7 @@ packages:
       react-docgen: ^8.0.2
       react-docgen-typescript: ^2.2.2
       react-dom: ^18.0.0 || ^19.0.0
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
       typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
       vite: ^6.3.0 || ^7.0.0 || ^8.0.0
     peerDependenciesMeta:
@@ -821,7 +821,7 @@ packages:
       react-docgen: ^8.0.2
       react-docgen-typescript: ^2.2.2
       react-dom: ^18.0.0 || ^19.0.0
-      storybook: ^11.1.0-alpha.0
+      storybook: ^11.2.0-alpha.1
       typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
     peerDependenciesMeta:
       '@types/react':
@@ -914,7 +914,7 @@ packages:
   '@vitest/browser-playwright@4.0.6':
     resolution: {integrity: sha512-u6DliDabPQYXz8U4ZwnCvr9q2kJnribkenO6FK0qv5Gu/m1X884JOf0IZ71x7rLrmSsoP3YD3hVnNutAbhEX3A==}
     peerDependencies:
-      playwright: 1.58.2
+      playwright: 1.66.1
       vitest: 4.0.6
 
   '@vitest/browser@4.0.6':
@@ -1042,11 +1042,6 @@ packages:
       picomatch:
         optional: true
 
-  fsevents@2.3.2:
-    resolution: {integrity: sha512-xiqMQR4xAeHTuB9uWm+fFRcIOgKBMiOBP+eXiyT7jsgVCq1bkVygt00oASowB7EdtpOHaaPgKt812P9ab+DDKA==}
-    engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
-    os: [darwin]
-
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -1133,14 +1128,14 @@ packages:
     resolution: {integrity: sha512-1wrVzJ2STrpmONHKBy228LM1b84msXDUoAzVEl0R8Mz4Ce6EPr+IVtxm8+yvrqLYMHswREkjYFaMxnyGnaY3Ng==}
     hasBin: true
 
-  playwright-core@1.58.2:
-    resolution: {integrity: sha512-yZkEtftgwS8CsfYo7nm0KE8jsvm6i/PTgVtB8DL726wNf6H2IMsDuxCpJj59KDaxCtSnrWan2AeDqM7JBaultg==}
-    engines: {node: '>=18'}
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.58.2:
-    resolution: {integrity: sha512-vA30H8Nvkq/cPBnNw4Q8TWz1EJyqgpuinBcHET0YVJVFldr8JDNiU9LaWAE1KqSkRYazuaBhTpB5ZzShOezQ6A==}
-    engines: {node: '>=18'}
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
+    engines: {node: '>=20'}
     hasBin: true
 
   pngjs@7.0.0:
@@ -1856,7 +1851,7 @@ snapshots:
       storybook: file:../../code/core(@types/react@18.3.31)(react@18.3.1)
     optionalDependencies:
       '@vitest/browser': 4.0.6(vite@7.3.8)(vitest@4.0.6)
-      '@vitest/browser-playwright': 4.0.6(playwright@1.58.2)(vite@7.3.8)(vitest@4.0.6)
+      '@vitest/browser-playwright': 4.0.6(playwright@1.66.1)(vite@7.3.8)(vitest@4.0.6)
       vitest: 4.0.6(@vitest/browser-playwright@4.0.6)
     transitivePeerDependencies:
       - react
@@ -1986,11 +1981,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@vitest/browser-playwright@4.0.6(playwright@1.58.2)(vite@7.3.8)(vitest@4.0.6)':
+  '@vitest/browser-playwright@4.0.6(playwright@1.66.1)(vite@7.3.8)(vitest@4.0.6)':
     dependencies:
       '@vitest/browser': 4.0.6(vite@7.3.8)(vitest@4.0.6)
       '@vitest/mocker': 4.0.6(vite@7.3.8)
-      playwright: 1.58.2
+      playwright: 1.66.1
       tinyrainbow: 3.1.0
       vitest: 4.0.6(@vitest/browser-playwright@4.0.6)
     transitivePeerDependencies:
@@ -2138,9 +2133,6 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.5
 
-  fsevents@2.3.2:
-    optional: true
-
   fsevents@2.3.3:
     optional: true
 
@@ -2242,13 +2234,11 @@ snapshots:
     dependencies:
       pngjs: 7.0.0
 
-  playwright-core@1.58.2: {}
+  playwright-core@1.66.1: {}
 
-  playwright@1.58.2:
+  playwright@1.66.1:
     dependencies:
-      playwright-core: 1.58.2
-    optionalDependencies:
-      fsevents: 2.3.2
+      playwright-core: 1.66.1
 
   pngjs@7.0.0: {}
 
@@ -2445,7 +2435,7 @@ snapshots:
       vite: 7.3.8
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@vitest/browser-playwright': 4.0.6(playwright@1.58.2)(vite@7.3.8)(vitest@4.0.6)
+      '@vitest/browser-playwright': 4.0.6(playwright@1.66.1)(vite@7.3.8)(vitest@4.0.6)
     transitivePeerDependencies:
       - jiti
       - less

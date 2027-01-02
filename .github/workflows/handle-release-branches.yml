@@ -32,7 +32,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: next
           path: next
@@ -54,11 +54,12 @@ jobs:
     steps:
       - name: Checkout (with creds for later git push)
         # zizmor: ignore[artipacked]  # git push origin requires persisted credentials
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - env:
+      - name: Force-push next release branch
+        env:
           TARGET_BRANCH: ${{ needs.get-next-release-branch.outputs.branch }}
           SOURCE_BRANCH: ${{ needs.branch-checks.outputs.branch }}
         run: |
@@ -83,7 +84,8 @@ jobs:
         if: ${{ steps.is-next-release-branch.outputs.result == 'true' }}
         run: echo "relevant-base-branch=next" >> $GITHUB_OUTPUT
 
-      - if: ${{ steps.is-next-release-branch.outputs.result == 'true' }}
+      - name: Reject direct pushes to next release branch
+        if: ${{ steps.is-next-release-branch.outputs.result == 'true' }}
         run: |
           echo 'WARNING: Do not push directly to the `${{ needs.branch-checks.outputs.branch }}` branch. This branch is created and force-pushed over after pushing to the `${{ steps.relevant-base-branch.outputs.relevant-base-branch }}` branch and the changes you just pushed will be lost.'
           exit 1

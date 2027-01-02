@@ -5,18 +5,15 @@ import {
   ADDON_ID,
   PANEL_ID,
   PARAM_KEY,
-  SNIPPET_RENDERED,
   shouldSkipStoryDocsEmit,
 } from 'storybook/internal/docs-tools';
 import { argChanges } from 'storybook/internal/docs-tools/snippets';
 import { addons, getService, types, useServiceQuery, useStorybookApi } from 'storybook/manager-api';
 
-import { CodePanel } from './CodePanel.tsx';
+import { CodePanel, captureSnippets } from './CodePanel.tsx';
 
 const LiveSnippetCodePanel = (props: Omit<Parameters<typeof CodePanel>[0], 'liveSnippet'>) => {
   const service = getService('core/story-docs', { internal: true });
-  // Read through the hook, so an args change renders this again: the panel's `render` does not run
-  // again for it.
   const story = useStorybookApi().getCurrentStoryData();
   // A story of a composed Storybook has its story docs in that Storybook. A story with a
   // `parameters.docs.source.transform` shows the snippet the preview emits: only the preview can
@@ -54,6 +51,8 @@ const LiveSnippetCodePanel = (props: Omit<Parameters<typeof CodePanel>[0], 'live
 };
 
 addons.register(ADDON_ID, (api) => {
+  const channelCache = captureSnippets(api);
+
   addons.add(PANEL_ID, {
     title: 'Code',
     type: types.PANEL,
@@ -61,13 +60,14 @@ addons.register(ADDON_ID, (api) => {
     disabled: (parameters) => parameters?.docs?.codePanel === false,
     match: ({ viewMode }) => viewMode === 'story',
     render: ({ active }) => {
-      const channel = api.getChannel();
-      const currentStory = api.getCurrentStoryData();
+      // Through the hook, so that the panel also renders again when only the selected story changes.
+      const currentStory = useStorybookApi().getCurrentStoryData();
       const props = {
         currentStoryId: currentStory?.id,
+        currentRefId: currentStory?.refId,
         storyParameters: currentStory?.parameters,
         storyPrepared: currentStory?.prepared,
-        lastEvent: channel?.last(SNIPPET_RENDERED)?.[0],
+        channelCache,
         active,
       };
 

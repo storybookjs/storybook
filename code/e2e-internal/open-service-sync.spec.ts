@@ -18,6 +18,7 @@ const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
 const runsAgainstDevServer = !['build', 'static'].includes(process.env.STORYBOOK_TYPE || 'dev');
 const STORY_READY_TIMEOUT = PREVIEW_STORY_TIMEOUT;
 const STATIC_LOAD_TIMEOUT = 20_000;
+const CONCURRENT_WRITES_SERVICE_ID = 'storybook/internal/open-service-concurrent-writes-sync-demo';
 
 async function openOpenServicePanel(page: Page) {
   const tab = page.getByRole('tab', { name: /^Open Service/ });
@@ -61,9 +62,11 @@ function parseServiceFrame(message: string | Buffer): ServiceFrame | undefined {
   }
 }
 
-function readEntrySeq(message: string | Buffer): number | undefined {
+function readConcurrentWriteSeq(message: string | Buffer): number | undefined {
   const frame = parseServiceFrame(message);
-  return frame?.type === 'services:entry' ? frame.seq : undefined;
+  return frame?.type === 'services:entry' && frame.serviceId === CONCURRENT_WRITES_SERVICE_ID
+    ? frame.seq
+    : undefined;
 }
 
 type EntryHold = {
@@ -124,13 +127,8 @@ async function dropInboundEntries(page: Page, serviceId: string): Promise<EntryD
   };
 }
 
-const CONCURRENT_WRITES_SERVICE_ID = 'storybook/internal/open-service-concurrent-writes-sync-demo';
-
-// Only the manager's server socket carries `services:entry` to the hub, so holding its outbound
-// entry frames keeps each tab from seeing the other's write while both still stamp locally. Equal
-// seq after both clicks is the proof the writes were concurrent. The route must be installed
-// before `goto`, must stay idle until `arm()` so bootstrap traffic is not queued, and must hold
-// only entry frames, or the UI never loads.
+// Install the route before navigation, then arm it after bootstrap. Docgen can send its own
+// entries over the same socket while the manager holds the two concurrent writes.
 async function holdOutboundEntries(page: Page): Promise<EntryHold> {
   let holding = false;
   const held: Array<{ send: (message: string | Buffer) => void; message: string | Buffer }> = [];
@@ -138,7 +136,7 @@ async function holdOutboundEntries(page: Page): Promise<EntryHold> {
   await page.routeWebSocket(/storybook-server-channel/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((message) => {
-      if (holding && readEntrySeq(message) !== undefined) {
+      if (holding && readConcurrentWriteSeq(message) !== undefined) {
         held.push({ send: (payload) => server.send(payload), message });
         return;
       }
@@ -160,7 +158,7 @@ async function holdOutboundEntries(page: Page): Promise<EntryHold> {
     },
     seqs: () =>
       held
-        .map((item) => readEntrySeq(item.message))
+        .map((item) => readConcurrentWriteSeq(item.message))
         .filter((seq): seq is number => seq !== undefined),
   };
 }

@@ -4,10 +4,12 @@ import { run } from './run.ts';
 
 const mockAdd = vi.hoisted(() => vi.fn());
 const mockSandbox = vi.hoisted(() => vi.fn());
+const mockUpgrade = vi.hoisted(() => vi.fn());
 const mockTelemetry = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 vi.mock('../add.ts', () => ({ add: mockAdd }));
 vi.mock('../sandbox.ts', () => ({ sandbox: mockSandbox }));
+vi.mock('../upgrade.ts', () => ({ upgrade: mockUpgrade }));
 vi.mock('storybook/internal/cli', () => ({
   globalSettings: vi.fn().mockResolvedValue(undefined),
 }));
@@ -43,6 +45,11 @@ describe('run', () => {
       name: 'sandbox',
       args: ['sandbox'],
       commandFn: mockSandbox,
+    },
+    {
+      name: 'upgrade',
+      args: ['upgrade', '--yes'],
+      commandFn: mockUpgrade,
     },
   ] as const)('$name command exits 1 when its setup fails', async ({ name, args, commandFn }) => {
     commandFn.mockRejectedValueOnce(new Error(`${name} failed`));

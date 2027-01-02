@@ -212,8 +212,8 @@ export function logUpgradeResults(
   // If there are any failures, show detailed summary
   if (failedProjects.length > 0) {
     logTracker.enableLogWriting();
-    logger.step(
-      'The upgrade is complete, but some projects failed to upgrade or migrate completely. Please see the debug logs for more details.'
+    logger.error(
+      'The upgrade is incomplete: some projects failed to upgrade or migrate completely. Please see the debug logs for more details.'
     );
     // Display appropriate messages based on results
     if (successfulProjects.length > 0) {

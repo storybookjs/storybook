@@ -1,5 +1,5 @@
 import { ProjectType } from 'storybook/internal/cli';
-import { PackageManagerName, optionalEnvToBoolean } from 'storybook/internal/common';
+import { PackageManagerName, isTelemetryDisabledByEnv } from 'storybook/internal/common';
 import { logTracker, logger } from 'storybook/internal/node-logger';
 import { addToGlobalContext } from 'storybook/internal/telemetry';
 import { Feature, SupportedBuilder } from 'storybook/internal/types';
@@ -21,11 +21,7 @@ addToGlobalContext('cliVersion', version);
  */
 const createStorybookProgram = program
   .name('Initialize Storybook into your project.')
-  .option(
-    '--disable-telemetry',
-    'Disable sending telemetry data',
-    optionalEnvToBoolean(process.env.STORYBOOK_DISABLE_TELEMETRY)
-  )
+  .option('--disable-telemetry', 'Disable sending telemetry data', isTelemetryDisabledByEnv())
   .addOption(
     new Option('--features <list...>', 'Storybook features')
       .choices(Object.values(Feature))

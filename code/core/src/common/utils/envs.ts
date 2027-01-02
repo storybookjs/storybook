@@ -79,3 +79,11 @@ export const optionalEnvToBoolean = (input: string | undefined): boolean | undef
 export function isCI(): boolean | undefined {
   return optionalEnvToBoolean(process.env.CI);
 }
+
+export function isTelemetryDisabledByEnv(): boolean | undefined {
+  // Ignore falsy DO_NOT_TRACK values so they do not override core.disableTelemetry in main config.
+  if (optionalEnvToBoolean(process.env.DO_NOT_TRACK)) {
+    return true;
+  }
+  return optionalEnvToBoolean(process.env.STORYBOOK_DISABLE_TELEMETRY);
+}

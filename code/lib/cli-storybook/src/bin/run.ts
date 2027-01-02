@@ -5,7 +5,7 @@ import {
   PackageManagerName,
   effects,
   getProjectRelativePath,
-  optionalEnvToBoolean,
+  isTelemetryDisabledByEnv,
   removeAddon as remove,
   versions,
 } from 'storybook/internal/common';
@@ -55,11 +55,7 @@ const handleCommandFailure =
 const command = (name: string) =>
   program
     .command(name)
-    .option(
-      '--disable-telemetry',
-      'Disable sending telemetry data',
-      optionalEnvToBoolean(process.env.STORYBOOK_DISABLE_TELEMETRY)
-    )
+    .option('--disable-telemetry', 'Disable sending telemetry data', isTelemetryDisabledByEnv())
     .option('--debug', 'Get more logs in debug mode', false)
     .option('--enable-crash-reports', 'Enable sending crash reports to telemetry data')
     .option(

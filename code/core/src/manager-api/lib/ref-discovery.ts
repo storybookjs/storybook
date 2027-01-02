@@ -185,32 +185,33 @@ export async function fetchIndex(
     (result.kind === 'login' && modern.tryLegacyWithCookies)
       ? result
       : undefined;
+  let legacyDetails: Denial['details'];
   if (!signal.aborted && (result.kind === 'failed' || priorDenial)) {
     const legacy = await requestIndex(
       'stories',
       !!priorDenial || revalidate,
       modern.tryLegacyWithCookies ? 'include' : defaultCredentials
     );
-    if (
-      legacy.result.kind !== 'failed' &&
-      !(result.kind === 'login' && legacy.result.kind === 'denied')
-    ) {
+    if (result.kind === 'login' && legacy.result.kind === 'denied') {
+      // Show the known sign-in link immediately while the legacy response body loads.
+      legacyDetails = legacy.result.details;
+    } else if (legacy.result.kind !== 'failed') {
       result = legacy.result;
       credentials = legacy.credentials;
     }
   }
   if (result.kind === 'failed') return result;
   const optional = request<Metadata>('metadata', true, credentials);
-  const metadata =
-    result.kind === 'denied' && result.details
-      ? Promise.all([optional, result.details]).then(([links, login]) => {
-          if (links.kind === 'login' || !login) return links;
-          return {
-            ...login,
-            versions:
-              links.kind === 'loaded' ? (links.data.versions ?? login.versions) : login.versions,
-          };
-        })
-      : optional;
+  const details = result.kind === 'denied' ? result.details : legacyDetails;
+  const metadata = details
+    ? Promise.all([optional, details]).then(([links, login]) => {
+        if (links.kind === 'login' || !login) return links;
+        return {
+          ...login,
+          versions:
+            links.kind === 'loaded' ? (links.data.versions ?? login.versions) : login.versions,
+        };
+      })
+    : optional;
   return { ...result, metadata, priorDenial };
 }

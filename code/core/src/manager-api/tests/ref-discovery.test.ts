@@ -217,6 +217,37 @@ describe('index discovery', () => {
     }
   );
 
+  it.each([401, 403])(
+    'revokes access immediately and refines the anonymous sign-in link from a legacy %i',
+    async (status) => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex });
+      const loginUrl = source.url + '/login';
+      const versions = { other: source.url + '/other' };
+      let finish!: (body: object) => void;
+      const body = new Promise<object>((resolve) => {
+        finish = resolve;
+      });
+      setupResponses({
+        indexPublic: { response: () => ({ loginUrl }) },
+        indexPrivate: { status: 404 },
+        storiesPrivate: { ok: false, status, response: () => body },
+        metadata: { status: 404 },
+      });
+      const check = api.checkRef({ ...source, type: 'server-checked' });
+      await vi.waitFor(() => expect(api.getRefs().fake.indexAccessDenied).toBe(true));
+      expect(api.getRefs().fake).toMatchObject({ loginUrl, index: undefined });
+      finish({ loginUrl: '/signin', versions });
+      await check;
+      expect(api.getRefs().fake).toMatchObject({
+        loginUrl: '/signin',
+        versions,
+        indexAccessDenied: true,
+        index: undefined,
+      });
+    }
+  );
+
   it('keeps an anonymous login link and public metadata after a credentialed 401', async () => {
     const api = setup();
     const loginUrl = source.url + '/login';

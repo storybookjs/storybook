@@ -6,6 +6,7 @@ import * as chai from 'chai';
 
 import { expect as rawExpect } from './expect.ts';
 
+export { finishAnimations } from './finish-animations.ts';
 export * from './spy.ts';
 export type { Assertion, Expect } from './expect.ts';
 

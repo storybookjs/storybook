@@ -113,6 +113,18 @@ There are many methods available on `userEvent`, which are detailed in the [`use
 
 </Callout>
 
+### Finishing animations before an assertion
+
+If an interaction starts a transition or animation, you can call `finishAnimations` from `storybook/test` in your `play` function before checking the final styles.
+
+```ts
+const dialog = await canvas.findByRole('dialog');
+finishAnimations(dialog);
+await expect(dialog).toHaveStyle({ opacity: '1' });
+```
+
+Pass an element to include it and its descendants, or call `finishAnimations()` to cover the whole document, including portals. The helper finishes currently running, finite time-based animations. It skips paused, infinite, and scroll-driven animations and doesn't wait for new animations to start.
+
 ### Asserting with `expect`
 
 Finally, after querying for elements and simulating behavior, you can make assertions on the result which are validated when running the test. For this we use the `expect` utility, which is available via the `storybook/test` module:

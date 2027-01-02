@@ -6,12 +6,12 @@ export default defineMain({
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -24,12 +24,12 @@ export default defineMain({
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -41,12 +41,12 @@ export default defineMain({
   framework: '@storybook/vue3-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -58,12 +58,12 @@ export default defineMain({
   framework: '@storybook/vue3-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -75,12 +75,12 @@ export default defineMain({
   framework: '@storybook/angular',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -92,12 +92,12 @@ export default defineMain({
   framework: '@storybook/web-components-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -109,12 +109,12 @@ export default defineMain({
   framework: '@storybook/web-components-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 });
 ```
@@ -128,12 +128,12 @@ const config: StorybookConfig = {
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 };
 
@@ -147,12 +147,12 @@ export default {
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   /*
-   * 👇 The `config` argument contains all the other existing environment variables.
-   * Either configured in an `.env` file or configured on the command line.
+   * 👇 The `config` argument contains the variables prefixed with `STORYBOOK_`
+   * from the command line or `.env` files, plus the ones Storybook sets, such as `NODE_ENV`.
    */
   env: (config) => ({
     ...config,
-    EXAMPLE_VAR: 'An environment variable configured in Storybook',
+    STORYBOOK_EXAMPLE_VAR: 'An environment variable configured in Storybook',
   }),
 };
 ```

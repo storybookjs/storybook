@@ -67,17 +67,20 @@ You can also use specific files for specific modes. Add a `.env.development` or 
 
 </Callout>
 
-You can also pass these environment variables when you are [building your Storybook](../sharing/publish-storybook.mdx) with `build-storybook`.
+You can also pass these environment variables when you are [building your Storybook](../sharing/publish-storybook.mdx) with `storybook build`.
 
 Then they'll be hardcoded to the static version of your Storybook.
 
 ## Using Storybook configuration
 
-Additionally, you can extend your Storybook configuration file (i.e., [`.storybook/main.js|mjs|ts`](../configure/index.mdx#configure-story-rendering)) and provide a configuration field that you can use to define specific variables (e.g., API URLs). For example:
+Additionally, you can extend your Storybook configuration file (i.e., [`.storybook/main.js|mjs|ts`](../configure/index.mdx#configure-story-rendering)) and provide a configuration field that you can use to define specific variables (e.g., API URLs). The `env` function receives the variables Storybook already provides: the ones prefixed with `STORYBOOK_` from your command line or `.env` files, plus a few that Storybook sets itself, such as `NODE_ENV`. Return them together with your own variables. For example:
 
 <CodeSnippets path="main-config-env.md" />
 
-When Storybook loads, it will enable you to access them in your stories similar as you would do if you were working with an `env` file:
+When Storybook loads, you can access them in your stories the same way as the variables from an `.env` file:
+
+- With the Vite builder, read them from `import.meta.env` (e.g., `import.meta.env.STORYBOOK_EXAMPLE_VAR`). Vite only exposes variables whose names start with `STORYBOOK_` or with a prefix in Vite's [`envPrefix`](https://vite.dev/config/shared-options.html#envprefix) option (`VITE_` by default), and drops the others. These variables are not available on `process.env`, so prefix the names of the variables you add and use `import.meta.env` to read them.
+- With the Webpack builder, read them from `process.env` (e.g., `process.env.STORYBOOK_EXAMPLE_VAR`). Webpack exposes every variable that the `env` function returns.
 
 <CodeSnippets path="my-component-env-var-config.md" />
 

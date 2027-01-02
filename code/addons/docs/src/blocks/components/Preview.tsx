@@ -8,14 +8,13 @@ import { Bar, Button, ToggleButton, Zoom } from 'storybook/internal/components';
 import { CopyIcon, MarkupIcon } from '@storybook/icons';
 
 import { useId } from 'react-aria/useId';
-import { darken } from 'polished';
 import { styled } from 'storybook/theming/emotion';
 
 import type { SourceProps } from '.';
 import { Source } from '.';
 import { DocsContext } from '../blocks/DocsContext';
 import { getStoryId } from '../blocks/Story';
-import { getBlockBackgroundStyle } from './BlockBackgroundStyles';
+import { getBlockBackgroundStyle, getSourceBackground } from './BlockBackgroundStyles';
 import { SnippetWarning } from './SnippetWarning';
 import { StorySkeleton } from './Story';
 import { TRAILING_INSET, Toolbar } from './Toolbar';
@@ -105,12 +104,10 @@ const StyledSource = styled(Source)(({ theme }) => ({
   borderBottomRightRadius: theme.appBorderRadius,
   border: 'none',
 
-  background:
-    theme.base === 'light' ? 'rgba(0, 0, 0, 0.85)' : darken(0.05, theme.background.content),
+  background: getSourceBackground(theme),
   color: theme.color.lightest,
   button: {
-    background:
-      theme.base === 'light' ? 'rgba(0, 0, 0, 0.85)' : darken(0.05, theme.background.content),
+    background: getSourceBackground(theme),
   },
 }));
 

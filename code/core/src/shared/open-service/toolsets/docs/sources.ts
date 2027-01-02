@@ -60,9 +60,7 @@ export function formatRequiresOwnMcpNotice(
     parts.push('');
   }
 
-  parts.push(
-    'This composed Storybook is private and cannot be read through the local Storybook MCP proxy.'
-  );
+  parts.push('This composed Storybook is private and cannot be read from this Storybook.');
   parts.push('');
   parts.push("Use this source's own MCP endpoint instead:");
   parts.push(endpoint);

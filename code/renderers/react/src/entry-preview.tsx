@@ -50,6 +50,9 @@ export const parameters = {
 };
 
 export const beforeAll = async () => {
+  // The first render needs this chunk, so load it together with the story file, not after it.
+  void import('./react-dom-client.tsx').catch(() => {});
+
   try {
     // copied from
     // https://github.com/testing-library/react-testing-library/blob/3dcd8a9649e25054c0e650d95fca2317b7008576/src/pure.js

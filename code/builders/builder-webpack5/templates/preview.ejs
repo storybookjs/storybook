@@ -44,8 +44,17 @@
       }
     </style>
   
-    <% if (typeof headHtmlSnippet !== 'undefined') { %> <%= headHtmlSnippet %> <% } %> <%
-    htmlWebpackPlugin.files.css.forEach(file => { %>
+    <% if (typeof headHtmlSnippet !== 'undefined') { %> <%= headHtmlSnippet %> <% } %>
+
+    <% /* The story index of a static build never changes, so request it while the preview bundle
+    loads. In development it can change before the preview listens for changes. */ %>
+    <% if (typeof globals !== 'undefined' && globals.CONFIG_TYPE === 'PRODUCTION') { %>
+    <script>
+      window.__STORYBOOK_STORY_INDEX_RESPONSE__ = fetch('./index.json').catch(function () {});
+    </script>
+    <% } %>
+
+    <% htmlWebpackPlugin.files.css.forEach(file => { %>
     <link href="<%= file %>" rel="stylesheet" />
     <% }); %>
 

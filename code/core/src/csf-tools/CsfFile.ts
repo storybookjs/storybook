@@ -1409,14 +1409,7 @@ export class CsfFile {
             name: test.name,
             parent: story.id,
             parentName: story.name,
-            tags: [
-              ...storyInput.tags,
-              // this tag comes before test tags so users can invert if they like
-              `!${Tag.AUTODOCS}`,
-              ...test.tags,
-              // this tag comes after test tags so users can't change it
-              Tag.TEST_FN,
-            ],
+            tags: getTestTags(storyInput.tags, test.tags),
             __id: test.id,
           });
         });
@@ -1426,6 +1419,13 @@ export class CsfFile {
     return index;
   }
 }
+
+export const getTestTags = (storyTags: string[], testTags: string[]) => [
+  ...storyTags,
+  `!${Tag.AUTODOCS}`, // before test tags so users can invert it
+  ...testTags,
+  Tag.TEST_FN, // after test tags so users can't change it
+];
 
 // Children in source order; type annotations are skipped since CSF never reads them.
 export const loadCsf = (code: string, options: CsfOptions) => new CsfFile(code, options);

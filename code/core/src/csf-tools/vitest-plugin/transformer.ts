@@ -2,15 +2,16 @@
 import { getStoryTitle } from '../../common/utils/get-story-id.ts';
 import { combineTags } from 'storybook/internal/csf/csf-utils';
 import { logger } from 'storybook/internal/node-logger';
-import type { StoriesEntry, Tag } from 'storybook/internal/types';
+import type { StoriesEntry } from 'storybook/internal/types';
 
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { dedent } from 'ts-dedent';
 
-import { type CsfSourceMap, type StoryTest, loadCsf } from '../CsfFile.ts';
+import { type CsfSourceMap, type StoryTest, loadCsf, getTestTags } from '../CsfFile.ts';
 import { type Node, locationOf, staticKey } from '../estree/ast.ts';
 import { type SourceEditor, appendMembers, prependStatement } from '../estree/editor.ts';
 import { generateUid } from '../estree/scope.ts';
+import { Tag } from '../../shared/constants/tags.ts';
 
 type TagsFilter = {
   include: string[];
@@ -18,11 +19,11 @@ type TagsFilter = {
   skip: string[];
 };
 
-const isValidTest = (storyTags: string[], tagsFilter: TagsFilter) => {
-  if (tagsFilter.include.length && !tagsFilter.include.some((tag) => storyTags?.includes(tag))) {
+const isValidTest = (tags: string[], tagsFilter: TagsFilter) => {
+  if (tagsFilter.include.length && !tagsFilter.include.some((tag) => tags?.includes(tag))) {
     return false;
   }
-  if (tagsFilter.exclude.some((tag) => storyTags?.includes(tag))) {
+  if (tagsFilter.exclude.some((tag) => tags?.includes(tag))) {
     return false;
   }
   // Skipped tests are intentionally included here
@@ -163,18 +164,29 @@ export async function vitestTransform({
     }
   }
 
-  // Filter out stories based on the passed tags filter
-  const validStories: (typeof parsed)['_storyStatements'] = {};
-  Object.keys(parsed._stories).forEach((key) => {
-    const finalTags = combineTags(
-      'test',
-      'dev',
+  const getStoryTags = (key: string) => {
+    return combineTags(
+      Tag.TEST,
+      Tag.DEV,
       ...previewLevelTags,
       ...(parsed.meta?.tags || []),
       ...(parsed._stories[key].tags || [])
     );
+  };
 
-    if (isValidTest(finalTags, tagsFilter)) {
+  // We keep a story if it or one of its .test() calls matches the tags filter
+  const validStories: (typeof parsed)['_storyStatements'] = {};
+  Object.keys(parsed._stories).forEach((key) => {
+    const storyTags = getStoryTags(key);
+
+    const isStoryValid = isValidTest(storyTags, tagsFilter);
+    const tests: StoryTest[] = parsed.getStoryTests(key);
+
+    const isAtLeastOneTestValid = tests.some((test) => {
+      const combinedTags = combineTags(...getTestTags(storyTags, test.tags));
+      return isValidTest(combinedTags, tagsFilter);
+    });
+    if (isStoryValid || isAtLeastOneTestValid) {
       validStories[key] = parsed._storyStatements[key];
     }
   });
@@ -244,15 +256,22 @@ export async function vitestTransform({
 
     if (tests?.length > 0) {
       tail.push(`  ${vitestDescribeId}(${q(`${testTitle}${DOUBLE_SPACES}`)}, () => {`, node);
-      tail.push(
-        `    ${vitestTestId}("base story", ${testStoryCall(localName, exportName, storyId)});`,
-        node
-      );
-      for (const { name: testName, node: testNode, id: testId } of tests) {
+
+      const storyTags = getStoryTags(exportName);
+      if (isValidTest(storyTags, tagsFilter)) {
         tail.push(
-          `    ${vitestTestId}(${q(testName)}, ${testStoryCall(localName, exportName, testId, testName)});`,
-          testNode
+          `    ${vitestTestId}("base story", ${testStoryCall(localName, exportName, storyId)});`,
+          node
         );
+      }
+      for (const { name: testName, node: testNode, id: testId, tags: testTags } of tests) {
+        const combinedTags = combineTags(...getTestTags(storyTags, testTags));
+        if (isValidTest(combinedTags, tagsFilter)) {
+          tail.push(
+            `    ${vitestTestId}(${q(testName)}, ${testStoryCall(localName, exportName, testId, testName)});`,
+            testNode
+          );
+        }
       }
       tail.push('  });');
       continue;

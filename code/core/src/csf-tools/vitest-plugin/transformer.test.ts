@@ -1049,6 +1049,137 @@ describe('transformer', () => {
           }
         `);
       });
+
+      it('should include both .test() when the user includes test-fn', async () => {
+        const code = `
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          export const Primary = meta.story({});
+          Primary.test("clicks the button", async () => {});
+          Primary.test("slow check", { tags: ['slow'] }, async () => {});
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: [Tag.TEST_FN], exclude: [], skip: [] },
+        });
+
+        expect(result.code).toMatchInlineSnapshot(`
+          import { test as _test, expect as _expect, describe as _describe } from "vitest";
+          import { testStory as _testStory, convertToFilePath } from "@storybook/addon-vitest/internal/test-utils";
+          import { config } from '#.storybook/preview';
+                    const meta = config.meta({ title: "automatic/calculated/title" });
+                    export const Primary = meta.story({});
+                    Primary.test("clicks the button", async () => {});
+                    Primary.test("slow check", { tags: ['slow'] }, async () => {});
+                  
+          const _isRunningFromThisFile = convertToFilePath(import.meta.url).includes(globalThis.__vitest_worker__.filepath ?? _expect.getState().testPath);
+          if (_isRunningFromThisFile) {
+            _describe("Primary  ", () => {
+              _test("clicks the button", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary:clicks-the-button", testName: "clicks the button" }));
+              _test("slow check", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary:slow-check", testName: "slow check" }));
+            });
+          }
+        `);
+      });
+
+      it('should only include the base story when the user excludes test-fn', async () => {
+        const code = `
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          export const Primary = meta.story({});
+          Primary.test("clicks the button", async () => {});
+          Primary.test("slow check", { tags: ['slow'] }, async () => {});
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: [Tag.TEST], exclude: [Tag.TEST_FN], skip: [] },
+        });
+
+        expect(result.code).toMatchInlineSnapshot(`
+          import { test as _test, expect as _expect, describe as _describe } from "vitest";
+          import { testStory as _testStory, convertToFilePath } from "@storybook/addon-vitest/internal/test-utils";
+          import { config } from '#.storybook/preview';
+                    const meta = config.meta({ title: "automatic/calculated/title" });
+                    export const Primary = meta.story({});
+                    Primary.test("clicks the button", async () => {});
+                    Primary.test("slow check", { tags: ['slow'] }, async () => {});
+                  
+          const _isRunningFromThisFile = convertToFilePath(import.meta.url).includes(globalThis.__vitest_worker__.filepath ?? _expect.getState().testPath);
+          if (_isRunningFromThisFile) {
+            _describe("Primary  ", () => {
+              _test("base story", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary" }));
+            });
+          }
+        `);
+      });
+
+      it('should exclude a .test() with a tag excluded by the user', async () => {
+        const code = `
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          export const Primary = meta.story({});
+          Primary.test("clicks the button", async () => {});
+          Primary.test("slow check", { tags: ['slow'] }, async () => {});
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: [Tag.TEST], exclude: ['slow'], skip: [] },
+        });
+
+        expect(result.code).toMatchInlineSnapshot(`
+          import { test as _test, expect as _expect, describe as _describe } from "vitest";
+          import { testStory as _testStory, convertToFilePath } from "@storybook/addon-vitest/internal/test-utils";
+          import { config } from '#.storybook/preview';
+                    const meta = config.meta({ title: "automatic/calculated/title" });
+                    export const Primary = meta.story({});
+                    Primary.test("clicks the button", async () => {});
+                    Primary.test("slow check", { tags: ['slow'] }, async () => {});
+                  
+          const _isRunningFromThisFile = convertToFilePath(import.meta.url).includes(globalThis.__vitest_worker__.filepath ?? _expect.getState().testPath);
+          if (_isRunningFromThisFile) {
+            _describe("Primary  ", () => {
+              _test("base story", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary" }));
+              _test("clicks the button", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary:clicks-the-button", testName: "clicks the button" }));
+            });
+          }
+        `);
+      });
+
+      it('should exclude a .test() with an excluding test tag', async () => {
+        const code = `
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          export const Primary = meta.story({});
+          Primary.test("clicks the button", async () => {});
+          Primary.test("not running", { tags: ['!test'] }, async () => {});
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: [Tag.TEST], exclude: [], skip: [] },
+        });
+
+        expect(result.code).toMatchInlineSnapshot(`
+          import { test as _test, expect as _expect, describe as _describe } from "vitest";
+          import { testStory as _testStory, convertToFilePath } from "@storybook/addon-vitest/internal/test-utils";
+          import { config } from '#.storybook/preview';
+                    const meta = config.meta({ title: "automatic/calculated/title" });
+                    export const Primary = meta.story({});
+                    Primary.test("clicks the button", async () => {});
+                    Primary.test("not running", { tags: ['!test'] }, async () => {});
+                  
+          const _isRunningFromThisFile = convertToFilePath(import.meta.url).includes(globalThis.__vitest_worker__.filepath ?? _expect.getState().testPath);
+          if (_isRunningFromThisFile) {
+            _describe("Primary  ", () => {
+              _test("base story", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary" }));
+              _test("clicks the button", _testStory({ exportName: "Primary", story: Primary, meta: meta, skipTags: [], storyId: "automatic-calculated-title--primary:clicks-the-button", testName: "clicks the button" }));
+            });
+          }
+        `);
+      });
     });
 
     describe('source map calculation', () => {

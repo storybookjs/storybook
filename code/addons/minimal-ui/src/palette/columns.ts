@@ -226,7 +226,10 @@ export const selectRow = ({ path }: Position, depth: number, { key }: Row): Posi
 
 export type Direction = 'up' | 'down' | 'left' | 'right' | 'start' | 'end';
 
-/** Where a key leads. It is the same position when there is nothing in that direction. */
+/**
+ * Where a key leads. 'start' goes to the top of the column, and from there to the top of the first
+ * one. It is the same position when there is nothing in that direction.
+ */
 export const move = (
   columns: ShownColumn[],
   position: Position,
@@ -242,6 +245,9 @@ export const move = (
     return row ? selectRow(position, depth + 1, row) : position;
   }
   const { rows, current } = columns[depth];
+  if (direction === 'start' && current <= 0 && columns[0].rows[0]) {
+    return selectRow(position, 0, columns[0].rows[0]);
+  }
   const target = { up: current - 1, down: current + 1, start: 0, end: rows.length - 1 }[direction];
   return rows[target] ? selectRow(position, depth, rows[target]) : position;
 };

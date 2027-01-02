@@ -170,7 +170,7 @@ export const DeepFolders: Story = {
 
 export const RecentlyOpened: Story = {
   play: async ({ userEvent }) => {
-    await userEvent.type(await getInput(), '{ArrowLeft}{ArrowLeft}{Home}');
+    await userEvent.type(await getInput(), '{Home}{Home}');
     await expect(await getActiveOption()).toHaveTextContent('Recently opened');
     await userEvent.keyboard('{ArrowRight}');
     await expect(getColumn('Recently opened').getAllByRole('option')).toHaveLength(2);
@@ -201,7 +201,7 @@ export const ShowsWhereResultIs: Story = {
   play: async ({ userEvent }) => {
     await userEvent.type(await getInput(), 'week');
     await expect(screen.getByRole('listbox', { name: 'Results' })).toBeInTheDocument();
-    await userEvent.clear(await getInput());
+    await userEvent.keyboard('{Backspace>4/}');
     await expect(await getActiveOption()).toHaveTextContent('Week');
     await expect(getColumn('Stories in Calendar').getAllByRole('option')).toHaveLength(2);
   },

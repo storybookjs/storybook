@@ -188,6 +188,7 @@ const PaletteContent = ({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const foundKeyRef = useRef<string>(undefined);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind>();
   const [limit, setLimit] = useState(MAX_RESULTS);
@@ -230,9 +231,15 @@ const PaletteContent = ({
   }, [active, id]);
 
   const changeSearch = (nextQuery: string, nextKind: Kind | undefined) => {
+    // Erasing a query letter by letter finds other things on the way, which the user didn't look for.
+    const isErasing = nextQuery !== query && query.startsWith(nextQuery);
+    foundKeyRef.current = (isErasing && foundKeyRef.current) || active?.key;
     // The columns open at what was found, to show what is around it.
-    if (active && nextQuery.trim() === '' && !nextKind) {
-      setPosition(browser.getPosition(active.key));
+    if (foundKeyRef.current && nextQuery.trim() === '' && !nextKind) {
+      setPosition(browser.getPosition(foundKeyRef.current));
+    }
+    if (!isErasing) {
+      foundKeyRef.current = undefined;
     }
     setQuery(nextQuery);
     setKind(nextKind);
@@ -274,6 +281,7 @@ const PaletteContent = ({
 
   const moveTo = (index: number) => {
     const last = options.length - 1;
+    foundKeyRef.current = undefined;
     setActiveKey(options[index < 0 ? last : index > last ? 0 : index]?.key);
   };
 

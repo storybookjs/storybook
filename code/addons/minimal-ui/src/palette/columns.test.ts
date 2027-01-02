@@ -154,4 +154,9 @@ describe('move', () => {
     expect(moveAll(start, 'down', 'down', 'down', 'right').path.at(-1)).toBe('menu--open:closes');
     expect(moveAll(start, 'start', 'up').path.at(-1)).toBe('menu--docs');
   });
+
+  it('goes to the top of the column, then to the top of the first one', () => {
+    expect(moveAll(start, 'start')).toEqual({ path: ['app', 'menu', 'menu--docs'], depth: 2 });
+    expect(moveAll(start, 'start', 'start').depth).toBe(0);
+  });
 });

@@ -3,20 +3,11 @@ import React, { useMemo } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 
 import { Palette } from './Palette.tsx';
+import { createBrowser } from './columns.ts';
 import { getCommands } from './commands.ts';
 import { readRecent, useRecordRecent } from './recent.ts';
 import { type Item, getCommandItems, getEntryItems, getEntryKey } from './search.ts';
 import { setPaletteOpen, usePaletteOpen } from './store.ts';
-
-/** The commands listed before the user types. The others show up in the results. */
-const SUGGESTED_COMMANDS = [
-  'next-story',
-  'previous-story',
-  'next-component',
-  'previous-component',
-  'sidebar',
-  'panel',
-];
 
 export const PaletteOverlay = () => {
   const isOpen = usePaletteOpen();
@@ -33,11 +24,14 @@ const OpenPalette = ({ currentKey }: { currentKey: string }) => {
   const { index, refs } = state;
 
   const entries = useMemo(() => getEntryItems(index, refs), [index, refs]);
-  const commands = getCommandItems(getCommands(api, state));
-  const recent = readRecent()
-    .filter((key) => key !== currentKey)
-    .flatMap((key) => entries.find((entry) => entry.key === key) ?? [])
-    .slice(0, 4);
+  const commands = useMemo(() => getCommandItems(getCommands(api, state)), [api, state]);
+  const items = useMemo(() => [...entries, ...commands], [entries, commands]);
+  const browser = useMemo(() => {
+    const recent = readRecent()
+      .filter((key) => key !== currentKey)
+      .flatMap((key) => entries.find((entry) => entry.key === key) ?? []);
+    return createBrowser({ index, refs, entries, recent, commands });
+  }, [commands, currentKey, entries, index, refs]);
 
   const onSelect = (item: Item) => {
     setPaletteOpen(false);
@@ -52,9 +46,9 @@ const OpenPalette = ({ currentKey }: { currentKey: string }) => {
     <Palette
       open
       onOpenChange={setPaletteOpen}
-      items={[...entries, ...commands]}
-      recent={recent}
-      suggestions={commands.filter(({ command }) => SUGGESTED_COMMANDS.includes(command.id))}
+      items={items}
+      browser={browser}
+      currentKey={currentKey}
       onSelect={onSelect}
       shortcut={api.getShortcutKeys().search}
     />

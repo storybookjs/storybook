@@ -2,32 +2,28 @@ import React, { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState 
 
 import { Button, Modal, ToggleButton } from 'storybook/internal/components';
 
-import {
-  BookmarkHollowIcon,
-  CommandIcon,
-  ComponentIcon,
-  DocumentIcon,
-  SearchIcon,
-} from '@storybook/icons';
+import { SearchIcon } from '@storybook/icons';
 
-import {
-  type API_KeyCollection,
-  eventMatchesShortcut,
-  shortcutToHumanString,
-} from 'storybook/manager-api';
+import { type API_KeyCollection, eventMatchesShortcut } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
+import { Columns, NARROW_QUERY, getRowId } from './Columns.tsx';
+import { KindIcon } from './KindIcon.tsx';
 import { PreviewPane } from './PreviewPane.tsx';
-import {
-  type EntryItem,
-  type Item,
-  KINDS,
-  type Kind,
-  createSearch,
-  getTextParts,
-} from './search.ts';
+import { Key, ShortcutKeys } from './ShortcutKeys.tsx';
+import { type Browser, type Direction, type Row, move, selectRow } from './columns.ts';
+import { type Item, KINDS, type Kind, createSearch, getTextParts } from './search.ts';
 
 const MAX_RESULTS = 50;
+
+const BROWSE_KEYS: Record<string, Direction | undefined> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  Home: 'start',
+  End: 'end',
+};
 
 const KIND_LABELS: Record<Kind, string> = {
   component: 'Component',
@@ -36,31 +32,12 @@ const KIND_LABELS: Record<Kind, string> = {
   command: 'Command',
 };
 
-const KIND_ICONS = {
-  component: ComponentIcon,
-  story: BookmarkHollowIcon,
-  docs: DocumentIcon,
-  command: CommandIcon,
-};
-
-const KindIcon = styled(({ kind, ...props }: { kind: Kind; className?: string }) => {
-  const Icon = KIND_ICONS[kind];
-  return <Icon aria-hidden {...props} />;
-})(({ theme, kind }) => ({
-  flex: 'none',
-  color: {
-    component: theme.color.secondary,
-    story: theme.color.seafoam,
-    docs: theme.color.gold,
-    command: theme.base === 'dark' ? '#B88DE0' : theme.color.purple,
-  }[kind],
-}));
-
 const SearchRow = styled.label(({ theme }) => ({
   display: 'flex',
   alignItems: 'center',
   gap: 10,
   padding: '0 16px',
+  flex: 'none',
   height: 48,
   borderBottom: `1px solid ${theme.appBorderColor}`,
   color: theme.textMutedColor,
@@ -82,16 +59,33 @@ const Input = styled.input(({ theme }) => ({
 
 const Filters = styled.div(({ theme }) => ({
   display: 'flex',
+  flex: 'none',
   flexWrap: 'wrap',
   gap: 6,
   padding: '10px 16px',
   borderBottom: `1px solid ${theme.appBorderColor}`,
 }));
 
+const Layout = styled.div({ display: 'flex', flexDirection: 'column', maxHeight: '85vh' });
+
 const Body = styled.div({
   display: 'flex',
-  height: 'min(420px, calc(85vh - 48px))',
+  flex: '0 1 432px',
+  minHeight: 144,
 });
+
+const Hints = styled.div(({ theme }) => ({
+  display: 'flex',
+  flex: 'none',
+  gap: 20,
+  padding: '10px 16px',
+  borderTop: `1px solid ${theme.appBorderColor}`,
+  fontSize: theme.typography.size.s1,
+  color: theme.textMutedColor,
+  [`@media ${NARROW_QUERY}, (max-height: 479px)`]: { display: 'none' },
+}));
+
+const Hint = styled.span({ display: 'flex', alignItems: 'center', gap: 4 });
 
 const List = styled.div({
   flex: '1 1 60%',
@@ -109,13 +103,6 @@ const Side = styled.div(({ theme }) => ({
   '@media (max-width: 599px)': { display: 'none' },
 }));
 
-const GroupTitle = styled.div(({ theme }) => ({
-  padding: '10px 16px 6px',
-  fontSize: theme.typography.size.s2 - 1,
-  fontWeight: theme.typography.weight.bold,
-  color: theme.textMutedColor,
-}));
-
 const Option = styled.div(({ theme }) => ({
   display: 'flex',
   alignItems: 'center',
@@ -125,26 +112,6 @@ const Option = styled.div(({ theme }) => ({
   cursor: 'pointer',
   fontSize: theme.typography.size.s2,
   '&[aria-selected="true"]': { background: theme.background.hoverable },
-}));
-
-const Tiles = styled.div({
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
-  gap: 10,
-  padding: '0 16px 4px',
-});
-
-const Tile = styled.div(({ theme }) => ({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  minWidth: 0,
-  padding: 10,
-  cursor: 'pointer',
-  borderRadius: theme.appBorderRadius,
-  boxShadow: `inset 0 0 0 1px ${theme.appBorderColor}`,
-  fontSize: theme.typography.size.s2,
-  '&[aria-selected="true"]': { boxShadow: `inset 0 0 0 2px ${theme.color.secondary}` },
 }));
 
 const Labels = styled.div({
@@ -168,18 +135,6 @@ const Match = styled.mark(({ theme }) => ({
   color: theme.base === 'light' ? theme.color.secondary : theme.barSelectedColor,
 }));
 
-const Keys = styled.span({ display: 'flex', gap: 4 });
-
-const Key = styled.kbd(({ theme }) => ({
-  padding: '0 6px',
-  borderRadius: 3,
-  fontFamily: theme.typography.fonts.base,
-  fontSize: theme.typography.size.s1,
-  lineHeight: '18px',
-  background: theme.base === 'light' ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.1)',
-  color: theme.color.defaultText,
-}));
-
 const Message = styled.p(({ theme }) => ({
   margin: 0,
   padding: '48px 20px',
@@ -201,10 +156,10 @@ export interface PaletteProps {
   onOpenChange: (isOpen: boolean) => void;
   /** Every item that can be found. */
   items: Item[];
-  /** The entries opened last, the newest first. */
-  recent: EntryItem[];
-  /** The items listed before the user types. */
-  suggestions: Item[];
+  /** The columns shown before the user types. */
+  browser: Browser;
+  /** The key of the entry that is open. The columns start there. */
+  currentKey?: string;
   onSelect: (item: Item) => void;
   /** The keys that opened the palette. They close it too. */
   shortcut?: API_KeyCollection;
@@ -215,7 +170,7 @@ export const Palette = ({ open, onOpenChange, ...props }: PaletteProps) => (
     open={open}
     onOpenChange={onOpenChange}
     ariaLabel="Command palette"
-    width={720}
+    width={1040}
     transitionDuration={120}
   >
     <PaletteContent {...props} onClose={() => onOpenChange(false)} />
@@ -224,39 +179,48 @@ export const Palette = ({ open, onOpenChange, ...props }: PaletteProps) => (
 
 const PaletteContent = ({
   items,
-  recent,
-  suggestions,
+  browser,
+  currentKey,
   onSelect,
   onClose,
   shortcut,
 }: Omit<PaletteProps, 'open' | 'onOpenChange'> & { onClose: () => void }) => {
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind>();
   const [limit, setLimit] = useState(MAX_RESULTS);
   const [activeKey, setActiveKey] = useState<string>();
 
+  const [stored, setPosition] = useState(() => browser.getPosition(currentKey));
+  const [spokenColumn, setSpokenColumn] = useState('');
+
   const search = useMemo(() => createSearch(items), [items]);
   const isSearching = query.trim() !== '' || kind !== undefined;
   const found = useMemo(() => {
     if (!isSearching) {
-      return suggestions;
+      return [];
     }
     const matching = query.trim() ? search(query) : items;
     return kind ? matching.filter((item) => item.kind === kind) : matching;
-  }, [isSearching, items, kind, query, search, suggestions]);
+  }, [isSearching, items, kind, query, search]);
 
-  const tiles = isSearching ? [] : recent;
-  const rows = found.slice(0, limit);
-  const options: Item[] = [...tiles, ...rows];
+  const options = found.slice(0, limit);
   const activeIndex = Math.max(
     options.findIndex(({ key }) => key === activeKey),
     0
   );
   const active = options[activeIndex];
-  const hiddenCount = found.length - rows.length;
+
+  const columns = useMemo(() => browser.getColumns(stored), [browser, stored]);
+  const position = { ...stored, depth: Math.min(stored.depth, columns.length - 1) };
+  const column = columns[position.depth];
+  const row: Row | undefined = column.rows[column.current];
+
+  const hiddenCount = found.length - options.length;
   const listId = `${id}-list`;
+  const columnsId = `${id}-columns`;
   const getOptionId = (item: Item) => `${id}-${item.key}`;
 
   useEffect(() => {
@@ -265,10 +229,47 @@ const PaletteContent = ({
     }
   }, [active, id]);
 
-  const startOver = () => {
+  const changeSearch = (nextQuery: string, nextKind: Kind | undefined) => {
+    // The columns open at what was found, to show what is around it.
+    if (active && nextQuery.trim() === '' && !nextKind) {
+      setPosition(browser.getPosition(active.key));
+    }
+    setQuery(nextQuery);
+    setKind(nextKind);
     setActiveKey(undefined);
     setLimit(MAX_RESULTS);
+    setSpokenColumn('');
     listRef.current?.scrollTo({ top: 0 });
+  };
+
+  const goTo = (next: typeof position) => {
+    setPosition(next);
+    if (next.depth !== position.depth) {
+      const { label, rows } = browser.getColumns(next)[next.depth];
+      setSpokenColumn(`${label}, ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`);
+    }
+  };
+
+  const go = (direction: Direction) => goTo(move(columns, position, direction));
+
+  const openRow = (opened: Row | undefined) => {
+    if (opened?.item) {
+      onSelect(opened.item);
+    } else {
+      go('right');
+    }
+  };
+
+  const pressRow = (pressed: Row, depth: number) => {
+    if (pressed.item && pressed.kind !== 'component') {
+      onSelect(pressed.item);
+      return;
+    }
+    const next = selectRow(position, depth, pressed);
+    // A narrow window shows one column, so the next one takes its place.
+    goTo(
+      window.matchMedia(NARROW_QUERY).matches ? move(browser.getColumns(next), next, 'right') : next
+    );
   };
 
   const moveTo = (index: number) => {
@@ -286,34 +287,34 @@ const PaletteContent = ({
       onClose();
       return;
     }
-    const isOnTile = activeIndex < tiles.length;
-    const isQueryEmpty = query === '';
+    if (!isSearching && query === '') {
+      const direction = BROWSE_KEYS[event.key];
+      const hasModifier = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+      if (direction && !hasModifier) {
+        event.preventDefault();
+        go(direction);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        openRow(row);
+      }
+      return;
+    }
 
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
-        moveTo(isOnTile ? tiles.length : activeIndex + 1);
+        moveTo(activeIndex + 1);
         break;
       case 'ArrowUp':
         event.preventDefault();
-        moveTo(isOnTile ? -1 : activeIndex === tiles.length ? 0 : activeIndex - 1);
-        break;
-      case 'ArrowRight':
-        if (isOnTile && isQueryEmpty) {
-          event.preventDefault();
-          moveTo(Math.min(activeIndex + 1, tiles.length - 1));
-        }
-        break;
-      case 'ArrowLeft':
-        if (isOnTile && isQueryEmpty) {
-          event.preventDefault();
-          moveTo(Math.max(activeIndex - 1, 0));
-        }
+        moveTo(activeIndex - 1);
         break;
       case 'Enter':
         event.preventDefault();
         if (active) {
           onSelect(active);
+        } else if (!isSearching) {
+          openRow(row);
         }
         break;
     }
@@ -327,25 +328,29 @@ const PaletteContent = ({
     onPointerMove: () => setActiveKey(item.key),
   });
 
+  const activeId = isSearching
+    ? active && getOptionId(active)
+    : row && getRowId(columnsId, position.depth, row);
+
   return (
-    <>
+    <Layout>
       <SearchRow>
         <SearchIcon aria-hidden size={16} />
         <Input
+          ref={inputRef}
           role="combobox"
           aria-label="Search components, stories, docs, and commands"
-          aria-expanded={options.length > 0}
-          aria-controls={listId}
+          aria-expanded={!isSearching || options.length > 0}
+          aria-controls={
+            isSearching ? listId : columns.map((_, index) => `${columnsId}-${index}`).join(' ')
+          }
           aria-autocomplete="list"
-          aria-activedescendant={active ? getOptionId(active) : undefined}
+          aria-activedescendant={activeId}
           placeholder="Search components, stories, docs, and commands…"
           autoComplete="off"
           spellCheck={false}
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            startOver();
-          }}
+          onChange={(event) => changeSearch(event.target.value, kind)}
           onKeyDown={onKeyDown}
         />
       </SearchRow>
@@ -356,10 +361,7 @@ const PaletteContent = ({
             ariaLabel={false}
             size="small"
             pressed={kind === each}
-            onClick={() => {
-              setKind(kind === each ? undefined : each);
-              startOver();
-            }}
+            onClick={() => changeSearch(query, kind === each ? undefined : each)}
           >
             <KindIcon kind={each} />
             {KIND_LABELS[each]}
@@ -367,28 +369,11 @@ const PaletteContent = ({
         ))}
       </Filters>
       <Body>
-        <List ref={listRef}>
-          <div id={listId} role="listbox" aria-label="Results">
-            {tiles.length > 0 && (
-              <div role="group" aria-labelledby={`${id}-recent`}>
-                <GroupTitle id={`${id}-recent`}>Recently opened</GroupTitle>
-                <Tiles>
-                  {tiles.map((item) => (
-                    <Tile key={item.key} {...getOptionProps(item)}>
-                      <KindIcon kind={item.kind} />
-                      <Labels>
-                        <Name>{item.name}</Name>
-                        <Path>{item.path.at(-1)}</Path>
-                      </Labels>
-                    </Tile>
-                  ))}
-                </Tiles>
-              </div>
-            )}
-            {rows.length > 0 && (
-              <div role="group" aria-labelledby={`${id}-rows`}>
-                <GroupTitle id={`${id}-rows`}>{isSearching ? 'Results' : 'Commands'}</GroupTitle>
-                {rows.map((item) => (
+        {isSearching ? (
+          <>
+            <List ref={listRef}>
+              <div id={listId} role="listbox" aria-label="Results">
+                {options.map((item) => (
                   <Option key={item.key} {...getOptionProps(item)}>
                     <KindIcon kind={item.kind} />
                     <Labels>
@@ -399,34 +384,58 @@ const PaletteContent = ({
                       </Name>
                       {item.path.length > 0 && <Path>{item.path.join(' / ')}</Path>}
                     </Labels>
-                    {item.kind === 'command' && item.command.keys && (
-                      <Keys>
-                        {item.command.keys.map((key) => (
-                          <Key key={key}>{shortcutToHumanString([key])}</Key>
-                        ))}
-                      </Keys>
-                    )}
+                    {item.kind === 'command' && <ShortcutKeys keys={item.command.keys} />}
                   </Option>
                 ))}
               </div>
+              {options.length === 0 && <Message>No results found</Message>}
+              {hiddenCount > 0 && (
+                <MoreButton ariaLabel={false} variant="ghost" onClick={() => setLimit(Infinity)}>
+                  Show {hiddenCount} more results
+                </MoreButton>
+              )}
+            </List>
+            {active && (
+              <Side>
+                <PreviewPane item={active} items={items} onSelect={onSelect} />
+              </Side>
             )}
-          </div>
-          {options.length === 0 && <Message>No results found</Message>}
-          {hiddenCount > 0 && (
-            <MoreButton ariaLabel={false} variant="ghost" onClick={() => setLimit(Infinity)}>
-              Show {hiddenCount} more results
-            </MoreButton>
-          )}
-        </List>
-        {isSearching && active && (
-          <Side>
-            <PreviewPane item={active} items={items} onSelect={onSelect} />
-          </Side>
+          </>
+        ) : (
+          <Columns
+            id={columnsId}
+            columns={columns}
+            depth={position.depth}
+            currentKey={currentKey}
+            onPress={pressRow}
+            onBack={() => {
+              go('left');
+              inputRef.current?.focus();
+            }}
+          />
         )}
       </Body>
+      <Hints>
+        <Hint>
+          <Key>↑</Key> <Key>↓</Key> move
+        </Hint>
+        {!isSearching && (
+          <Hint>
+            <Key>←</Key> <Key>→</Key> change column
+          </Hint>
+        )}
+        <Hint>
+          <Key>Enter</Key> open
+        </Hint>
+        <Hint>
+          <Key>Esc</Key> close
+        </Hint>
+      </Hints>
       <ScreenReaderStatus>
-        {isSearching ? `${found.length} ${found.length === 1 ? 'result' : 'results'}` : ''}
+        {isSearching
+          ? `${found.length} ${found.length === 1 ? 'result' : 'results'}`
+          : spokenColumn}
       </ScreenReaderStatus>
-    </>
+    </Layout>
   );
 };

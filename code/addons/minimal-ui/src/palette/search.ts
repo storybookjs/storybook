@@ -26,7 +26,7 @@ export interface CommandItem {
 
 export type Item = EntryItem | CommandItem;
 
-interface ComposedRef {
+export interface ComposedRef {
   title?: string;
   index?: API_IndexHash;
 }

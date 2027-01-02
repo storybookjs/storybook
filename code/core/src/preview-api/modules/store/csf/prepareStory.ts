@@ -22,7 +22,7 @@ import { applyHooks } from '../../addons/index.ts';
 import { mountDestructured } from '../../preview-web/render/mount-utils.ts';
 import { UNTARGETED, groupArgsByTarget } from '../args.ts';
 import { defaultDecorateStory } from '../decorators.ts';
-import { combineParameters } from '../parameters.ts';
+import { combineArgTypes, combineParameters } from '../parameters.ts';
 import { hideArgTypes } from './hideArgTypes.ts';
 import { normalizeArrays } from './normalizeArrays.ts';
 
@@ -212,24 +212,11 @@ function preparePartialAnnotations<TRenderer extends Renderer>(
   // Currently it is only possible to set these globally
   const { argTypesEnhancers = [], argsEnhancers = [] } = projectAnnotations;
 
-  const passedArgTypes: StrictArgTypes = combineParameters(
+  const passedArgTypes = combineArgTypes(
     projectAnnotations.argTypes,
     componentAnnotations.argTypes,
     storyAnnotations?.argTypes
   ) as StrictArgTypes;
-
-  // A condition is a single predicate. Merging tests like "exists" and "eq" makes it invalid.
-  for (const [key, argType] of Object.entries(passedArgTypes)) {
-    if (argType.if) {
-      const condition =
-        storyAnnotations?.argTypes?.[key]?.if ??
-        componentAnnotations.argTypes?.[key]?.if ??
-        projectAnnotations.argTypes?.[key]?.if;
-      if (condition !== argType.if) {
-        passedArgTypes[key] = { ...argType, if: condition };
-      }
-    }
-  }
 
   if (storyAnnotations) {
     // The render function on annotations *has* to be an `ArgsStoryFn`, so when we normalize

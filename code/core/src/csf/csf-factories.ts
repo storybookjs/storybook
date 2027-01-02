@@ -20,6 +20,7 @@ import {
   normalizeArrays,
   normalizeProjectAnnotations,
 } from '../preview-api/index.ts';
+import { combineArgTypes } from '../preview-api/modules/store/parameters.ts';
 import { mountDestructured } from '../preview-api/modules/preview-web/render/mount-utils.ts';
 import { Tag } from '../shared/constants/tags.ts';
 import { getCoreAnnotations, markAsComposedWithCoreAnnotations } from './core-annotations.ts';
@@ -348,7 +349,7 @@ function defineStory<
           ...this.input,
           ...input,
           args: { ...(this.input.args || {}), ...input.args },
-          argTypes: combineParameters(this.input.argTypes, input.argTypes),
+          argTypes: combineArgTypes(this.input.argTypes, input.argTypes),
           afterEach: [
             ...normalizeArrays(this.input?.afterEach ?? []),
             ...normalizeArrays(input.afterEach ?? []),

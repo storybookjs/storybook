@@ -1,5 +1,5 @@
 // Utilities for handling parameters
-import type { Parameters } from 'storybook/internal/types';
+import type { ArgTypes, Parameters } from 'storybook/internal/types';
 
 import { isPlainObject } from 'es-toolkit/predicate';
 
@@ -38,5 +38,19 @@ export const combineParameters = (...parameterSets: (Parameters | undefined)[]) 
     }
   });
 
+  return combined;
+};
+
+// A condition is a single predicate. Merging tests like "exists" and "eq" makes it invalid.
+export const combineArgTypes = (...sets: (Partial<ArgTypes> | undefined)[]): ArgTypes => {
+  const combined = combineParameters(...sets) as ArgTypes;
+  for (const [key, argType] of Object.entries(combined)) {
+    if (argType?.if) {
+      const condition = sets.findLast((set) => set?.[key]?.if)?.[key]?.if;
+      if (condition !== argType.if) {
+        combined[key] = { ...argType, if: condition };
+      }
+    }
+  }
   return combined;
 };

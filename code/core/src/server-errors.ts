@@ -1147,6 +1147,20 @@ export class NoFreePortError extends StorybookError {
   }
 }
 
+export class UnsafeOutputDirError extends StorybookError {
+  constructor(public data: { outputDir: string }) {
+    super({
+      name: 'UnsafeOutputDirError',
+      category: Category.CORE_SERVER,
+      code: 20,
+      message: dedent`
+        Won't build into "${data.outputDir}".
+        Storybook empties the output directory before each build, and this one is or contains the current directory or the config directory.
+        Choose another output directory.`,
+    });
+  }
+}
+
 export class StorybookDevServerDisconnectedError extends StorybookError {
   constructor(public data: { code?: number; reason?: string; cause?: unknown } = {}) {
     super({

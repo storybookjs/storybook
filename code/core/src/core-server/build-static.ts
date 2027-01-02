@@ -1,4 +1,4 @@
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { cp, mkdir, realpath, rm } from 'node:fs/promises';
 
 import { Channel } from 'storybook/internal/channels';
 import {
@@ -8,6 +8,7 @@ import {
   resolveAddonName,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
+import { UnsafeOutputDirError } from 'storybook/internal/server-errors';
 import { getPrecedingUpgrade, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
 
@@ -36,18 +37,27 @@ export type BuildStaticStandaloneOptions = CLIOptions &
   LoadOptions &
   BuilderOptions & { outputDir: string };
 
+// A shell can enter the project through a symlink, so `-o "$PWD"` may not match the current directory.
+const withRealPath = async (dir: string) =>
+  [dir, await realpath(dir).catch(() => dir)].map((path) => join(path, '/'));
+
 export async function buildStaticStandalone(options: BuildStaticStandaloneOptions) {
   // lets a Vite plugin loaded through vite.config.ts tell a CLI run from an embedded one
   process.env.STORYBOOK_CLI = 'true';
 
   options.configType = 'PRODUCTION';
 
-  if (options.outputDir === '') {
-    throw new Error("Won't remove current directory. Check your outputDir!");
-  }
-
   options.outputDir = resolve(options.outputDir);
   options.configDir = resolve(options.configDir);
+
+  const outputPaths = await withRealPath(options.outputDir);
+  const projectPaths = [
+    ...(await withRealPath(process.cwd())),
+    ...(await withRealPath(options.configDir)),
+  ];
+  if (projectPaths.some((path) => outputPaths.some((output) => path.startsWith(output)))) {
+    throw new UnsafeOutputDirError({ outputDir: options.outputDir });
+  }
 
   // Runs next to the build. The end of the build waits for it, so the file is written before exit.
   const observation = observeProject(options.configDir);
@@ -55,9 +65,6 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   options.basePath = '/';
 
   logger.step(`Cleaning outputDir: ${picocolors.cyan(relative(process.cwd(), options.outputDir))}`);
-  if (options.outputDir === '/') {
-    throw new Error("Won't remove directory '/'. Check your outputDir!");
-  }
   await rm(options.outputDir, { recursive: true, force: true }).catch(() => {});
   await mkdir(options.outputDir, { recursive: true });
 

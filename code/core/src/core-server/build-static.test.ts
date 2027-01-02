@@ -1,6 +1,8 @@
+import { UnsafeOutputDirError } from 'storybook/internal/server-errors';
+
 import * as memfs from 'memfs';
 import { dirname } from 'pathe';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildStaticStandalone } from './build-static.ts';
 import { defaultFavicon } from './utils/constants.ts';
@@ -109,5 +111,54 @@ describe('buildStaticStandalone', () => {
     const output = memfs.vol.toJSON(outputDir, {}, true);
     expect(output).toMatchObject({ 'brand.svg': 'brand-favicon' });
     expect(output).not.toHaveProperty('favicon.svg');
+  });
+
+  describe('cleaning the output directory', () => {
+    beforeEach(() => {
+      vi.spyOn(process, 'cwd').mockReturnValue('/repo/storybook-app');
+      memfs.vol.fromNestedJSON({
+        '/repo': { 'README.md': 'readme', 'storybook-app': { 'package.json': '{}' } },
+        '/ui': { 'button.tsx': 'button' },
+        '/shared/config': { 'main.ts': 'main' },
+      });
+      memfs.vol.symlinkSync('/repo', '/link');
+      memfs.vol.symlinkSync('/shared/config', '/ui/.storybook');
+    });
+
+    afterEach(() => {
+      vi.mocked(process.cwd).mockRestore();
+    });
+
+    it.each([
+      ['an empty string', ''],
+      ['the current directory', './'],
+      ['the current directory through a symlink', '/link/storybook-app'],
+      ['a parent of the current directory', '..'],
+      ['the root directory', '/'],
+      ['the config directory', '/shared/config'],
+      ['a parent of the config directory', '/shared'],
+      ['a parent of a symlinked config directory', '/ui'],
+    ])('refuses %s and keeps its files', async (_, outputDir) => {
+      const files = memfs.vol.toJSON();
+
+      await expect(
+        buildStaticStandalone({ configDir: '/ui/.storybook', outputDir, test: true })
+      ).rejects.toThrow(UnsafeOutputDirError);
+
+      expect(memfs.vol.toJSON()).toEqual(files);
+    });
+
+    it.each([
+      ['inside the current directory', 'storybook-static', '/repo/storybook-app/storybook-static'],
+      ['next to the current directory', '../storybook', '/repo/storybook'],
+    ])('replaces the previous build in a directory %s', async (_, outputDir, path) => {
+      memfs.vol.fromNestedJSON({ [path]: { 'old.js': 'old' } });
+
+      await buildStaticStandalone({ configDir: '/ui/.storybook', outputDir, test: true });
+
+      const output = memfs.vol.toJSON(path, {}, true);
+      expect(output).toHaveProperty('favicon.svg');
+      expect(output).not.toHaveProperty('old.js');
+    });
   });
 });

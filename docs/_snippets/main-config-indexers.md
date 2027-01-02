@@ -17,7 +17,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -41,7 +42,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -64,7 +66,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -87,7 +90,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -110,7 +114,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -133,7 +138,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -156,7 +162,8 @@ export default defineMain({
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 });
 ```
@@ -181,7 +188,8 @@ const config: StorybookConfig = {
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 };
 
@@ -206,7 +214,8 @@ export default {
         // See API and examples below...
       },
     };
-    return [...existingIndexers, customIndexer];
+    // Match custom-stories files before the built-in CSF indexer.
+    return [customIndexer, ...existingIndexers];
   },
 };
 ```

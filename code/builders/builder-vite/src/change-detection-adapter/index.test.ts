@@ -20,14 +20,14 @@ interface FakeViteDevServer {
       tsconfig?: string;
     };
   };
-  watcher: EventEmitter;
+  watcher: EventEmitter & { add: ReturnType<typeof vi.fn> };
 }
 
 function createFakeServer(overrides: Partial<FakeViteDevServer['config']> = {}): {
   server: ViteDevServer;
-  watcher: EventEmitter;
+  watcher: EventEmitter & { add: ReturnType<typeof vi.fn> };
 } {
-  const watcher = new EventEmitter();
+  const watcher = Object.assign(new EventEmitter(), { add: vi.fn() });
   const server: FakeViteDevServer = {
     config: {
       root: '/repo',
@@ -135,6 +135,15 @@ describe('createViteChangeDetectionAdapter', () => {
       kind: 'change',
       path: '/repo/src/A.tsx',
     });
+  });
+
+  it('adds graph files to the Vite watcher so type-only files outside the root still emit changes', () => {
+    const { server, watcher } = createFakeServer();
+    const adapter = createViteChangeDetectionAdapter(server);
+
+    adapter.watchFiles?.(['/repo/../packages/ds/Button.types.ts']);
+
+    expect(watcher.add).toHaveBeenCalledWith(['/repo/../packages/ds/Button.types.ts']);
   });
 
   it('returns an unsubscribe function that removes the listener', () => {

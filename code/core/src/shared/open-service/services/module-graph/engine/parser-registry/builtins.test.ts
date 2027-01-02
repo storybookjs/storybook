@@ -38,13 +38,33 @@ describe('oxcImportParser', () => {
     ]);
   });
 
-  it('skips a type-only `import type x from "y"`', async () => {
+  it('keeps a type-only `import type x from "y"`', async () => {
     const edges = await oxcImportParser.parse(
       { filePath: '/tmp/a.ts', source: `import type x from 'y';` },
       noopContext
     );
 
-    expect(edges).toEqual([]);
+    expect(edges).toEqual([
+      { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
+    ]);
+  });
+
+  it('keeps a type-only named import `import type { Props } from "y"`', async () => {
+    const edges = await oxcImportParser.parse(
+      { filePath: '/tmp/a.ts', source: `import type { Props } from 'y';` },
+      noopContext
+    );
+
+    expect(edges).toEqual([{ specifier: 'y', kind: 'static', importedNames: new Set(['Props']) }]);
+  });
+
+  it('keeps an inline type specifier `import { type Props } from "y"`', async () => {
+    const edges = await oxcImportParser.parse(
+      { filePath: '/tmp/a.ts', source: `import { type Props } from 'y';` },
+      noopContext
+    );
+
+    expect(edges).toEqual([{ specifier: 'y', kind: 'static', importedNames: new Set(['Props']) }]);
   });
 
   it('keeps a re-export `export { x } from "y"`', async () => {
@@ -56,13 +76,13 @@ describe('oxcImportParser', () => {
     expect(edges).toEqual([{ specifier: 'y', kind: 'static', importedNames: null }]);
   });
 
-  it('skips a type-only `export type { x } from "y"`', async () => {
+  it('keeps a type-only `export type { x } from "y"`', async () => {
     const edges = await oxcImportParser.parse(
       { filePath: '/tmp/a.ts', source: `export type { x } from 'y';` },
       noopContext
     );
 
-    expect(edges).toEqual([]);
+    expect(edges).toEqual([{ specifier: 'y', kind: 'static', importedNames: null }]);
   });
 
   it('keeps a dynamic `import("y")` with a string literal', async () => {

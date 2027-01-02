@@ -394,6 +394,26 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
     expect(oxcParser.parseBarrelInfo).toHaveBeenCalledWith(barrel, sources.get(barrel));
   });
 
+  it('resolves a types file that a component imports with `import type`', async () => {
+    const component = '/repo/ui/Button.tsx';
+    const types = '/repo/ui/Button.types.ts';
+    vi.mocked(readFile).mockImplementation(async (path) => {
+      if (String(path) === component) {
+        return `import type { ButtonProps } from './Button.types';\nexport const Button = (_props: ButtonProps) => null;`;
+      }
+      return '';
+    });
+    const cache = new ParseResolveCache({
+      registry: new ParserRegistry({ defaultParsers: builtinImportParsers, pluginParsers: [] }),
+      resolver: makeResolver(new Map([[`${component}::./Button.types`, types]])),
+      workspaceRoots: new Set(),
+      projectRoot: '/repo',
+      logger,
+    });
+
+    expect([...(await cache.resolveOnce(component))]).toEqual([types]);
+  });
+
   it('follows the new re-exports after the barrel is invalidated', async () => {
     const sources = new Map([
       [story, `import { Button } from '@ui';`],

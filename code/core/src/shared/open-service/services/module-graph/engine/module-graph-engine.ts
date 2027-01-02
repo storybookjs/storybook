@@ -58,6 +58,7 @@ export class ModuleGraphEngine {
   private incrementalPatcher: IncrementalPatcher | undefined;
   private reverseIndex: ReverseIndexImpl | undefined;
   private storyFiles: Set<string> = new Set();
+  private readonly watchedFiles = new Set<string>();
   private refreshInFlight = false;
   /**
    * Resolves once {@link startInternal} finishes (success or handled failure). The initial build
@@ -230,6 +231,7 @@ export class ModuleGraphEngine {
 
     const { reverseIndex, graph } = await this.dependencyGraphBuilder.build(this.storyFiles);
     this.reverseIndex = reverseIndex;
+    this.syncWatchedFiles();
     void this.dumpDebugSnapshot(reverseIndex, graph, projectRoot, workspaceRoots, cache);
 
     this.incrementalPatcher = new IncrementalPatcher({
@@ -405,6 +407,23 @@ export class ModuleGraphEngine {
         `Change detection: failed to apply ${event.kind} for ${event.path}: ${error instanceof Error ? error.message : String(error)}`
       );
     }
+    this.syncWatchedFiles();
     await this.mirrorUpdate(event.path, prePatchBumped, changedAt);
+  }
+
+  private syncWatchedFiles(): void {
+    if (!this.reverseIndex || !this.adapter?.watchFiles) {
+      return;
+    }
+    const added: string[] = [];
+    for (const file of this.reverseIndex.asMap().keys()) {
+      if (!this.watchedFiles.has(file)) {
+        this.watchedFiles.add(file);
+        added.push(file);
+      }
+    }
+    if (added.length > 0) {
+      this.adapter.watchFiles(added);
+    }
   }
 }

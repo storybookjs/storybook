@@ -13,8 +13,9 @@ const MAX_PARSE_SIZE = 2_000_000;
 
 /**
  * Extracts literal-string import edges and the re-exports from a JS/TS/JSX/TSX source file
- * using oxc-parser. Type-only imports/exports and non-literal dynamic-import specifiers are
- * skipped as edges; type re-exports are kept in `barrel`. Throws {@link OxcParseError} when the
+ * using oxc-parser. Type-only imports and re-exports are edges too: the graph tracks a file's
+ * type dependencies, not only its runtime ones. Non-literal dynamic-import specifiers are
+ * skipped. Throws {@link OxcParseError} when the
  * parser fails or returns no module info; callers should catch and treat such files as
  * opaque-leaf.
  */
@@ -44,14 +45,6 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
 
   for (const staticImport of moduleInfo.staticImports) {
     const specifier = staticImport.moduleRequest.value;
-    // A `StaticImport` represents `import ... from "mod"`. If every specifier
-    // entry is `isType`, the whole import is type-only and contributes no
-    // runtime edge. Bare `import "mod"` (entries empty) IS a runtime edge.
-    const allTypeOnly =
-      staticImport.entries.length > 0 && staticImport.entries.every((entry) => entry.isType);
-    if (allTypeOnly) {
-      continue;
-    }
     const key = `static:${specifier}`;
     const newNames = extractImportedNames(staticImport.entries);
     const existing = staticImportEdges.get(key);
@@ -74,7 +67,7 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
 
   for (const staticExport of moduleInfo.staticExports) {
     for (const entry of staticExport.entries) {
-      if (!entry.moduleRequest || entry.isType) {
+      if (!entry.moduleRequest) {
         continue;
       }
       const specifier = entry.moduleRequest.value;
@@ -181,8 +174,8 @@ function extractLiteralFromSource(source: string, start: number, end: number): s
 /**
  * Extracts the names imported from a static import's entry list.
  * Returns `null` for side-effect imports (empty entries), namespace imports (`* as ns`),
- * or when no runtime names can be determined; otherwise returns the array of names as
- * they appear in the source module (before any `as` rename).
+ * or when no imported names can be determined; otherwise returns the names as they appear
+ * in the source module (before any `as` rename), including type-only names.
  */
 function extractImportedNames(entries: StaticImportEntry[]): Set<string> | null {
   if (entries.length === 0) {
@@ -190,9 +183,6 @@ function extractImportedNames(entries: StaticImportEntry[]): Set<string> | null 
   }
   const names = new Set<string>();
   for (const entry of entries) {
-    if (entry.isType) {
-      continue;
-    }
     const { kind, name } = entry.importName;
     if (kind === 'NamespaceObject') {
       return null; // import * as ns — cannot narrow

@@ -23,6 +23,11 @@ export interface ChangeDetectionAdapter {
   getResolveConfig(): Promise<ModuleResolveConfig>;
   /** Push: builder reports file-system events; returns an unsubscribe function. */
   onFileChange(handler: (event: FileChangeEvent) => void): () => void;
+  /**
+   * Ask the builder to report later changes to these files. Type-only imports are erased, so a
+   * bundler does not watch them unless they sit in a directory it already watches.
+   */
+  watchFiles?(paths: readonly string[]): void;
   /** Optional: builder reports a startup failure so the detector can mark itself unavailable. */
   onStartupFailure?(handler: (event: { reason: string; error?: Error }) => void): () => void;
 }

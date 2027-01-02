@@ -31,6 +31,7 @@ import { EventEmitter } from 'events';
 
 import { getEventMetadata as getEventMetadataOriginal } from '../lib/events.ts';
 import type { ModuleArgs } from '../lib/types.tsx';
+import { init as initRefs } from '../modules/refs.ts';
 import { init as initStories } from '../modules/stories.ts';
 import { parseStatusesParam, serializeStatusesParam } from '../modules/statuses.ts';
 import type { API, State } from '../root.tsx';
@@ -2173,6 +2174,35 @@ describe('stories API', () => {
       expect(listener).toHaveBeenCalledTimes(2);
       expect(listener).toHaveBeenCalledWith({ id: 'one' });
       expect(listener).toHaveBeenCalledWith({ id: 'two' });
+    });
+    it('keeps a ref that loads while the filters are applied to the refs before it', async () => {
+      const refs: State['refs'] = {
+        a: { id: 'a', url: 'https://a.example.com', type: 'unknown', previewInitialized: false },
+        b: { id: 'b', url: 'https://b.example.com', type: 'unknown', previewInitialized: false },
+      };
+      vi.stubGlobal('REFS', refs);
+      const moduleArgs = createMockModuleArgs({ initialState: { refs } });
+      const fullAPI = initRefs(moduleArgs as unknown as ModuleArgs, { runCheck: false }).api;
+      const { api } = initStories({ ...moduleArgs, fullAPI } as unknown as ModuleArgs);
+      await api.setIndex({ v: 5, entries: navigationEntries });
+
+      // The index of ref b arrives while the filters are applied to ref a.
+      const setRef = fullAPI.setRef;
+      fullAPI.setRef = async (id, ...args) => {
+        const applied = setRef(id, ...args);
+        if (id === 'a') {
+          await setRef('b', { type: 'lazy', storyIndex: { v: 5, entries: navigationEntries } });
+        }
+        await applied;
+      };
+      await api.setFilters({ one: () => true });
+
+      expect(fullAPI.getRefs().b).toEqual(
+        expect.objectContaining({
+          type: 'lazy',
+          index: expect.objectContaining({ 'a--1': expect.anything() }),
+        })
+      );
     });
   });
   describe('setFilter', () => {

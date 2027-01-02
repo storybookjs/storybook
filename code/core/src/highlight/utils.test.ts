@@ -1,15 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
 
 import type { HighlightOptions } from './types.ts';
 import { isOverMenu, useStore, normalizeOptions } from './utils.ts';
 
 describe('isOverMenu', () => {
-  const menuAt = (left: number, top: number, width = 80, height = 40) =>
-    ({ getBoundingClientRect: () => ({ left, top, width, height }) }) as HTMLElement;
-
-  beforeEach(() => {
-    vi.stubGlobal('window', { scrollX: 0, scrollY: 0 });
-  });
+  const menuAt = (left: number, top: number, width = 80, height = 40) => {
+    const menu = document.createElement('div');
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, top, width, height));
+    return menu;
+  };
 
   it.each([
     [0, 0],
@@ -24,7 +24,8 @@ describe('isOverMenu', () => {
   });
 
   it('compares page coordinates with the menu after scrolling in both axes', () => {
-    vi.stubGlobal('window', { scrollX: 100, scrollY: 200 });
+    vi.stubGlobal('scrollX', 100);
+    vi.stubGlobal('scrollY', 200);
     const menu = menuAt(10, 20);
 
     expect(isOverMenu(menu, { x: 150, y: 240 })).toBe(true);

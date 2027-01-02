@@ -4,7 +4,7 @@ sidebar:
   order: 9
 ---
 
-The `Primary` block displays the primary (first defined in the stories file) story, in a [`Story`](./doc-block-story.mdx) block. It is typically rendered immediately under the title in a docs entry.
+The `Primary` block displays the primary story (the first story in MDX docs entries, or the first story tagged `autodocs` in autodocs pages), in a [`Story`](./doc-block-story.mdx) block. It is typically rendered immediately under the title in a docs entry.
 
 ![Screenshot of Primary block](../../_assets/api/doc-block-primary.png)
 
@@ -23,10 +23,15 @@ import * as ButtonStories from './Button.stories';
 import { Primary } from '@storybook/addon-docs/blocks';
 ```
 
-`Primary` is configured with the following props:
+`Primary` doesn't accept any props. It always renders the primary story of the CSF file [attached](./doc-block-meta.mdx#attached-vs-unattached) to the docs entry, and renders nothing if there is no primary story.
 
-### `of`
+The primary story is selected as follows:
 
-Type: CSF file exports
+- In an MDX docs entry, it is the first story in the attached CSF file.
+- In an [autodocs](../../writing-docs/autodocs.mdx) page, it is the first story with the `autodocs` [tag](../../writing-stories/tags.mdx). Stories excluded from autodocs (for example, with the `!autodocs` tag) are skipped.
 
-Specifies which CSF file is used to find the first story, which is then rendered by this block. Pass the full set of exports from the CSF file (not the default export!).
+<Callout variant="info" icon="💡">
+
+In earlier versions of Storybook, `Primary` accepted an `of` prop. It is no longer supported and is ignored if passed. To render a specific story, use the [`Canvas`](./doc-block-canvas.mdx) or [`Story`](./doc-block-story.mdx) block with its `of` prop.
+
+</Callout>

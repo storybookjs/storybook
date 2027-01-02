@@ -1,11 +1,5 @@
-/**
- * Registers the docs tools of a hosted Storybook from the shared core toolset.
- *
- * Everything an MCP client observes — the frozen tool names, the descriptions, the schemas and the
- * rendered text — comes from the toolset. This module contributes only what is specific to serving
- * a hosted Storybook: building the per-request access over the manifest provider, composing one
- * access per source, and the telemetry callbacks this package's embedders rely on.
- */
+// The shared docs toolset owns the tool names, descriptions, schemas and rendered text.
+// The hosted adapter owns MCP annotations, per-request manifest access and telemetry callbacks.
 
 import type { McpServer } from 'tmcp';
 import type { GenericSchema } from 'valibot';
@@ -116,6 +110,12 @@ export type DocsToolMetadata = {
   name: string;
   title: string;
   description: string;
+  annotations: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
   schema: GenericSchema;
   outputSchema?: GenericSchema;
 };
@@ -132,6 +132,7 @@ function toolMetadata(
     name: toMcpToolName(method),
     title: definition.title,
     description: resolveToolsetDescription(definition.description, ctx),
+    annotations: { readOnlyHint: true },
     schema: definition.input,
     ...(outputSchema ? { outputSchema } : {}),
   };
@@ -166,12 +167,13 @@ function requestMetadata(
   const composed = toolMetadata(method, true);
   const current = () =>
     (options?.multiSource ?? isComposition(server.ctx.custom?.sources)) ? composed : single;
-  const { name, title, description } = current();
+  const { name, title, description, annotations } = current();
 
   return {
     name,
     title,
     description,
+    annotations,
     get schema() {
       return current().schema;
     },

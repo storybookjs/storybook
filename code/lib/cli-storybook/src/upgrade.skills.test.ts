@@ -135,6 +135,7 @@ describe('upgrade: refreshing the skills', () => {
     await expect(upgrade(baseOptions)).rejects.toThrow(
       'Some automigrations failed or skipped files'
     );
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('The upgrade is incomplete'));
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringMatching(
         /Failed to upgrade:[\s\S]*a\/\.storybook \(story-sort-to-main, csf-factories\)/
@@ -171,6 +172,7 @@ describe('upgrade: refreshing the skills', () => {
     await expect(upgrade(baseOptions)).rejects.toThrow(
       'Some automigrations failed or skipped files'
     );
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('The upgrade is incomplete'));
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringMatching(/Failed to upgrade:[\s\S]*a\/\.storybook \(argtypes-default-value\)/)
     );

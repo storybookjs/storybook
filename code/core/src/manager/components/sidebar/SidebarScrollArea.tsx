@@ -10,8 +10,6 @@ import React, {
 import { transparentize } from 'polished';
 import { styled } from 'storybook/theming/emotion';
 
-import { MEDIA_DESKTOP_BREAKPOINT } from '../../constants.ts';
-
 /**
  * The element that scrolls the local stories tree and every ref block.
  *
@@ -73,10 +71,7 @@ const Frame = styled.div(({ theme }) => ({
   flexDirection: 'column',
   containerType: 'inline-size',
   // The opaque backing of a sticky row, and the colour the fade below resolves to.
-  '--sticky-row-background': theme.background.content,
-  [MEDIA_DESKTOP_BREAKPOINT]: {
-    '--sticky-row-background': theme.background.app,
-  },
+  '--sticky-row-background': theme.background.app,
   // Soft fade at the bottom of the scroll area, easing the cut-off into the rest of the UI.
   '&::after': {
     content: '""',

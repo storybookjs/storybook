@@ -35,5 +35,19 @@ export declare let updated: { current: boolean; check: Mock<() => Promise<boolea
 /** Resets `page`, `navigating` and `updated` to their defaults. The framework calls it before every story. */
 export declare function resetAppState(): void;
 
-/** Tells if a write went into a default value of `page`, which its setters don't see. */
-export declare function pageDefaultsChanged(): boolean;
+export interface PageDefaultsCopy {
+  /** The default values of the reset that the copy is from */
+  defaults: Page;
+  /** The copies of them */
+  values: Page;
+}
+
+/** Copies the default values of `page` as they are now, for `pageDefaultsChanged` to compare with. */
+export declare function copyPageDefaults(): PageDefaultsCopy;
+
+/**
+ * Tells if a write went into a default value of `page` since `copy`. Without a copy, or with one
+ * from before the last reset, it tells if one did since that reset. The setters of `page` don't see
+ * such a write.
+ */
+export declare function pageDefaultsChanged(copy?: PageDefaultsCopy): boolean;

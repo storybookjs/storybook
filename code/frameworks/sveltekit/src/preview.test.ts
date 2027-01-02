@@ -44,6 +44,19 @@ const runStoryBeforeEach = (context: {
 const runBeforeEach = (parameters: Record<string, unknown> = {}) =>
   runStoryBeforeEach({ parameters });
 
+const mountStory = (
+  context: {
+    canvasElement?: HTMLElement | null;
+    viewMode?: string;
+    abortSignal?: AbortSignal;
+  } = {}
+) => {
+  const [decorator] = svelteKitDecorators as Array<
+    (story: () => unknown, context: unknown) => unknown
+  >;
+  decorator(() => ({}), { canvasElement: document.body, viewMode: 'story', ...context });
+};
+
 afterEach(() => {
   storyCleanups.splice(0).forEach((cleanup) => cleanup());
   document.body.innerHTML = '';
@@ -107,6 +120,88 @@ describe('$app/state', () => {
     runBeforeEach();
 
     expect(page.data).toEqual({});
+  });
+
+  describe('when a story renders again', () => {
+    it('keeps the state while the component stays mounted', () => {
+      runBeforeEach();
+      page.data = { user: 'Ada' };
+      navigating.type = 'link';
+      updated.current = true;
+      mountStory();
+
+      runBeforeEach();
+
+      expect(page.data).toEqual({ user: 'Ada' });
+      expect(navigating.type).toBe('link');
+      expect(updated.current).toBe(true);
+    });
+
+    it('keeps the state after a re-render that failed in its setup', () => {
+      runBeforeEach();
+      page.data = { user: 'Ada' };
+      mountStory();
+      // A later `beforeEach` throws, so core doesn't render the mounted component again
+      runBeforeEach();
+
+      runBeforeEach();
+
+      expect(page.data).toEqual({ user: 'Ada' });
+    });
+
+    it('resets the state after a teardown, for a remount or the next story in the canvas', () => {
+      const cleanup = runBeforeEach();
+      page.data = { user: 'Ada' };
+      mountStory();
+      cleanup();
+
+      runBeforeEach();
+
+      expect(page.data).toEqual({});
+    });
+
+    it('resets the state after a story that mounts after its teardown', () => {
+      const abortController = new AbortController();
+      const cleanup = runStoryBeforeEach({ abortSignal: abortController.signal });
+      page.data = { user: 'Ada' };
+      // The user leaves the story while its play function runs, before it calls `mount`
+      abortController.abort();
+      cleanup();
+      mountStory({ abortSignal: abortController.signal });
+
+      runBeforeEach();
+
+      expect(page.data).toEqual({});
+    });
+
+    it('resets the state after a hot update that failed in its setup', () => {
+      const previous = new AbortController();
+      const next = new AbortController();
+      const cleanup = runStoryBeforeEach({ abortSignal: previous.signal });
+      mountStory({ abortSignal: previous.signal });
+      previous.abort();
+      cleanup();
+      runStoryBeforeEach({ abortSignal: next.signal });
+      page.data = { user: 'Ada' };
+      // Core keeps the previous component on the page. If its story function reads `page`, such as in
+      // a decorator, the new mocks run it again
+      mountStory({ abortSignal: previous.signal });
+      next.abort();
+
+      runBeforeEach();
+
+      expect(page.data).toEqual({});
+    });
+
+    it('resets the state without a canvas, as in the load() of a portable story', () => {
+      runStoryBeforeEach({ canvasElement: null });
+      page.data = { user: 'Ada' };
+      mountStory({ canvasElement: null });
+
+      runStoryBeforeEach({ canvasElement: null });
+
+      expect(page.data).toEqual({});
+    });
   });
 });
 
@@ -271,16 +366,22 @@ describe('on a docs page', () => {
   // A render of a story on a docs page, with its own canvas element
   const setUpDocsStory = (id: string) => {
     const canvasElement = document.body.appendChild(document.createElement('div'));
-    const cleanup = runStoryBeforeEach({ id, viewMode: 'docs', canvasElement });
-    const mount = () => {
-      const [decorator] = svelteKitDecorators as Array<
-        (story: () => unknown, context: unknown) => unknown
-      >;
-      decorator(() => ({}), { canvasElement, viewMode: 'docs' });
+    let abortController = new AbortController();
+    const setUp = () => {
+      // Core gives a remount a new signal
+      if (abortController.signal.aborted) {
+        abortController = new AbortController();
+      }
+      const abortSignal = abortController.signal;
+      return runStoryBeforeEach({ id, viewMode: 'docs', canvasElement, abortSignal });
     };
+    const cleanup = setUp();
+    const mount = () =>
+      mountStory({ canvasElement, viewMode: 'docs', abortSignal: abortController.signal });
+    const abort = () => abortController.abort();
     // Leaving the docs page removes the canvas element of every story
     const remove = () => canvasElement.remove();
-    return { cleanup, mount, remove };
+    return { abort, cleanup, mount, remove, setUpAgain: setUp };
   };
 
   it('throws when a story sets a mock while another story on the page is set up', () => {
@@ -384,6 +485,139 @@ describe('on a docs page', () => {
     expect(() => {
       page.form = { error: 'Invalid email' };
     }).not.toThrow();
+  });
+
+  it('keeps the mocks of a mounted story that renders again', () => {
+    const a = setUpDocsStory('story--a');
+    page.data = { user: 'Ada' };
+    a.mount();
+
+    a.setUpAgain();
+
+    expect(page.data).toEqual({ user: 'Ada' });
+  });
+
+  it('throws when a story sets a mock as it renders again next to another story', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    a.setUpAgain();
+
+    expect(() => {
+      page.data = { user: 'Ada' };
+    }).toThrowError(SvelteKitMocksSharedOnDocsPageError);
+  });
+
+  it('throws when a story writes into a default value as it renders again next to another story', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    a.setUpAgain();
+    page.data.user = 'Ada';
+
+    expect(() => a.mount()).toThrowError(SvelteKitMocksSharedOnDocsPageError);
+  });
+
+  it('allows stories to render again after a rendered story wrote into a default value', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    page.data.user = 'Ada';
+
+    expect(() => {
+      a.setUpAgain();
+      b.setUpAgain();
+      a.mount();
+      b.mount();
+    }).not.toThrow();
+  });
+
+  it('throws when a story writes into a default value again as it renders again next to another story', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    // Such as in a play function
+    page.data.user = 'Ada';
+    a.setUpAgain();
+    page.data.user = 'Grace';
+
+    expect(() => a.mount()).toThrowError(SvelteKitMocksSharedOnDocsPageError);
+  });
+
+  it('allows another story after a copy of a story reset the mocks while the first copy rendered again', () => {
+    const primary = setUpDocsStory('story--a');
+    primary.mount();
+    page.data.user = 'Ada';
+    primary.setUpAgain();
+    setUpDocsStory('story--a').mount();
+    primary.mount();
+
+    expect(() => setUpDocsStory('story--b')).not.toThrow();
+  });
+
+  it('allows a story to render again after a rendered story wrote NaN into a default value', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    page.data.total = NaN;
+    a.setUpAgain();
+
+    expect(() => a.mount()).not.toThrow();
+  });
+
+  it('allows a story set up while another story renders again, after a rendered story wrote into a default value', () => {
+    const a = setUpDocsStory('story--a');
+    a.mount();
+    page.data.user = 'Ada';
+    a.setUpAgain();
+
+    expect(() => setUpDocsStory('story--b')).not.toThrow();
+  });
+
+  it('throws when a story is set up after another story wrote into a default value in its setup', () => {
+    setUpDocsStory('story--a');
+    page.data.user = 'Ada';
+
+    expect(() => setUpDocsStory('story--b')).toThrowError(SvelteKitMocksSharedOnDocsPageError);
+  });
+
+  it('keeps the mocks of a mounted copy of a story when the other copy is removed', () => {
+    const primary = setUpDocsStory('story--a');
+    const copy = setUpDocsStory('story--a');
+    page.data = { user: 'Ada' };
+    primary.mount();
+    copy.mount();
+
+    // Core aborts only the copy it tears down, and runs the cleanups of both
+    primary.abort();
+    primary.cleanup();
+    copy.cleanup();
+    copy.setUpAgain();
+
+    expect(page.data).toEqual({ user: 'Ada' });
+  });
+
+  it('resets the mocks when both copies of a story remount', () => {
+    const primary = setUpDocsStory('story--a');
+    const copy = setUpDocsStory('story--a');
+    page.data = { user: 'Ada' };
+    primary.mount();
+    copy.mount();
+
+    // In core's order
+    primary.abort();
+    primary.cleanup();
+    copy.cleanup();
+    copy.abort();
+    primary.setUpAgain();
+    copy.setUpAgain();
+
+    expect(page.data).toEqual({});
   });
 
   it('starts over on the next docs page', () => {

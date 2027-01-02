@@ -1,9 +1,9 @@
-import type { AfterEach } from 'storybook/internal/types';
+import type { AfterEach, BeforeEach } from 'storybook/internal/types';
 
 import { waitForAnimations } from 'storybook/preview-api';
 import { expect } from 'storybook/test';
 
-import { run } from './a11yRunner.ts';
+import { recordRenderedParameters, run } from './a11yRunner.ts';
 import type { A11yParameters } from './params.ts';
 import { getIsVitestStandaloneRun } from './utils.ts';
 import { withVisionSimulator } from './withVisionSimulator.ts';
@@ -20,6 +20,10 @@ const isVitestBrowserMode = () => {
 };
 
 export const decorators = [withVisionSimulator];
+
+export const beforeEach: BeforeEach<any> = ({ id, parameters }) => {
+  recordRenderedParameters(id, parameters.a11y);
+};
 
 export const afterEach: AfterEach<any> = async ({
   id: storyId,

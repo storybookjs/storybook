@@ -173,7 +173,7 @@ export const A11yContextProvider: FC<PropsWithChildren> = (props) => {
     const initialValue = new Map();
     // Check if the a11ySelection param is a valid format before parsing it
     // It should look like `violation.aria-hidden-body.1`
-    if (a11ySelection && /^[a-z]+.[a-z-]+.[0-9]+$/.test(a11ySelection)) {
+    if (a11ySelection && /^[a-z]+\.[\w-]+\.[0-9]+$/.test(a11ySelection)) {
       const [type, id] = a11ySelection.split('.');
       initialValue.set(`${type}.${id}`, a11ySelection);
     }

@@ -461,3 +461,14 @@ export class ElementA11yParameterError extends StorybookError {
     });
   }
 }
+
+export class A11yEngineNotLoadedError extends StorybookError {
+  constructor(public data: { engineName?: string; storyId: string }) {
+    super({
+      name: 'A11yEngineNotLoadedError',
+      category: Category.ADDON_A11Y,
+      code: 2,
+      message: `The a11y engine${data.engineName === undefined ? '' : ` "${data.engineName}"`} is not loaded for story "${data.storyId}". Reload the story and run the check again.`,
+    });
+  }
+}

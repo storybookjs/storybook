@@ -88,6 +88,7 @@ describe('A11yContext', () => {
     mockedApi.useChannel.mockReturnValue(vi.fn());
     getCurrentStoryData.mockReturnValue({ id: storyId, type: 'story' });
     getParameters.mockReturnValue({});
+    getQueryParam.mockReturnValue(undefined);
     mockedApi.useStorybookApi.mockReturnValue({
       getCurrentStoryData,
       getParameters,
@@ -111,6 +112,31 @@ describe('A11yContext', () => {
       </A11yContextProvider>
     );
     expect(getByTestId('child')).toBeTruthy();
+  });
+
+  it('selects the node from an a11ySelection link whose rule id has underscores', () => {
+    getQueryParam.mockReturnValue('violations.img_alt_valid.2');
+    mockedApi.useStorybookApi.mockReturnValue({
+      getCurrentStoryData,
+      getParameters,
+      getQueryParam,
+      setQueryParams: vi.fn(),
+    } as any);
+
+    const Component = () => {
+      const { selectedItems } = useA11yContext();
+      return <div data-testid="selected">{JSON.stringify([...selectedItems])}</div>;
+    };
+
+    const { getByTestId } = render(
+      <A11yContextProvider>
+        <Component />
+      </A11yContextProvider>
+    );
+
+    expect(JSON.parse(getByTestId('selected').textContent!)).toEqual([
+      ['violations.img_alt_valid', 'violations.img_alt_valid.2'],
+    ]);
   });
 
   it('should handle STORY_FINISHED event correctly', () => {

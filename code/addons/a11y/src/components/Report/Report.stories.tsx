@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { ManagerContext } from 'storybook/manager-api';
-import { fn } from 'storybook/test';
+import { expect, fn } from 'storybook/test';
 import { styled } from 'storybook/theming/emotion';
 
 import preview from '../../../../../.storybook/preview.tsx';
@@ -66,6 +66,23 @@ export const Violations = meta.story({
         `${RuleType.VIOLATION}.${results.violations[0].id}.3`,
       ],
     ]),
+  },
+});
+
+export const WithoutHelpUrl = meta.story({
+  args: {
+    items: [{ ...results.violations[0], helpUrl: '' }],
+    type: RuleType.VIOLATION,
+    selectedItems: new Map([
+      [
+        `${RuleType.VIOLATION}.${results.violations[0].id}`,
+        `${RuleType.VIOLATION}.${results.violations[0].id}.1`,
+      ],
+    ]),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(results.violations[0].id)).toBeVisible();
+    await expect(canvas.queryByText('Learn how to resolve this violation')).not.toBeInTheDocument();
   },
 });
 

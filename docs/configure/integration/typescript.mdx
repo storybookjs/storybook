@@ -170,6 +170,8 @@ To fix this, add your workspace package source files to the `include` option:
 
 Adjust the path (`../../packages/ui/src/**/*.tsx`) to match your monorepo layout. You might expect that pointing `tsconfigPath` to a tsconfig that includes your workspace packages would solve this, but `tsconfigPath` only affects which compiler options are used. It does not change which files are included in the TypeScript program.
 
+A related case is a solution-style root `tsconfig.json` that only lists project `references` with empty `include`/`files` arrays. With Vite, `@joshwooding/vite-plugin-react-docgen-typescript` does follow those `references`, but TypeScript reads each referenced project from its build output, so the referenced projects must be built first (for example with `tsc -b`, with `composite` enabled) and their declaration outputs present — otherwise docgen can produce no docs at all, with no warning. Keep the workspace sources covered by the explicit `include` option above as well. With Webpack, `references` have no effect on which files are documented.
+
 ### The types are not being generated for my component
 
 If server-side docgen does not generate the expected types, you can use the legacy `react-docgen-typescript` path instead. This requires `features.docgenServer: false` and the packages listed above; the example includes the opt-out:

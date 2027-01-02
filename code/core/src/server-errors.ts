@@ -1,5 +1,6 @@
 import picocolors from 'picocolors';
 import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
+import { matchPackageName } from './common/utils/match-package-name.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
@@ -831,6 +832,54 @@ function removeAnsiEscapeCodes(input = '') {
   return input.replace(/\u001B\[[0-9;]*m/g, '');
 }
 
+const NEXTJS_POLYFILLS_MIGRATION_URL =
+  'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-most-nodejs-built-in-polyfills-removed-from-storybooknextjs';
+
+const REMOVED_NEXTJS_POLYFILLS = new Set([
+  'assert',
+  'constants',
+  'domain',
+  'http',
+  'https',
+  'os',
+  'path',
+  'punycode',
+  'querystring',
+  'string_decoder',
+  'sys',
+  'timers',
+  'tty',
+  'url',
+  'vm',
+  '_stream_duplex',
+  '_stream_passthrough',
+  '_stream_readable',
+  '_stream_transform',
+  '_stream_writable',
+]);
+
+function getRemovedNextjsPolyfills(
+  frameworkName: string | undefined,
+  errors: { message: string }[]
+): string[] {
+  if (!frameworkName || !matchPackageName(frameworkName, ['@storybook/nextjs'])) {
+    return [];
+  }
+  const missing = new Set<string>();
+  const pattern = /Can't resolve '(?:node:)?([^']+)'/g;
+  for (const err of errors) {
+    if (!err.message.includes('Module not found')) {
+      continue;
+    }
+    for (const match of err.message.matchAll(pattern)) {
+      if (REMOVED_NEXTJS_POLYFILLS.has(match[1])) {
+        missing.add(match[1]);
+      }
+    }
+  }
+  return [...missing];
+}
+
 export class WebpackCompilationError extends StorybookError {
   constructor(
     public data: {
@@ -839,6 +888,7 @@ export class WebpackCompilationError extends StorybookError {
         stack?: string;
         name?: string;
       }[];
+      frameworkName?: string;
     }
   ) {
     data.errors = data.errors.map((err) => {
@@ -850,15 +900,24 @@ export class WebpackCompilationError extends StorybookError {
       };
     });
 
+    const removedPolyfills = getRemovedNextjsPolyfills(data.frameworkName, data.errors);
+    const messageLines = [
+      'There were problems when compiling your code with Webpack.',
+      ...(removedPolyfills.length > 0
+        ? [
+            `@storybook/nextjs no longer polyfills these Node.js built-in modules in Storybook 11: ${removedPolyfills.join(', ')}.`,
+          ]
+        : []),
+      'Run Storybook with --debug-webpack for more information.',
+    ];
+
     super({
       name: 'WebpackCompilationError',
       category: Category.BUILDER_WEBPACK5,
       code: 3,
+      ...(removedPolyfills.length > 0 ? { documentation: NEXTJS_POLYFILLS_MIGRATION_URL } : {}),
       // This error message is a followup of errors logged by Webpack to the user
-      message: dedent`
-        There were problems when compiling your code with Webpack.
-        Run Storybook with --debug-webpack for more information.
-      `,
+      message: messageLines.join('\n'),
     });
   }
 }

@@ -56,5 +56,72 @@ describe('WebpackCompilationError', () => {
 
     expect(webpackError.data.errors[0].message).toEqual('Error 1 message');
     expect(webpackError.data.errors[1].message).toEqual('Error 2 message');
+    expect(webpackError.documentation).toBe(false);
+    expect(webpackError.message).toBe(
+      'There were problems when compiling your code with Webpack.\nRun Storybook with --debug-webpack for more information.'
+    );
+  });
+
+  it('adds migration guidance when @storybook/nextjs fails to resolve removed Node.js built-ins', () => {
+    const webpackError = new WebpackCompilationError({
+      frameworkName: '@storybook/nextjs',
+      errors: [
+        new Error("Module not found: Error: Can't resolve 'path' in '/app/node_modules/picomatch'"),
+        new Error(
+          "Module not found: Error: Can't resolve 'path' in '/app/node_modules/next-i18next'"
+        ),
+        new Error("Module not found: Error: Can't resolve 'url' in '/app/src'"),
+      ],
+    });
+
+    expect(webpackError.documentation).toBe(
+      'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-most-nodejs-built-in-polyfills-removed-from-storybooknextjs'
+    );
+    expect(webpackError.message).toBe(
+      [
+        'There were problems when compiling your code with Webpack.',
+        '@storybook/nextjs no longer polyfills these Node.js built-in modules in Storybook 11: path, url.',
+        'Run Storybook with --debug-webpack for more information.',
+        '',
+        'More info: https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-most-nodejs-built-in-polyfills-removed-from-storybooknextjs',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it.each([
+    '@storybook/nextjs',
+    '/workspace/node_modules/@storybook/nextjs',
+    '/repo/node_modules/.pnpm/@storybook+nextjs@11.0.0/node_modules/@storybook/nextjs',
+    'C:\\workspace\\node_modules\\@storybook\\nextjs',
+  ])('matches framework %s and node: specifiers', (frameworkName) => {
+    const webpackError = new WebpackCompilationError({
+      frameworkName,
+      errors: [new Error("Module not found: Error: Can't resolve 'node:os' in '/app/src'")],
+    });
+
+    expect(webpackError.documentation).toBe(
+      'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-most-nodejs-built-in-polyfills-removed-from-storybooknextjs'
+    );
+    expect(webpackError.message).toContain('os');
+  });
+
+  it.each([
+    ['@storybook/react-webpack5', "Module not found: Error: Can't resolve 'path' in '/app/src'"],
+    ['@storybook/nextjs-vite', "Module not found: Error: Can't resolve 'path' in '/app/src'"],
+    [
+      '/repo/node_modules/.pnpm/@storybook+nextjs-vite@11.0.0',
+      "Module not found: Error: Can't resolve 'path' in '/app/src'",
+    ],
+    [undefined, "Module not found: Error: Can't resolve 'path' in '/app/src'"],
+    ['@storybook/nextjs', "Module not found: Error: Can't resolve 'buffer' in '/app/src'"],
+    ['@storybook/nextjs', "Module not found: Error: Can't resolve 'my-missing-pkg' in '/app/src'"],
+  ])('leaves documentation unset for framework %s and error %s', (frameworkName, message) => {
+    const webpackError = new WebpackCompilationError({
+      frameworkName,
+      errors: [new Error(message)],
+    });
+
+    expect(webpackError.documentation).toBe(false);
   });
 });

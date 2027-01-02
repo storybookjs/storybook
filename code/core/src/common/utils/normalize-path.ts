@@ -1,4 +1,4 @@
-import { posix } from 'node:path';
+import { normalize } from 'pathe';
 
 /**
  * Normalize a path to use forward slashes and remove .. and .
@@ -15,5 +15,5 @@ import { posix } from 'node:path';
  * @returns The normalized path
  */
 export function normalizePath(p: string) {
-  return posix.normalize(p.replace(/\\/g, '/'));
+  return normalize(p.replace(/\\/g, '/'));
 }

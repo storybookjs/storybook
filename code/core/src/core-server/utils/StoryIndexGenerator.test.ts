@@ -176,6 +176,52 @@ describe('StoryIndexGenerator', () => {
           }
         `);
       });
+
+      it('indexes inherited story tags and attached test tags', async () => {
+        const specifier = normalizeStoriesEntry('./src/A.stories.js', options);
+        const source = [
+          "import { config } from '#.storybook/preview';",
+          "const meta = config.meta({ title: 'Inherited' });",
+          "const baseTags = ['critical', 'smoke'];",
+          'const Base = meta.story({ tags: baseTags });',
+          "export const Primary = Base.extend({ tags: ['!smoke', 'own'] });",
+          "const testOptions = { tags: ['attached'] };",
+          'export const Secondary = meta.story({});',
+          "Secondary.test('renders', testOptions, async () => {});",
+        ].join('\n');
+        const indexer: Indexer = {
+          test: csfIndexer.test,
+          createIndex: async (fileName, indexerOptions) =>
+            loadCsf(source, { makeTitle: indexerOptions.makeTitle, fileName }).parse().indexInputs,
+        };
+        const generator = new StoryIndexGenerator([specifier], {
+          ...options,
+          indexers: [indexer],
+        });
+        await generator.initialize();
+
+        const { storyIndex } = await generator.getIndexAndStats();
+
+        expect(storyIndex.entries['inherited--primary']?.tags).toEqual([
+          'dev',
+          'test',
+          'manifest',
+          'critical',
+          'own',
+        ]);
+        expect(storyIndex.entries['inherited--secondary']?.tags).toEqual([
+          'dev',
+          'test',
+          'manifest',
+        ]);
+        expect(storyIndex.entries['inherited--secondary:renders']?.tags).toEqual([
+          'dev',
+          'test',
+          'manifest',
+          'attached',
+          'test-fn',
+        ]);
+      });
     });
     describe('single file .story specifier', () => {
       it('extracts stories from the right files', async () => {

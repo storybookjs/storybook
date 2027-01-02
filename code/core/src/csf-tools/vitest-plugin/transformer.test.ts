@@ -1049,6 +1049,81 @@ describe('transformer', () => {
           }
         `);
       });
+
+      it('includes stories selected by inherited local tags', async () => {
+        const code = `
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          const localTags = ['critical'];
+          const Base = meta.story({ tags: localTags });
+          export const Primary = Base.extend({});
+          export const Secondary = meta.story({});
+        `;
+
+        const result = await transform({
+          code,
+          tagsFilter: { include: ['critical'], exclude: [], skip: [] },
+        });
+
+        expect(result.code).toContain('_test("Primary"');
+        expect(result.code).not.toContain('_test("Secondary"');
+      });
+
+      it('excludes stories whose inherited local tags negate the test tag', async () => {
+        const code = `
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          const Base = meta.story({ tags: ['!test'] });
+          export const Primary = Base.extend({});
+          export const Secondary = meta.story({});
+        `;
+
+        const result = await transform({ code });
+
+        expect(result.code).not.toContain('_test("Primary"');
+        expect(result.code).toContain('_test("Secondary"');
+      });
+
+      it('fails discovery when inherited tags that affect selection cannot be read', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        const code = `
+          import { config } from '#.storybook/preview';
+          import { sharedTags } from './shared';
+          const meta = config.meta({});
+          const Base = meta.story({ tags: sharedTags });
+          export const Primary = Base.extend({});
+        `;
+
+        try {
+          await expect(transform({ code })).rejects.toThrow(
+            /Could not read the tags that story "Primary" inherits .*test tags filter/
+          );
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('keeps stories with unresolved inherited tags when the tags filter has no include or exclude tags', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        const code = `
+          import { config } from '#.storybook/preview';
+          import { sharedTags } from './shared';
+          const meta = config.meta({});
+          const Base = meta.story({ tags: sharedTags });
+          export const Primary = Base.extend({});
+        `;
+
+        try {
+          const result = await transform({
+            code,
+            tagsFilter: { include: [], exclude: [], skip: ['smoke'] },
+          });
+
+          expect(result.code).toContain('_test("Primary"');
+        } finally {
+          warn.mockRestore();
+        }
+      });
     });
 
     describe('source map calculation', () => {

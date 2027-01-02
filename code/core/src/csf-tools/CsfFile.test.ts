@@ -3212,24 +3212,209 @@ describe('CsfFile', () => {
         });
       });
 
-      it('indexes a story whose parent story is not exported and has tags it cannot read', () => {
-        const { stories } = loadCsf(
-          dedent`
-            import { config } from '#.storybook/preview'
-            import { sharedTags } from './tags';
-            const meta = config.meta({ component: 'foo' });
-            const Base = meta.story({ tags: sharedTags });
-            const Spread = meta.story({ tags: [...sharedTags, 'spread'], play: async () => {} });
-            export const A = Base.extend({ tags: ['a'] });
-            export const B = Spread.extend({ tags: ['b'] });
-          `,
-          { makeTitle }
-        ).parse();
+      it('warns when an unexported parent has tags it cannot read and keeps readable tags', () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        try {
+          const { stories } = loadCsf(
+            dedent`
+              import { config } from '#.storybook/preview'
+              import { sharedTags } from './tags';
+              const meta = config.meta({ component: 'foo' });
+              const Base = meta.story({ tags: sharedTags });
+              const Spread = meta.story({ tags: [...sharedTags, 'spread'], play: async () => {} });
+              export const A = Base.extend({ tags: ['a'] });
+              export const B = Spread.extend({ tags: ['b'] });
+            `,
+            { makeTitle, fileName: 'Button.stories.ts' }
+          ).parse();
+          const warnings = warn.mock.calls.map(([message]) => String(message));
 
-        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
-          A: ['a'],
-          B: ['b', 'play-fn'],
-        });
+          expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+            A: ['a'],
+            B: ['spread', 'b', 'play-fn'],
+          });
+          expect(warnings).toHaveLength(2);
+          expect(warnings[0]).toMatch(
+            /^Could not read the tags that story "A" inherits.*Button\.stories\.ts \(line \d+, col \d+\)$/
+          );
+          expect(warnings[1]).toMatch(
+            /^Could not read the tags that story "B" inherits.*Button\.stories\.ts \(line \d+, col \d+\)$/
+          );
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('keeps locally resolvable inherited tags in order in the index inputs', () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        try {
+          const csf = loadCsf(
+            dedent`
+              import { config } from '#.storybook/preview';
+              const meta = config.meta({ title: 'Button' });
+              const baseTags = ['critical'] as const;
+              const inheritedTags = [...baseTags, 'smoke', '!critical'];
+              const Root = meta.story({ tags: inheritedTags });
+              const Middle = Root.extend({ tags: ['!smoke'] });
+              export const Primary = Middle.extend({ tags: ['own'] });
+            `,
+            { makeTitle, fileName: 'Button.stories.ts' }
+          ).parse();
+
+          expect(csf.stories[0].tags).toEqual(['critical', 'smoke', '!critical', '!smoke', 'own']);
+          expect(csf.indexInputs).toEqual([
+            expect.objectContaining({
+              exportName: 'Primary',
+              type: 'story',
+              subtype: 'story',
+              tags: ['critical', 'smoke', '!critical', '!smoke', 'own'],
+            }),
+          ]);
+          expect(warn).not.toHaveBeenCalled();
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('warns when an extended story parent is imported', () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        try {
+          const { stories } = loadCsf(
+            dedent`
+              import { config } from '#.storybook/preview';
+              import { Base } from './Button.stories';
+              const meta = config.meta({ title: 'Button' });
+              export const Primary = Base.extend({ tags: ['own'] });
+            `,
+            { makeTitle, fileName: 'Button.stories.ts' }
+          ).parse();
+          const warnings = warn.mock.calls.map(([message]) => String(message));
+
+          expect(stories[0].tags).toEqual(['own']);
+          expect(warnings).toEqual([
+            expect.stringMatching(
+              /^Could not read the tags that story "Primary" inherits.*Button\.stories\.ts \(line \d+, col \d+\)$/
+            ),
+          ]);
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('reads parent options from local variables and treats untagged or render-only parents and tests without tags as having no tags', () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        try {
+          const csf = loadCsf(
+            dedent`
+              import { config } from '#.storybook/preview';
+              const meta = config.meta({ title: 'Button' });
+              const parentOptions = { tags: ['critical'] } satisfies object;
+              const Base = meta.story(parentOptions);
+              const Empty = meta.story({});
+              const render = () => null;
+              const RenderBase = meta.story(render);
+              export const A = Base.extend({ tags: ['own'] });
+              export const B = Empty.extend({});
+              export const C = RenderBase.extend({});
+              export const D = meta.story({});
+              D.test('without options', async () => {});
+              D.test('without tags', { args: { label: 'x' } }, async () => {});
+            `,
+            { makeTitle }
+          ).parse();
+
+          expect(Object.fromEntries(csf.stories.map(({ name, tags }) => [name, tags]))).toEqual({
+            A: ['critical', 'own'],
+            B: undefined,
+            C: undefined,
+            D: undefined,
+          });
+          expect(csf.getStoryTests('D').map((test) => test.tags)).toEqual([[], []]);
+          expect(warn).not.toHaveBeenCalled();
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('reads attached test tags from local options and TS assertions', () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        try {
+          const csf = loadCsf(
+            dedent`
+              import { config } from '#.storybook/preview';
+              const meta = config.meta({ title: 'Button' });
+              const localTags = ['smoke'] as const;
+              const localOptions = { tags: localTags } satisfies object;
+              export const A = meta.story({});
+              A.test('inline', { tags: ['inline-tag'] } as const, async () => {});
+              A.test('local options', localOptions, async () => {});
+              A.test('local tags', { tags: localTags }, async () => {});
+            `,
+            { makeTitle }
+          ).parse();
+
+          expect(csf._tests.map((test) => test.tags)).toEqual([
+            ['inline-tag'],
+            ['smoke'],
+            ['smoke'],
+          ]);
+          expect(warn).not.toHaveBeenCalled();
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('warns when attached test options or tags cannot be read', () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        try {
+          const csf = loadCsf(
+            dedent`
+              import preview from '../.storybook/preview';
+              import { Button } from './Button';
+              import { sharedTags, testOptions } from './shared';
+              const meta = preview.meta({ title: 'Button', component: Button });
+              const Base = meta.story({ tags: sharedTags });
+              export const Primary = Base.extend({});
+              export const Secondary = meta.story({});
+              Secondary.test('renders', testOptions, async () => {});
+              Secondary.test('local options with imported tags', { tags: sharedTags }, async () => {});
+            `,
+            { fileName: 'src/Button.stories.tsx', makeTitle }
+          ).parse();
+          const warnings = warn.mock.calls.map(([message]) => String(message));
+
+          expect(csf._tests.map((test) => test.tags)).toEqual([[], []]);
+          expect(warnings).toHaveLength(3);
+          expect(warnings).toContainEqual(
+            expect.stringMatching(
+              /^Could not read the tags that story "Primary" inherits.*src\/Button\.stories\.tsx \(line \d+, col \d+\)$/
+            )
+          );
+          expect(warnings).toContainEqual(
+            expect.stringMatching(
+              /^Could not read the tags of test "renders" on story "Secondary".*src\/Button\.stories\.tsx \(line \d+, col \d+\)$/
+            )
+          );
+          expect(warnings).toContainEqual(
+            expect.stringMatching(
+              /^Could not read the tags of test "local options with imported tags" on story "Secondary".*src\/Button\.stories\.tsx \(line \d+, col \d+\)$/
+            )
+          );
+          expect(
+            csf.indexInputs.map((input) => ({
+              exportName: input.exportName,
+              subtype: input.type === 'story' ? input.subtype : input.type,
+              tags: input.tags,
+            }))
+          ).toEqual([
+            { exportName: 'Primary', subtype: 'story', tags: [] },
+            { exportName: 'Secondary', subtype: 'story', tags: [] },
+            { exportName: 'Secondary', subtype: 'test', tags: ['!autodocs', 'test-fn'] },
+            { exportName: 'Secondary', subtype: 'test', tags: ['!autodocs', 'test-fn'] },
+          ]);
+        } finally {
+          warn.mockRestore();
+        }
       });
 
       it('story test - index snapshot', () => {

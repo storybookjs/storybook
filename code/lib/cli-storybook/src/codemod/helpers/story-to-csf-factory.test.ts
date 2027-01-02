@@ -539,6 +539,198 @@ describe('stories codemod', () => {
   });
 
   describe('typescript', () => {
+    it('moves legacy Docs settings into docs.story with a CSS iframe height', async () => {
+      const result = await transform(dedent`
+        import type { Meta } from '@storybook/react-vite';
+        const meta = {
+          component: Modal,
+          parameters: { docs: { inlineStories: false, iframeHeight: 600 } },
+        } satisfies Meta<typeof Modal>;
+        export default meta;
+        export const Open = {};
+      `);
+
+      expect(result).toMatchInlineSnapshot(`
+        import preview from "#.storybook/preview";
+        const meta = preview.meta({
+          component: Modal,
+          parameters: { docs: { story: { inline: false, iframeHeight: "600px" } } },
+        });
+        export const Open = meta.story();
+      `);
+      expect(await transform(result)).toBe(result);
+    });
+
+    it('keeps other Docs options and merges literal settings into the story block', async () => {
+      await expect(
+        transform(dedent`
+        export default {
+          component: Modal,
+          parameters: {
+            docs: {
+              inlineStories: true,
+              iframeHeight: '40vh',
+              story: { autoplay: true, height: '20rem' },
+            },
+            design: { type: 'figma' },
+          },
+        };
+        export const Open = {};
+      `)
+      ).resolves.toMatchInlineSnapshot(`
+        import preview from "#.storybook/preview";
+        const meta = preview.meta({
+          component: Modal,
+          parameters: {
+            docs: {
+              story: {
+                autoplay: true,
+                height: "20rem",
+                inline: true,
+                iframeHeight: "40vh",
+              },
+            },
+            design: { type: "figma" },
+          },
+        });
+        export const Open = meta.story();
+      `);
+    });
+
+    it('keeps matching nested settings and converts a zero height', async () => {
+      const result = await transform(dedent`
+        export default {
+          parameters: { docs: { inlineStories: false, story: { inline: false }, iframeHeight: 0 } as const },
+        };
+        export const Open = {};
+      `);
+      expect(result).toContain('docs: { story: { inline: false, iframeHeight: "0px" } } as const');
+    });
+
+    it('migrates story overrides and meta defaults independently', async () => {
+      const result = await transform(dedent`
+        export default { parameters: { docs: { inlineStories: true } } };
+        export const Open = { parameters: { docs: { inlineStories: false, iframeHeight: 600 } } };
+      `);
+      expect(result).toMatchInlineSnapshot(`
+        import preview from "#.storybook/preview";
+        const meta = preview.meta({
+          parameters: { docs: { story: { inline: true } } },
+        });
+        export const Open = meta.story({
+          parameters: { docs: { story: { inline: false, iframeHeight: "600px" } } },
+        });
+      `);
+    });
+
+    it.each([
+      'const docs = { inlineStories: false }; export default { parameters: { docs } };',
+      'const parameters = { docs: { inlineStories: false } }; export default { parameters };',
+    ])('follows an exclusively owned constant in %s', async (source) => {
+      const result = await transform(`${source} export const Open = {};`);
+      expect(result).toContain('story: { inline: false }');
+    });
+
+    it('rolls back all Docs edits and reports a shared constant once', async () => {
+      vi.mocked(logger.warn).mockClear();
+      const result = await transform(dedent`
+        const docs = { iframeHeight: 400 };
+        export default { parameters: { docs: { inlineStories: true } } };
+        export const Open = { parameters: { docs } };
+        export const Closed = { parameters: { docs } };
+      `);
+      expect(result).toContain('const docs = { iframeHeight: 400 }');
+      expect(result).toContain('preview.meta({ parameters: { docs: { inlineStories: true } } })');
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/Component\.stories\.tsx.*shared.*#deprecated-docs-parameters/i)
+      );
+    });
+
+    it('allows a read of an unrelated parameter', async () => {
+      const result = await transform(dedent`
+        const meta = { parameters: { design: {}, docs: { inlineStories: true } } };
+        export default meta;
+        export const Open = { args: { design: meta.parameters.design } };
+      `);
+      expect(result).toContain('story: { inline: true }');
+      expect(result).toContain('design: meta.input.parameters.design');
+    });
+
+    it.each(['{ ...meta }', "meta['parameters']", 'meta[key]'])(
+      'preserves Docs settings exposed by %s',
+      async (read) => {
+        const result = await transform(dedent`
+        const meta = { parameters: { docs: { iframeHeight: 600 } } };
+        export default meta;
+        export const Open = { args: { data: ${read} } };
+      `);
+        expect(result).toContain('docs: { iframeHeight: 600 }');
+      }
+    );
+
+    it('preserves the value another story reads from the first story', async () => {
+      const result = await transform(dedent`
+        export default {};
+        export const Open = { parameters: { docs: { iframeHeight: 600 } } };
+        export const Closed = { args: { height: Open.parameters.docs.iframeHeight } };
+      `);
+      expect(result).toContain('docs: { iframeHeight: 600 }');
+      expect(result).toContain('height: Open.input.parameters.docs.iframeHeight');
+    });
+
+    it('allows unrelated Docs reads and static bracket access', async () => {
+      const result = await transform(dedent`
+        const meta = { parameters: { docs: { iframeHeight: 600, story: { autoplay: true } } } };
+        export default meta;
+        export const Open = { args: { autoplay: meta['parameters'].docs.story.autoplay } };
+      `);
+      expect(result).toContain('iframeHeight: "600px"');
+    });
+
+    it('ignores a spread in another story when the height is already nested', async () => {
+      vi.mocked(logger.warn).mockClear();
+      await transform(dedent`
+        export default { parameters: { docs: { story: { iframeHeight: '600px' } } } };
+        export const Open = { ...defaults };
+      `);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('keeps the numeric height when a story reads it from meta', async () => {
+      const result = await transform(dedent`
+        const meta = { parameters: { docs: { iframeHeight: 600 } } };
+        export default meta;
+        export const Open = { args: { height: meta.parameters.docs.iframeHeight } };
+      `);
+      expect(result).toContain('docs: { iframeHeight: 600 }');
+      expect(result).toContain('height: meta.input.parameters.docs.iframeHeight');
+    });
+
+    it.each([
+      'docs: { inlineStories: false, story: { inline: true } }',
+      'docs: { inlineStories: true, iframeHeight: getHeight() }',
+      'docs: { inlineStories: false, iframeHeight: 300, story: { iframeHeight: "30vh" } }',
+      'docs: { ...defaults, inlineStories: false }',
+      'docs: { inlineStories: false }, ...defaults',
+      'docs: { inlineStories: true, story: shared }',
+      'docs: { iframeHeight: 300, iframeHeight: 400 }',
+    ])('leaves ambiguous Docs settings together and reports the file for %s', async (fields) => {
+      vi.mocked(logger.warn).mockClear();
+      const parameters = `parameters: { ${fields} }`;
+      const result = await storyToCsfFactory(
+        {
+          source: `export default { ${parameters} }; export const Open = {};`,
+          path: 'Modal.stories.tsx',
+        },
+        { previewConfigPath: '#.storybook/preview', useSubPathImports: true }
+      );
+      expect(result).toContain(`preview.meta({ ${parameters} })`);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/Modal\.stories\.tsx.*parameters\.docs\.story/)
+      );
+    });
+
     const inlineMetaSatisfies = dedent`
         import { Meta, StoryObj as CSF3 } from '@storybook/react';
         import { ComponentProps } from './Component';

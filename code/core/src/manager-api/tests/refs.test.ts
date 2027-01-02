@@ -2,31 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { API_Refs, StoryIndex } from 'storybook/internal/types';
 
+import type { ModuleArgs } from '../lib/types.tsx';
 import { transformStoryIndexToStoriesHash } from '../lib/stories.ts';
 import { getSourceType, init as initRefs } from '../modules/refs.ts';
 import type { State } from '../root.tsx';
-import type Store from '../store.ts';
 import { createCommitLaggingStore } from '../test-utils/store.ts';
 
-const fetchMock = vi.fn(() => Promise.resolve({})) as unknown as ReturnType<
-  typeof vi.fn<typeof fetch>
->;
-
-beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  vi.stubGlobal('REFS', {
-    fake: {
-      id: 'fake',
-      url: 'https://example.com',
-      title: 'Fake',
-    },
+import {
+  createMockStore,
+  fetchMock,
+  provider,
+  setupRefGlobals,
+  setupResponses,
+} from '../test-utils/refs.ts';
+function fetchRequests() {
+  return fetchMock.mock.calls.map(([url, { signal, ...options } = {}]) => {
+    expect(signal).toBeDefined();
+    return [url, options];
   });
-  vi.stubGlobal('location', { origin: 'https://storybook.js.org', pathname: '/storybook/' });
-});
-
-const provider = {
-  getConfig: vi.fn().mockReturnValue({}),
-};
+}
 
 const store = {
   getState: vi.fn().mockReturnValue({
@@ -42,84 +36,10 @@ const store = {
   setState: vi.fn((a: any) => {}),
 };
 
-function createMockStore(initialState: Partial<State> = {}) {
-  let state = initialState;
-  return {
-    getState: vi.fn(() => state),
-    setState: vi.fn((s: typeof state) => {
-      state = { ...state, ...s };
-      return Promise.resolve(state);
-    }),
-  } as any as Store;
-}
-
-interface ResponseResult {
-  ok?: boolean;
-  status?: number;
-  url?: string;
-  err?: Error;
-  response?: () => never | object | Promise<object>;
-}
-
-type ResponseKeys =
-  | 'indexPrivate'
-  | 'indexPublic'
-  | 'storiesPrivate'
-  | 'storiesPublic'
-  | 'iframe'
-  | 'metadata';
-
-function respond(result: ResponseResult): Promise<Response> {
-  const { err, ok, status, url, response } = result;
-  if (err) {
-    return Promise.reject(err);
-  }
-
-  return Promise.resolve({
-    ok: ok ?? !!response,
-    status: status ?? (ok ? 200 : 500),
-    url,
-    json: response,
-  } as Response);
-}
-
-const setupResponses = ({
-  indexPrivate,
-  indexPublic,
-  storiesPrivate,
-  storiesPublic,
-  iframe,
-  metadata,
-}: Partial<Record<ResponseKeys, ResponseResult>>) => {
-  fetchMock.mockClear();
+beforeEach(() => {
+  setupRefGlobals();
   store.setState.mockClear();
-
-  fetchMock.mockImplementation((l, o) => {
-    if (typeof l !== 'string') {
-      throw new Error('Wrong request type');
-    }
-
-    if (l.includes('index') && o?.credentials === 'include' && indexPrivate) {
-      return respond(indexPrivate);
-    }
-    if (l.includes('index') && o?.credentials === 'omit' && indexPublic) {
-      return respond(indexPublic);
-    }
-    if (l.includes('stories') && o?.credentials === 'include' && storiesPrivate) {
-      return respond(storiesPrivate);
-    }
-    if (l.includes('stories') && o?.credentials === 'omit' && storiesPublic) {
-      return respond(storiesPublic);
-    }
-    if (l.includes('iframe') && iframe) {
-      return respond(iframe);
-    }
-    if (l.includes('metadata') && metadata) {
-      return respond(metadata);
-    }
-    throw new Error(`Called URL ${l} without setting up mock`);
-  });
-};
+});
 
 describe('Refs API', () => {
   describe('getSourceType(source)', () => {
@@ -161,9 +81,9 @@ describe('Refs API', () => {
       initRefs({ provider, store } as any);
 
       // the `runCheck` is async, so we need to wait for it to finish
-      await vi.waitFor(() => fetchMock.mock.calls.length > 0);
+      await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2));
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -200,9 +120,9 @@ describe('Refs API', () => {
       initRefs({ provider, store } as any);
 
       // the `runCheck` is async, so we need to wait for it to finish
-      await vi.waitFor(() => fetchMock.mock.calls.length > 0);
+      await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2));
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json?version=2.1.3-rc.2",
@@ -251,7 +171,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -274,25 +194,17 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
-              "indexError": {
-                "message": "Error: Loading of ref failed
-          at fetch (lib/api/src/modules/refs.ts)
-
-        URL: https://example.com
-
-        We weren't able to load the above URL,
-        it's possible a CORS error happened.
-
-        Please check your dev-tools network tab.",
-              },
+              "indexError": [SB_MANAGER_API_0002 (ComposedIndexError): Could not load the composed Storybook index. Unexpected response: 500],
+              "indexLoading": false,
               "internal_index": undefined,
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -321,7 +233,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -344,25 +256,17 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
-              "indexError": {
-                "message": "Error: Loading of ref failed
-          at fetch (lib/api/src/modules/refs.ts)
-
-        URL: https://example.com
-
-        We weren't able to load the above URL,
-        it's possible a CORS error happened.
-
-        Please check your dev-tools network tab.",
-              },
+              "indexError": [Error: TypeError: Failed to fetch],
+              "indexLoading": false,
               "internal_index": undefined,
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -398,7 +302,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -456,19 +360,10 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -489,17 +384,21 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -508,17 +407,21 @@ describe('Refs API', () => {
         }
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -555,19 +458,10 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -588,17 +482,21 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -624,7 +522,7 @@ describe('Refs API', () => {
 
         await api.checkRef({ id: 'fake', url: 'https://example.com', title: 'Fake' });
 
-        return store.setState.mock.calls[0][0].refs.fake.url;
+        return store.setState.mock.calls.at(-1)![0].refs.fake.url;
       };
 
       it('composes the ref from the origin that served its index in dev mode', async () => {
@@ -680,19 +578,10 @@ describe('Refs API', () => {
         versions: { a: 'http://example.com/a', b: 'http://example.com/b' },
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -713,17 +602,21 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -762,19 +655,10 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -795,17 +679,22 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexAccessDenied": true,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
+              "previewInitialized": false,
+              "storyUpdates": undefined,
               "title": "Fake",
-              "type": "auto-inject",
+              "type": "lazy",
               "url": "https://example.com",
             },
           },
@@ -815,7 +704,14 @@ describe('Refs API', () => {
 
     it('checks refs (auth with 401)', async () => {
       // given
-      const { api } = initRefs({ provider, store } as any, { runCheck: false });
+      const stateStore = createMockStore({
+        refs: {
+          fake: { id: 'fake', url: 'https://example.com', title: 'Fake', previewInitialized: true },
+        },
+      });
+      const { api } = initRefs({ provider, store: stateStore } as unknown as ModuleArgs, {
+        runCheck: false,
+      });
 
       setupResponses({
         indexPrivate: {
@@ -841,17 +737,22 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect({ refs: api.getRefs() }).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexAccessDenied": true,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
+              "previewInitialized": false,
+              "storyUpdates": undefined,
               "title": "Fake",
-              "type": "auto-inject",
+              "type": "lazy",
               "url": "https://example.com",
             },
           },
@@ -884,20 +785,10 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-                "Authorization": "Basic dXNlcjpwYXNz",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -923,7 +814,12 @@ describe('Refs API', () => {
 
     it('checks refs (mixed)', async () => {
       // given
-      const { api } = initRefs({ provider, store } as any, { runCheck: false });
+      const stateStore = createMockStore({
+        refs: { fake: { id: 'fake', url: 'https://example.com', previewInitialized: true } },
+      });
+      const { api } = initRefs({ provider, store: stateStore } as unknown as ModuleArgs, {
+        runCheck: false,
+      });
 
       fetchMock.mockClear();
       store.setState.mockClear();
@@ -951,19 +847,10 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -984,26 +871,12 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
-        {
-          "refs": {
-            "fake": {
-              "filteredIndex": undefined,
-              "id": "fake",
-              "index": undefined,
-              "internal_index": undefined,
-              "loginUrl": "https://example.com/login",
-              "title": "Fake",
-              "type": "auto-inject",
-              "url": "https://example.com",
-              "versions": {
-                "1.0.0": "https://example.com/v1",
-                "2.0.0": "https://example.com",
-              },
-            },
-          },
-        }
-      `);
+      expect(api.getRefs().fake).toMatchObject({
+        loginUrl: 'https://example.com/login',
+        previewInitialized: false,
+        indexAccessDenied: true,
+        versions: { '1.0.0': 'https://example.com/v1', '2.0.0': 'https://example.com' },
+      });
     });
 
     it('checks refs (serverside-success)', async () => {
@@ -1034,19 +907,10 @@ describe('Refs API', () => {
         type: 'server-checked',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "omit",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "omit",
               "headers": {
@@ -1067,17 +931,21 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -1116,19 +984,10 @@ describe('Refs API', () => {
         type: 'unknown',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -1149,17 +1008,21 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -1225,7 +1088,7 @@ describe('Refs API', () => {
           title: 'Fake',
         });
 
-        const { refs } = store.setState.mock.calls[0][0];
+        const { refs } = store.setState.mock.calls.at(-1)![0];
         const hash = refs.fake.index;
 
         // We need exact key ordering, even if in theory JS doesn't guarantee it
@@ -1280,7 +1143,7 @@ describe('Refs API', () => {
           title: 'Fake',
         });
 
-        const { refs } = store.setState.mock.calls[0][0];
+        const { refs } = store.setState.mock.calls.at(-1)![0];
         const hash = refs.fake.index;
 
         // We need exact key ordering, even if in theory JS doesn't guarantee it
@@ -1421,13 +1284,10 @@ describe('Refs API', () => {
       },
     });
 
-    await expect(
-      api.checkRef({
-        id: 'fake',
-        url: 'https://example.com',
-        title: 'Fake',
-      })
-    ).rejects.toThrow('Composition: Missing stories.json version');
+    await api.checkRef({ id: 'fake', url: 'https://example.com' });
+    expect(store.setState.mock.calls.at(-1)![0].refs.fake.indexError.message).toContain(
+      'Composition: Missing stories.json version'
+    );
   });
   describe('updateRef', () => {
     it('keeps an update to another ref that is not committed yet', async () => {

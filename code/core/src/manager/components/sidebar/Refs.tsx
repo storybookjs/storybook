@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Button } from 'storybook/internal/components';
 import { BookIcon } from '@storybook/icons';
 
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
@@ -86,32 +87,44 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
   const storybookState = useStorybookState();
   const {
     filteredIndex: index,
+    index: unfilteredIndex,
     id: refId,
     title = refId,
     isLoading: isLoadingMain,
-    hasEntries,
+    hasEntries: hostHasEntries,
     selectedStoryId,
     loginUrl,
     type,
     expanded = true,
     indexError,
+    indexLoading,
     previewInitialized,
     allStatuses,
   } = props;
 
   const length = useMemo(() => (index ? Object.keys(index).length : 0), [index]);
   const indicatorRef = useRef(null);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const retryContainer = useRef<HTMLSpanElement | null>(null);
+  const setRetryContainer = useCallback((container: HTMLSpanElement | null) => {
+    if (!container && retryContainer.current?.matches(':focus-within')) {
+      collapseRef.current?.focus();
+    }
+    retryContainer.current = container;
+  }, []);
 
   const isMain = refId === DEFAULT_REF_ID;
-  const isLoadingInjected =
-    (type === 'auto-inject' && !previewInitialized) || type === 'server-checked';
-  const isLoading = isLoadingMain || isLoadingInjected || type === 'unknown';
-  const isError = !!indexError;
+  const hasEntries = isMain ? hostHasEntries : !!Object.keys(unfilteredIndex ?? {}).length;
+  const isLoading = isMain
+    ? isLoadingMain
+    : !index && (!!indexLoading || (type === 'auto-inject' && !previewInitialized));
+  const isError = !!indexError && (isMain || !indexLoading);
+  const isStale = !isMain && !!index && isError;
   const isEmpty = !isLoading && length === 0;
   const isAuthRequired = !!loginUrl && length === 0;
   const activeFilterCount = getActiveFilterCount(storybookState);
 
-  const state = getStateType(isLoading, isAuthRequired, isError, isEmpty);
+  const state = getStateType(isLoading, isAuthRequired, isError && !isStale, isEmpty);
   const [isExpanded, setExpanded] = useState<boolean>(expanded);
 
   useEffect(() => {
@@ -132,6 +145,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
       {isMain || (
         <RefHead>
           <CollapseButton
+            ref={collapseRef}
             data-action="collapse-ref"
             onClick={handleClick}
             aria-label={`${isExpanded ? 'Hide' : 'Show'} ${title} stories`}
@@ -145,6 +159,20 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
             </span>
             <RefTitle title={title}>{title}</RefTitle>
           </CollapseButton>
+          {indexLoading && <span role="status">{index ? 'Refreshing…' : 'Loading…'}</span>}
+          {(indexError || props.previewFailed) && (
+            <span ref={setRetryContainer}>
+              <Button
+                disabled={indexLoading}
+                size="small"
+                variant="outline"
+                ariaLabel={`Retry ${title}`}
+                onClick={() => api.retryRef(refId)}
+              >
+                Retry
+              </Button>
+            </span>
+          )}
           <RefIndicator {...props} state={state} ref={indicatorRef} />
         </RefHead>
       )}
@@ -152,8 +180,12 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
         <Wrapper data-title={title}>
           {/* @ts-expect-error (non strict) */}
           {state === 'auth' && <AuthBlock id={refId} loginUrl={loginUrl} />}
-          {/* @ts-expect-error (non strict) */}
-          {state === 'error' && <ErrorBlock error={indexError} />}
+          {isStale && (
+            <span role="status">
+              {length ? 'Refresh failed. Showing stale stories.' : 'Refresh failed.'}
+            </span>
+          )}
+          {state === 'error' && indexError && <ErrorBlock error={indexError} />}
           {state === 'loading' && <LoaderBlock isMain={isMain} />}
           {state === 'empty' && (
             <EmptyBlock

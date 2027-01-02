@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import React, { Fragment, useCallback, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
 import { logger } from 'storybook/internal/client-logger';
 import {
@@ -47,35 +47,39 @@ const ErrorDisplay = styled.pre(({ theme }) => ({
 }));
 
 export const AuthBlock: FC<{ loginUrl: string; id: string }> = ({ loginUrl, id }) => {
-  const [isAuthAttempted, setAuthAttempted] = useState(false);
+  const [completedUrl, setCompletedUrl] = useState<string>();
+  const poll = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearInterval(poll.current), []);
 
   const refresh = useCallback(() => {
     document.location.reload();
   }, []);
 
-  const open = useCallback<React.MouseEventHandler>((e) => {
+  const open: React.MouseEventHandler = (e) => {
     e.preventDefault();
     const childWindow = window.open(loginUrl, `storybook_auth_${id}`, 'resizable,scrollbars');
 
-    // poll for window to close
-    const timer = setInterval(() => {
-      if (!childWindow) {
-        logger.error('unable to access loginUrl window');
-        clearInterval(timer);
-      } else if (childWindow.closed) {
-        clearInterval(timer);
-        setAuthAttempted(true);
+    if (!childWindow) {
+      logger.error('unable to access loginUrl window');
+      return;
+    }
+
+    window.clearInterval(poll.current);
+    poll.current = window.setInterval(() => {
+      if (childWindow.closed) {
+        window.clearInterval(poll.current);
+        setCompletedUrl(loginUrl);
       }
     }, 1000);
-  }, []);
+  };
 
   return (
     <Contained>
       <Spaced>
-        {isAuthAttempted ? (
+        {completedUrl ? (
           <Fragment>
             <Text>
-              Authentication on <strong>{loginUrl}</strong> concluded. Refresh the page to fetch
+              Authentication on <strong>{completedUrl}</strong> concluded. Refresh the page to fetch
               this Storybook.
             </Text>
             <div>

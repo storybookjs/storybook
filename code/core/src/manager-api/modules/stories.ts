@@ -876,7 +876,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         if (index || filteredIndex) {
           await store.setState({ index, filteredIndex });
         }
-      } else {
+      } else if (!ref.indexAccessDenied) {
         const { id: refId, index, filteredIndex }: any = ref;
         // Cache the runtime enrichment on the ref so it survives index (re)builds in `setRef` and is
         // applied even when it arrives before the ref index is first composed (the deep-link race in
@@ -922,7 +922,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         if (index || filteredIndex) {
           await store.setState({ index, filteredIndex });
         }
-      } else {
+      } else if (!ref.indexAccessDenied) {
         const { id: refId, index, filteredIndex }: any = ref;
         const storyUpdates = {
           ...ref.storyUpdates,
@@ -946,8 +946,11 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     setPreviewInitialized: async (ref) => {
       if (!ref) {
         store.setState({ previewInitialized: true });
-      } else {
-        fullAPI.updateRef(ref.id, { previewInitialized: true });
+      } else if (!ref.indexAccessDenied) {
+        fullAPI.updateRef(ref.id, {
+          previewInitialized: true,
+          ...(ref.previewFailed && { previewFailed: false }),
+        });
       }
     },
 
@@ -1078,18 +1081,17 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   const applyCurrentFilters = async () => {
     const { internal_index: index } = store.getState();
 
-    if (!index) {
-      return false;
+    if (index) await api.setIndex(index);
+
+    // Other refs can finish loading while the previous update commits.
+    for (const refId of Object.keys(fullAPI.getRefs())) {
+      const storyIndex = fullAPI.getRefs()[refId]?.internal_index;
+      if (storyIndex) {
+        await fullAPI.setRef(refId, { storyIndex });
+      }
     }
 
-    await api.setIndex(index);
-
-    const refs = await fullAPI.getRefs();
-    for (const [refId, { internal_index, ...ref }] of Object.entries(refs)) {
-      await fullAPI.setRef(refId, { ...ref, storyIndex: internal_index }, true);
-    }
-
-    return true;
+    return !!index;
   };
 
   // Simple queue so status-filter rebuilds never overlap.
@@ -1155,7 +1157,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         [k: string]: any;
       }
     ) {
-      const { sourceType } = getEventMetadata(this, fullAPI)!;
+      const sourceType = getEventMetadata(this, fullAPI)?.sourceType;
 
       if (sourceType === 'local') {
         const state = store.getState();
@@ -1177,6 +1179,12 @@ export const init: ModuleFn<SubAPI, SubState> = ({
          * - If the user started storybook with a specific page-URL like "/settings/about"
          */
         if (isCanvasRoute) {
+          if (state.refId) {
+            if (!fullAPI.getRefs()[state.refId]?.url) {
+              navigateWithQueryParams(`/${viewMode}/${storyId}`, { replace: true });
+            }
+            return;
+          }
           const { filteredIndex } = state;
 
           if (filteredIndex && !stateHasSelection) {
@@ -1218,12 +1226,14 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   // the preview.js file or the index to load). Once it has a selection, it will render its own
   // preparing spinner.
   provider.channel?.on(CURRENT_STORY_WAS_SET, function handler(this: any) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     api.setPreviewInitialized(ref);
   });
 
   provider.channel?.on(STORY_CHANGED, function handler(this: any) {
-    const { sourceType } = getEventMetadata(this, fullAPI)!;
+    const sourceType = getEventMetadata(this, fullAPI)?.sourceType;
 
     if (sourceType === 'local') {
       const options = api.getCurrentParameter('options');
@@ -1237,7 +1247,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     STORY_PREPARED,
     function handler(this: any, { id, ...update }: StoryPreparedPayload) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       api.updateStory(id, { ...update, prepared: true }, ref);
 
       if (!ref) {
@@ -1255,7 +1267,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     STORY_FINISHED,
     function handler(this: any, { storyId: finishedStoryId }: StoryFinishedPayload) {
-      const { sourceType } = getEventMetadata(this, fullAPI)!;
+      const sourceType = getEventMetadata(this, fullAPI)?.sourceType;
       if (sourceType !== 'local') {
         return;
       }
@@ -1286,25 +1298,31 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     DOCS_PREPARED,
     function handler(this: any, { id, ...update }: DocsPreparedPayload) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       api.updateStory(id, { ...update, prepared: true }, ref);
     }
   );
 
   provider.channel?.on(SET_INDEX, function handler(this: any, index: API_PreparedStoryIndex) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
 
     if (!ref) {
       api.setIndex(index);
       const options = api.getCurrentParameter('options');
       fullAPI.setOptions(removeRemovedOptions(options!));
-    } else {
-      fullAPI.setRef(ref.id, { ...ref, storyIndex: index }, true);
+    } else if (!ref.indexAccessDenied) {
+      fullAPI.setRef(ref.id, { storyIndex: index, indexError: undefined, loginUrl: undefined });
     }
   });
 
   provider.channel?.on(SELECT_STORY, function handler(this: any, rawPayload: SelectStoryEvent) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     const payload = normalizeSelectStoryPayload(rawPayload);
 
     if ('storyId' in payload) {
@@ -1324,19 +1342,27 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       this: any,
       { storyId, args }: { storyId: StoryId; args: Args }
     ) {
-      const { ref } = getEventMetadata(this, fullAPI)!;
+      const meta = getEventMetadata(this, fullAPI);
+      if (!meta) return;
+      const { ref } = meta;
       api.updateStory(storyId, { args }, ref);
     }
   );
 
-  // When there's a preview error, we don't show it in the manager, but simply
-  provider.channel?.on(CONFIG_ERROR, function handleConfigError(this: any, err: any) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
-    api.setPreviewInitialized(ref);
+  provider.channel?.on(CONFIG_ERROR, function handleConfigError(this: any) {
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
+    // Show the error document instead of a spinner, but do not reuse it on retry.
+    if (!ref) api.setPreviewInitialized();
+    else if (!ref.indexAccessDenied)
+      fullAPI.updateRef(ref.id, { previewInitialized: true, previewFailed: true });
   });
 
   provider.channel?.on(STORY_MISSING, function handleConfigError(this: any, err: any) {
-    const { ref } = getEventMetadata(this, fullAPI)!;
+    const meta = getEventMetadata(this, fullAPI);
+    if (!meta) return;
+    const { ref } = meta;
     api.setPreviewInitialized(ref);
   });
 

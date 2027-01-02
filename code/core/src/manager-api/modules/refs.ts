@@ -1,15 +1,18 @@
 import type {
   API_ComposedRef,
   API_ComposedRefUpdate,
-  API_IndexHash,
-  API_RefStoryRuntimeData,
   API_Refs,
   API_SetRefData,
-  StoryIndex,
 } from 'storybook/internal/types';
 
-import { dedent } from 'ts-dedent';
-
+import {
+  failed,
+  fetchIndex,
+  parseUrl,
+  type Source,
+  type AccessDenied,
+} from '../lib/ref-discovery.ts';
+import { createRefQueue } from '../lib/ref-queue.ts';
 import { transformStoryIndexToStoriesHash } from '../lib/stories.ts';
 import type { ModuleFn } from '../lib/types.tsx';
 
@@ -53,6 +56,8 @@ export interface SubAPI {
    * @returns {Promise<void>} - A promise that resolves when the check is complete.
    */
   checkRef: (ref: API_SetRefData) => Promise<void>;
+  /** Reloads the selected version using the original request credentials. */
+  retryRef: (id: string) => Promise<void>;
   /**
    * Changes the version of a composed ref by its ID and URL.
    *
@@ -85,93 +90,6 @@ export const getSourceType = (source: string, refId?: string) => {
   return [null, null];
 };
 
-const addRefIds = (input: API_IndexHash, ref: API_ComposedRef): API_IndexHash => {
-  return Object.entries(input).reduce((acc, [id, item]) => {
-    return { ...acc, [id]: { ...item!, refId: ref.id } };
-  }, {} as API_IndexHash);
-};
-
-// A composed ref's story/docs entries are enriched at runtime from the preview's STORY_PREPARED /
-// DOCS_PREPARED events (args, argTypes, parameters, prepared) — data that is NOT in the ref's static
-// story index. That enrichment is cached per ref (`ref.storyUpdates`) and re-applied here whenever
-// `setRef` rebuilds the hash from the static index, so it is not wiped by re-composition and is
-// applied even when it arrives before the index is first composed (the deep-link race in #34553).
-const applyRefStoryUpdates = (
-  index: API_IndexHash,
-  storyUpdates: API_RefStoryRuntimeData | undefined
-): API_IndexHash => {
-  if (!storyUpdates) {
-    return index;
-  }
-  Object.entries(storyUpdates).forEach(([id, update]) => {
-    const entry = index[id];
-    if (entry && (entry.type === 'story' || entry.type === 'docs')) {
-      index[id] = { ...entry, ...update } as API_IndexHash[string];
-    }
-  });
-  return index;
-};
-
-async function handleRequest(
-  request: Response | Promise<Response | boolean> | boolean
-): Promise<API_SetRefData> {
-  if (!request) {
-    return {};
-  }
-
-  try {
-    const response = await request;
-    if (response === false || response === true) {
-      throw new Error('Unexpected boolean response');
-    }
-    if (!response.ok) {
-      // Check for 401 responses that may contain loginUrl
-      if (response.status === 401) {
-        try {
-          const json = await response.json();
-          if (json.loginUrl) {
-            return { loginUrl: json.loginUrl };
-          }
-        } catch {
-          // Fall through to error handling if JSON parsing fails
-        }
-      }
-      throw new Error(`Unexpected response not OK: ${response.statusText}`);
-    }
-
-    const json = await response.json();
-
-    if (json.entries || json.stories) {
-      return { storyIndex: json };
-    }
-
-    return json as API_SetRefData;
-  } catch (err: any) {
-    return { indexError: err };
-  }
-}
-
-interface UrlParseResult {
-  url: string;
-  authorization: string | undefined;
-}
-
-const parseUrl = (url: string): UrlParseResult => {
-  const credentialsRegex = /https?:\/\/(.+:.+)@/;
-  let cleanUrl = url;
-  let authorization;
-  const [, credentials] = url.match(credentialsRegex) || [];
-
-  if (credentials) {
-    cleanUrl = url.replace(`${credentials}@`, '');
-    authorization = btoa(`${credentials}`);
-  }
-  return {
-    url: cleanUrl,
-    authorization,
-  };
-};
-
 // In dev mode, the manager addresses messages to a ref's iframe by the origin of the ref's URL, so a
 // ref whose index is served from another origin after a redirect is composed from that origin.
 const getRedirectedRefUrl = (refUrl: string, indexResponseUrl: string | undefined): string => {
@@ -189,9 +107,140 @@ const getRedirectedRefUrl = (refUrl: string, indexResponseUrl: string | undefine
 };
 
 export const init: ModuleFn<SubAPI, SubState> = (
-  { store, provider, singleStory, docsOptions = {} },
+  { store, provider, singleStory, refId, docsOptions = {} },
   { runCheck = true } = {}
 ) => {
+  const refs: API_Refs = (!singleStory && globalThis.REFS) || {};
+  const requests = new Map<string, { source: Source; controller: AbortController }>();
+  const runCheckInQueue = createRefQueue();
+
+  const schedule = async (ref: API_SetRefData, mode: 'startup' | 'retry' | 'check') => {
+    const { id, url, version, type, versions } = ref;
+    if (!id || url === undefined) return;
+    const source = { id, url, version, type, versions };
+    const last = requests.get(id);
+    const original = last?.source ?? refs[id];
+    const sameSource = original?.url === url && original.version === version;
+    last?.controller.abort();
+    const controller = new AbortController();
+    requests.set(id, { source, controller });
+    const previous = api.getRefs()[id];
+    const parsed = parseUrl(url);
+    if (!sameSource && previous) {
+      // Publish the replacement source together with its empty cache before accepting preview events.
+      void api.setRef(id, {
+        url: parsed.url,
+        version,
+        type: 'unknown',
+        expanded: true,
+        indexLoading: true,
+        indexAccessDenied: false,
+        storyUpdates: undefined,
+        indexError: undefined,
+        loginUrl: undefined,
+        previewInitialized: false,
+        ...(previous?.previewFailed && { previewFailed: false }),
+        sourceUrl: refs[id]?.sourceUrl,
+      });
+    } else if (previous) {
+      // The failed frame is removed during discovery. Only its replacement can signal readiness.
+      void api.updateRef(id, {
+        indexLoading: true,
+        ...(previous.previewFailed && { previewInitialized: false }),
+      });
+    }
+
+    const reset = { indexLoading: false, loginUrl: undefined, indexError: undefined };
+    const versionLinks = (links?: Source['versions']) => {
+      const available = versions && Object.keys(versions).length ? versions : links;
+      return available ? { versions: available } : {};
+    };
+    const deny = (result: AccessDenied) =>
+      api.setRef(id, {
+        ...reset,
+        url: parsed.url,
+        type: 'lazy',
+        previewInitialized: false,
+        ...(api.getRefs()[id]?.previewFailed && { previewFailed: false }),
+        indexAccessDenied: true,
+        storyUpdates: undefined,
+        ...(result.kind === 'login'
+          ? { loginUrl: result.loginUrl, ...versionLinks(result.versions) }
+          : { indexError: result.error, ...versionLinks() }),
+      });
+    const fail = (error: Error) => {
+      const current = api.getRefs()[id];
+      // A legacy preview can supply a fresh index while discovery is in flight.
+      const fromPreview = current?.internal_index !== previous?.internal_index;
+      if (current?.internal_index && (fromPreview || sameSource)) {
+        return api.updateRef(id, {
+          ...reset,
+          ...(fromPreview ? { type: 'auto-inject' } : { indexError: error }),
+        });
+      }
+      return api.setRef(id, {
+        ...reset,
+        url: parsed.url,
+        type: !url || current?.indexAccessDenied ? 'lazy' : 'auto-inject',
+        indexError: error,
+      });
+    };
+
+    await runCheckInQueue(async () => {
+      const { signal } = controller;
+      if (signal.aborted) return;
+      const revalidate = mode === 'retry' || !!previous?.indexError || !!previous?.internal_index;
+      const result = await fetchIndex(source, parsed, signal, revalidate).catch(failed);
+      if (signal.aborted) return;
+      if (result.kind === 'failed') return fail(result.error);
+
+      // Revoke immediately. Metadata can refine the sign-in link but cannot restore access.
+      if (result.kind !== 'loaded') await deny(result);
+      const metadata = await result.metadata;
+      if (signal.aborted) return;
+      if (result.kind !== 'loaded') {
+        if (metadata.kind === 'login') {
+          if (
+            result.kind === 'login' &&
+            result.loginUrl === metadata.loginUrl &&
+            !metadata.versions
+          )
+            return;
+          return api.updateRef(id, {
+            loginUrl: metadata.loginUrl,
+            indexError: undefined,
+            ...versionLinks(metadata.versions),
+          });
+        }
+        if (metadata.kind === 'loaded' && metadata.data.versions) {
+          return api.updateRef(id, versionLinks(metadata.data.versions));
+        }
+        return;
+      }
+      if (metadata.kind === 'login') return deny(metadata);
+      const links = metadata.kind === 'loaded' ? metadata.data : {};
+      try {
+        await api.setRef(id, {
+          ...reset,
+          id,
+          type: 'lazy',
+          indexAccessDenied: false,
+          storyIndex: result.data,
+          url:
+            globalThis.CONFIG_TYPE === 'DEVELOPMENT'
+              ? getRedirectedRefUrl(parsed.url, result.responseUrl)
+              : parsed.url,
+          ...(links.sourceUrl && { sourceUrl: links.sourceUrl }),
+          ...versionLinks(links.versions),
+        });
+      } catch (error) {
+        // A malformed legacy fallback cannot override a denial.
+        if (!signal.aborted)
+          return result.priorDenial ? deny(result.priorDenial) : fail(failed(error).error);
+      }
+    }, mode !== 'startup');
+  };
+
   const api: SubAPI = {
     findRef: (source): any => {
       const refs = api.getRefs();
@@ -199,118 +248,21 @@ export const init: ModuleFn<SubAPI, SubState> = (
       return Object.values(refs).find(({ url }: any) => url.match(source));
     },
     changeRefVersion: async (id, url) => {
-      const { versions, title } = api.getRefs()[id];
-      const ref: API_SetRefData = {
-        id,
-        url,
-        versions,
-        title,
-        index: {},
-        filteredIndex: {},
-        expanded: true,
-      };
-
-      await api.setRef(id, { ...ref, type: 'unknown' }, false);
-      await api.checkRef(ref);
+      const { versions, url: currentUrl } = api.getRefs()[id];
+      const original = requests.get(id)?.source ?? refs[id];
+      if (!original?.version && (original?.url ?? currentUrl) === url) return;
+      await api.checkRef({ id, url, versions });
     },
     changeRefState: (id, previewInitialized) => {
-      const { [id]: ref, ...updated } = api.getRefs();
-
-      updated[id] = { ...ref, previewInitialized };
-
-      store.setState({
-        refs: updated,
-      });
+      void api.updateRef(id, { previewInitialized });
     },
-    checkRef: async (ref) => {
-      const { id, url, version, type } = ref;
-      const isPublic = type === 'server-checked';
-
-      // ref's type starts as either 'unknown' or 'server-checked'
-      // "server-checked" happens when we were able to verify the storybook is accessible from node (without cookies)
-      // "unknown" happens if the request was declined of failed (this can happen because the storybook doesn't exists or authentication is required)
-      //
-      // we then make a request for stories.json
-      //
-      // if this request fails when storybook is server-checked we mark the ref as "auto-inject", this is a fallback mechanism for local storybook, legacy storybooks, and storybooks that lack stories.json
-      // if the request fails with type "unknown" we give up and show an error
-      // if the request succeeds we set the ref to 'lazy' type, and show the stories in the sidebar without injecting the iframe first
-      //
-      // then we fetch metadata if the above fetch succeeded
-
-      const loadedData: API_SetRefData = {};
-      const query = version ? `?version=${version}` : '';
-      const credentials = isPublic ? 'omit' : 'include';
-      const urlParseResult = parseUrl(url!);
-
-      const headers: HeadersInit = {
-        Accept: 'application/json',
-      };
-
-      if (urlParseResult.authorization) {
-        Object.assign(headers, {
-          Authorization: `Basic ${urlParseResult.authorization}`,
-        });
+    retryRef: async (id) => {
+      const source = requests.get(id)?.source ?? refs[id];
+      if (source) {
+        await schedule(source, 'retry');
       }
-
-      const [indexRequest, storiesRequest] = ['index.json', 'stories.json'].map((file) =>
-        fetch(`${urlParseResult.url}/${file}${query}`, {
-          headers,
-          credentials,
-        })
-      );
-      const [indexResult, storiesResult] = await Promise.all([
-        handleRequest(indexRequest),
-        handleRequest(storiesRequest),
-      ]);
-      const refUrl =
-        globalThis.CONFIG_TYPE === 'DEVELOPMENT' && indexResult.storyIndex
-          ? getRedirectedRefUrl(urlParseResult.url, (await indexRequest).url)
-          : urlParseResult.url;
-
-      if (!indexResult.indexError || !storiesResult.indexError) {
-        const metadata = await handleRequest(
-          fetch(`${urlParseResult.url}/metadata.json${query}`, {
-            headers,
-            credentials,
-            cache: 'no-cache',
-          }).catch(() => false)
-        );
-
-        Object.assign(loadedData, {
-          ...(indexResult.indexError ? storiesResult : indexResult),
-          ...(!metadata.indexError && metadata),
-        });
-      } else if (!isPublic) {
-        // In theory the `/iframe.html` could be private and the `stories.json` could not exist, but in practice
-        // the only private servers we know about (Chromatic) always include `stories.json`. So we can tell
-        // if the ref actually exists by simply checking `stories.json` w/ credentials.
-        loadedData.indexError = {
-          message: dedent`
-            Error: Loading of ref failed
-              at fetch (lib/api/src/modules/refs.ts)
-
-            URL: ${urlParseResult.url}
-
-            We weren't able to load the above URL,
-            it's possible a CORS error happened.
-
-            Please check your dev-tools network tab.
-          `,
-        } as Error;
-      }
-
-      const versions =
-        ref.versions && Object.keys(ref.versions).length ? ref.versions : loadedData.versions;
-
-      await api.setRef(id!, {
-        id,
-        url: refUrl,
-        ...loadedData,
-        ...(versions ? { versions } : {}),
-        type: !loadedData.storyIndex ? 'auto-inject' : 'lazy',
-      });
     },
+    checkRef: (ref) => schedule(ref, 'check'),
 
     getRefs: () => {
       const { refs = {} } = store.getState();
@@ -318,71 +270,57 @@ export const init: ModuleFn<SubAPI, SubState> = (
       return refs;
     },
 
-    setRef: async (id, { storyIndex, ...rest }, ready = false) => {
+    setRef: async (id, { storyIndex, ...rest }) => {
       if (singleStory) {
         return;
       }
-      let internal_index: StoryIndex | undefined;
-      let index: API_IndexHash | undefined;
-      let filteredIndex: API_IndexHash | undefined;
-      const { filters } = store.getState();
       const ref = api.getRefs()[id];
-
-      if (storyIndex) {
-        internal_index = storyIndex;
-
-        filteredIndex = transformStoryIndexToStoriesHash(storyIndex, {
+      const updates = 'storyUpdates' in rest ? rest.storyUpdates : ref?.storyUpdates;
+      const { filters } = store.getState();
+      const buildIndex = (activeFilters: typeof filters) => {
+        if (!storyIndex) return undefined;
+        const index = transformStoryIndexToStoriesHash(storyIndex, {
           provider,
           docsOptions,
-          filters,
+          filters: activeFilters,
           allStatuses: {},
         });
-        index = transformStoryIndexToStoriesHash(storyIndex, {
-          provider,
-          docsOptions,
-          filters: {},
-          allStatuses: {},
-        });
-      }
-
-      if (index) {
-        index = addRefIds(index, ref);
-        index = applyRefStoryUpdates(index, ref?.storyUpdates);
-      }
-      if (filteredIndex) {
-        filteredIndex = addRefIds(filteredIndex, ref);
-        filteredIndex = applyRefStoryUpdates(filteredIndex, ref?.storyUpdates);
-      }
-      await api.updateRef(id, { ...ref, ...rest, index, filteredIndex, internal_index });
+        // Merge early STORY_PREPARED / DOCS_PREPARED data as we tag each fresh entry.
+        for (const [key, entry] of Object.entries(index)) {
+          if (!entry) continue;
+          const update =
+            entry.type === 'story' || entry.type === 'docs' ? updates?.[key] : undefined;
+          index[key] = { ...entry, ...update, refId: id };
+        }
+        return index;
+      };
+      await api.updateRef(id, {
+        ...rest,
+        filteredIndex: buildIndex(filters),
+        index: buildIndex({}),
+        internal_index: storyIndex,
+      });
     },
 
     updateRef: async (id, data) => {
-      const { [id]: ref, ...updated } = api.getRefs();
-
-      updated[id] = { ...ref, ...data };
-
-      const ordered = Object.keys(initialState).reduce((obj: any, key) => {
-        obj[key] = updated[key];
-        return obj;
-      }, {});
-
+      const current = api.getRefs();
       await store.setState({
-        refs: ordered,
+        refs: { ...current, [id]: { ...current[id], ...data } },
       });
     },
   };
 
-  const refs: API_Refs = (!singleStory && globalThis.REFS) || {};
-
-  const initialState: SubState['refs'] = refs;
-
+  const initialState = { ...refs };
   if (runCheck) {
-    new Promise(async (resolve) => {
-      for (const ref of Object.values(refs)) {
-        await api.checkRef({ ...ref!, stories: {} } as API_SetRefData);
-      }
-      resolve(undefined);
-    });
+    const ids = Object.keys(refs);
+    if (refId && ids.includes(refId)) {
+      ids.splice(ids.indexOf(refId), 1);
+      ids.unshift(refId);
+    }
+    for (const id of ids) {
+      initialState[id] = { ...refs[id], indexLoading: true };
+      void schedule(refs[id], 'startup');
+    }
   }
 
   return {

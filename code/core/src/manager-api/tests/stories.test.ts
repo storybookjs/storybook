@@ -101,7 +101,7 @@ function createMockModuleArgs({
   const store = createMockStore({ filters: {}, status: {}, ...initialState });
   const provider = createMockProvider();
 
-  return { navigate, store, provider, fullAPI: { ...fullAPI, getRefs: () => ({}) } };
+  return { navigate, store, provider, fullAPI: { getRefs: () => ({}), ...fullAPI } };
 }
 
 describe('stories API', () => {
@@ -719,7 +719,46 @@ describe('stories API', () => {
     });
   });
 
+  it('ignores runtime story and docs updates after access is denied', async () => {
+    const updateRef = vi.fn<API['updateRef']>();
+    const args = createMockModuleArgs({ fullAPI: { updateRef } });
+    const { api } = initStories(args as unknown as ModuleArgs);
+    const ref = {
+      id: 'remote',
+      url: 'https://example.com',
+      previewInitialized: true,
+      indexAccessDenied: true,
+    };
+    await api.updateStory('a--1', { args: { count: 2 } }, ref);
+    await api.updateDocs('a--docs', { prepared: true }, ref);
+    expect(updateRef).not.toHaveBeenCalled();
+  });
+
   describe('SET_INDEX event', () => {
+    it.each([true, false])(
+      'respects indexAccessDenied=%s for preview indexes',
+      (indexAccessDenied) => {
+        const setRef = vi.fn<API['setRef']>();
+        const args = createMockModuleArgs({ fullAPI: { setRef } });
+        initStories(args as unknown as ModuleArgs);
+        getEventMetadata.mockReturnValueOnce({
+          type: SET_INDEX,
+          source: 'https://example.com/iframe.html',
+          sourceLocation: 'https://example.com',
+          refId: 'remote',
+          sourceType: 'external',
+          ref: {
+            id: 'remote',
+            url: 'https://example.com',
+            previewInitialized: true,
+            indexAccessDenied,
+          },
+        });
+        args.provider.channel.emit(SET_INDEX, { v: 5, entries: mockEntries });
+        expect(setRef).toHaveBeenCalledTimes(indexAccessDenied ? 0 : 1);
+      }
+    );
+
     it('calls setIndex w/ the data', () => {
       const fullAPI = { setOptions: vi.fn() };
       const moduleArgs = createMockModuleArgs({ fullAPI });
@@ -879,6 +918,51 @@ describe('stories API', () => {
   });
 
   describe('STORY_SPECIFIED event', () => {
+    it.each(['b--2', 'a--1'])(
+      'allows host navigation for %s when a bookmarked ref is missing or has no URL',
+      (storyId) => {
+        const args = createMockModuleArgs({
+          fullAPI:
+            storyId === 'a--1'
+              ? {
+                  getRefs: vi.fn(() => ({
+                    removed: { id: 'removed', url: '', previewInitialized: false },
+                  })),
+                }
+              : {},
+          initialState: {
+            path: `/story/removed_${storyId}`,
+            storyId,
+            refId: 'removed',
+            viewMode: 'story',
+            index: {},
+          },
+        });
+        initStories(args as unknown as ModuleArgs);
+        args.provider.channel.emit(STORY_SPECIFIED, { storyId: 'a--1', viewMode: 'story' });
+        expect(args.navigate).toHaveBeenCalledWith('/story/a--1', { replace: true });
+      }
+    );
+
+    it('keeps the composed selection when the host preview starts late', () => {
+      const args = createMockModuleArgs({
+        fullAPI: {
+          getRefs: vi.fn(() => ({
+            remote: { id: 'remote', url: 'https://remote.example.com', previewInitialized: false },
+          })),
+        },
+        initialState: {
+          path: '/story/remote_b--2',
+          storyId: 'b--2',
+          refId: 'remote',
+          viewMode: 'story',
+          index: {},
+        },
+      });
+      initStories(args as unknown as ModuleArgs);
+      args.provider.channel.emit(STORY_SPECIFIED, { storyId: 'a--1', viewMode: 'story' });
+      expect(args.navigate).not.toHaveBeenCalled();
+    });
     it('navigates to the story', async () => {
       const moduleArgs = createMockModuleArgs({ initialState: { path: '/', index: {} } });
       initStories(moduleArgs as unknown as ModuleArgs);
@@ -1982,6 +2066,7 @@ describe('stories API', () => {
       expect(fullAPI.updateRef.mock.calls.length).toBe(1);
       expect(fullAPI.updateRef.mock.calls[0][1]).toEqual({
         previewInitialized: true,
+        previewFailed: true,
       });
     });
   });
@@ -2136,6 +2221,32 @@ describe('stories API', () => {
     });
   });
   describe('setFilters', () => {
+    it.each([true, false])(
+      'filters loaded refs and skips pending refs (host loaded: %s)',
+      async (hostLoaded) => {
+        const storyIndex = { v: 5 as const, entries: navigationEntries };
+        const ref = { url: 'https://example.com', previewInitialized: false };
+        const pending = { id: 'second', ...ref };
+        const loaded = { ...pending, internal_index: storyIndex };
+        let second: typeof pending | typeof loaded = pending;
+        const setRef = vi.fn<API['setRef']>(() => {
+          second = loaded;
+        });
+        const getRefs = vi.fn<API['getRefs']>(() => ({
+          first: { ...ref, id: 'first', internal_index: storyIndex },
+          second,
+          third: { ...ref, id: 'third' },
+        }));
+        const args = createMockModuleArgs({ fullAPI: { getRefs, setRef } });
+        const { api } = initStories(args as unknown as ModuleArgs);
+        if (hostLoaded) await api.setIndex(storyIndex);
+        await api.setFilter('custom', () => true);
+        expect(setRef.mock.calls).toEqual([
+          ['first', { storyIndex }],
+          ['second', { storyIndex }],
+        ]);
+      }
+    );
     it('applies multiple filters in a single call', async () => {
       const moduleArgs = createMockModuleArgs({});
       const { api } = initStories(moduleArgs as unknown as ModuleArgs);

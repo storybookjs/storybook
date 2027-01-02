@@ -3,7 +3,7 @@ import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn, screen, userEvent, within } from 'storybook/test';
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 
 import { standardData as standardHeaderData } from './Heading.stories.tsx';
@@ -15,6 +15,7 @@ import type { RefType } from './types.ts';
 const managerContext = {
   state: { docsOptions: {} },
   api: {
+    retryRef: fn().mockName('api::retryRef'),
     on: fn().mockName('api::on'),
     off: fn().mockName('api::off'),
     once: fn().mockName('api::once'),
@@ -97,9 +98,8 @@ const refs: Record<string, RefType> = {
     title: 'It started injected and is unknown',
     url: 'https://example.com',
     type: 'unknown',
+    indexLoading: true,
     previewInitialized: false,
-    // @ts-expect-error (invalid input)
-    filteredIndex,
     allStatuses: {},
   },
   startInjected_loading: {
@@ -108,8 +108,6 @@ const refs: Record<string, RefType> = {
     url: 'https://example.com',
     type: 'auto-inject',
     previewInitialized: false,
-    // @ts-expect-error (invalid input)
-    filteredIndex,
     allStatuses: {},
   },
   startInjected_ready: {
@@ -215,6 +213,102 @@ export const VersionsMissingCurrent = () => (
 export const Errored = () => (
   <Ref {...refs.error} hasEntries={true} isLoading={false} selectedStoryId="" />
 );
+export const RetryWithKeyboard: StoryObj = {
+  render: function RetryWithKeyboard() {
+    const [attempt, setAttempt] = React.useState(0);
+    const [loading, setLoading] = React.useState(false);
+    const retryRef = async () => {
+      setLoading(true);
+      await managerContext.api.retryRef();
+      setAttempt((value) => value + 1);
+      setLoading(false);
+    };
+    return (
+      <ManagerContext.Provider
+        value={{ ...managerContext, api: { ...managerContext.api, retryRef } }}
+      >
+        <Ref
+          {...refs.optimized}
+          indexLoading={loading}
+          indexError={attempt < 2 ? indexError : undefined}
+          hasEntries
+          isLoading
+          selectedStoryId=""
+        />
+      </ManagerContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const retry = canvas.getByRole('button', { name: 'Retry It is optimized' });
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    managerContext.api.retryRef.mockReturnValueOnce(pending);
+    const collapse = canvas.getByRole('button', { name: 'Hide It is optimized stories' });
+    const onCollapseFocus = fn();
+    collapse.addEventListener('focus', onCollapseFocus);
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(retry).toHaveAttribute('aria-disabled', 'true');
+    await expect(retry).toHaveFocus();
+    finish();
+    await canvas.findByText(/Refresh failed/);
+    await expect(retry).toHaveFocus();
+    await expect(onCollapseFocus).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Hide It is optimized stories' })).toHaveFocus()
+    );
+    await expect(canvasElement.querySelector('[data-item-id]')).toBeInTheDocument();
+  },
+};
+
+export const StaleFilteredEmpty: StoryObj = {
+  render: () => (
+    <ManagerContext.Provider
+      value={{
+        ...managerContext,
+        state: { ...managerContext.state, includedTagFilters: ['example'] },
+      }}
+    >
+      <Ref
+        {...refs.optimized}
+        index={refs.optimized.filteredIndex}
+        filteredIndex={{}}
+        indexError={indexError}
+        hasEntries={false}
+        isLoading={false}
+        selectedStoryId=""
+      />
+    </ManagerContext.Provider>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Refresh failed');
+    await expect(canvas.getByText('No stories found')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+  },
+};
+
+export const Stale: StoryObj = {
+  render: () => (
+    <Ref
+      {...refs.optimized}
+      indexError={indexError}
+      hasEntries
+      isLoading={false}
+      selectedStoryId=""
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Showing stale stories');
+    await userEvent.click(canvas.getByRole('button', { name: 'Retry It is optimized' }));
+    await expect(managerContext.api.retryRef).toHaveBeenCalledWith('optimized');
+  },
+};
 export const ErroredMobile = () => (
   <Ref {...refs.error} hasEntries={true} isLoading={false} selectedStoryId="" />
 );
@@ -267,3 +361,54 @@ export const Long = () => (
 export const WithSourceCode = () => (
   <Ref {...refs.withSourceCode} hasEntries={true} isLoading={false} selectedStoryId="" />
 );
+
+export const UpdatedLoginUrl: StoryObj = {
+  globals: { sb_theme: 'light' },
+  render: function UpdateLogin() {
+    const [loginUrl, setLoginUrl] = React.useState('https://example.com/old');
+    return (
+      <>
+        <button onClick={() => setLoginUrl('https://example.com/new')}>Update sign-in link</button>
+        <Ref
+          {...refs.auth}
+          loginUrl={loginUrl}
+          hasEntries={false}
+          isLoading={false}
+          selectedStoryId=""
+        />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const open = spyOn(window, 'open').mockReturnValue({ closed: true } as Window);
+    try {
+      await userEvent.click(canvas.getByRole('button', { name: 'Update sign-in link' }));
+      await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+      await expect(open.mock.calls[0]?.[0]).toBe('https://example.com/new');
+    } finally {
+      open.mockRestore();
+    }
+  },
+};
+
+export const LoginInProgress: StoryObj = {
+  ...UpdatedLoginUrl,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const popup = { closed: false };
+    const open = spyOn(window, 'open').mockReturnValue(popup as Window);
+    try {
+      await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+      await userEvent.click(canvas.getByRole('button', { name: 'Update sign-in link' }));
+      popup.closed = true;
+      await expect(
+        await canvas.findByRole('button', { name: 'Refresh now' }, { timeout: 3000 })
+      ).toBeVisible();
+      await expect(canvas.getByText('https://example.com/old')).toBeVisible();
+    } finally {
+      popup.closed = true;
+      open.mockRestore();
+    }
+  },
+};

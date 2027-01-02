@@ -177,6 +177,12 @@ export interface API_LoadedRefData {
 }
 
 export interface API_ComposedRef extends API_LoadedRefData {
+  /** True while the index is queued or fetching. An index alongside indexError is stale. */
+  indexLoading?: boolean;
+  /** Blocks preview indexes after an access denial until an index check succeeds. */
+  indexAccessDenied?: boolean;
+  /** The preview initialized with CONFIG_ERROR and needs a fresh document on retry. */
+  previewFailed?: boolean;
   id: string;
   title?: string;
   url: string;
@@ -201,6 +207,9 @@ export type API_ComposedRefUpdate = Partial<
     | 'versions'
     | 'loginUrl'
     | 'version'
+    | 'indexLoading'
+    | 'indexAccessDenied'
+    | 'previewFailed'
     | 'indexError'
     | 'previewInitialized'
     | 'sourceUrl'

@@ -36,7 +36,9 @@ export const InteractionsSummary = ({ openPanel }: Addon_PanelSummaryProps) => {
         {!refId && <PlaybackControls controls={controls} controlStates={controlStates} />}
       </Row>
       <Button ariaLabel={false} variant="ghost" padding="none" onClick={openPanel}>
-        View {interactionsCount} {interactionsCount === 1 ? 'interaction' : 'interactions'}{' '}
+        {interactionsCount === 0 && 'View interactions'}
+        {interactionsCount === 1 && 'View 1 interaction'}
+        {interactionsCount > 1 && `View ${interactionsCount} interactions`}{' '}
         <ChevronSmallRightIcon />
       </Button>
     </>

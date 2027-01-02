@@ -1,7 +1,49 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { HighlightOptions } from './types.ts';
-import { useStore, normalizeOptions } from './utils.ts';
+import { isOverMenu, useStore, normalizeOptions } from './utils.ts';
+
+describe('isOverMenu', () => {
+  const menuAt = (left: number, top: number, width = 80, height = 40) =>
+    ({ getBoundingClientRect: () => ({ left, top, width, height }) }) as HTMLElement;
+
+  beforeEach(() => {
+    vi.stubGlobal('window', { scrollX: 0, scrollY: 0 });
+  });
+
+  it.each([
+    [0, 0],
+    [0, 20],
+    [10, 0],
+    [10, 20],
+  ])('includes the corners of a menu at (%i, %i)', (left, top) => {
+    const menu = menuAt(left, top);
+
+    expect(isOverMenu(menu, { x: left, y: top })).toBe(true);
+    expect(isOverMenu(menu, { x: left + 80, y: top + 40 })).toBe(true);
+  });
+
+  it('compares page coordinates with the menu after scrolling in both axes', () => {
+    vi.stubGlobal('window', { scrollX: 100, scrollY: 200 });
+    const menu = menuAt(10, 20);
+
+    expect(isOverMenu(menu, { x: 150, y: 240 })).toBe(true);
+    expect(isOverMenu(menu, { x: 50, y: 40 })).toBe(false);
+  });
+
+  it('rejects points just outside each edge', () => {
+    const menu = menuAt(10, 20);
+
+    expect(isOverMenu(menu, { x: 9, y: 40 })).toBe(false);
+    expect(isOverMenu(menu, { x: 91, y: 40 })).toBe(false);
+    expect(isOverMenu(menu, { x: 50, y: 19 })).toBe(false);
+    expect(isOverMenu(menu, { x: 50, y: 61 })).toBe(false);
+  });
+
+  it('ignores a hidden menu at the origin', () => {
+    expect(isOverMenu(menuAt(0, 0, 0, 0), { x: 0, y: 0 })).toBe(false);
+  });
+});
 
 describe('useStore', () => {
   it('should return the initial value', () => {

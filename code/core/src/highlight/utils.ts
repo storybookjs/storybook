@@ -173,17 +173,15 @@ export const mapBoxes = (elements: Map<HTMLElement, Highlight>): Box[] =>
     })
     .sort((a, b) => b.width * b.height - a.width * a.height);
 
-export const isOverMenu = (menuElement: HTMLElement, coordinates: { x: number; y: number }) => {
-  const menu = menuElement.getBoundingClientRect();
-  const { x, y } = coordinates;
-  return (
-    menu?.top &&
-    menu?.left &&
-    x >= menu.left &&
-    x <= menu.left + menu.width &&
-    y >= menu.top &&
-    y <= menu.top + menu.height
-  );
+export const isOverMenu = (menuElement: HTMLElement, pageCoords: { x: number; y: number }) => {
+  const { left, top, width, height } = menuElement.getBoundingClientRect();
+  if (width === 0 || height === 0) {
+    return false;
+  }
+
+  const x = pageCoords.x - window.scrollX;
+  const y = pageCoords.y - window.scrollY;
+  return x >= left && x <= left + width && y >= top && y <= top + height;
 };
 
 export const isTargeted = (

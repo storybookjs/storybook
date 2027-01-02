@@ -157,7 +157,7 @@ export async function waitForAnimations(signal?: AbortSignal) {
   ]);
 }
 
-function getShadowRoots(doc: Document | ShadowRoot) {
+export function getShadowRoots(doc: Document | Element | ShadowRoot) {
   return [doc, ...doc.querySelectorAll('*')].reduce<ShadowRoot[]>((acc, el) => {
     if ('shadowRoot' in el && el.shadowRoot) {
       acc.push(el.shadowRoot, ...getShadowRoots(el.shadowRoot));

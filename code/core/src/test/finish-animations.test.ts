@@ -24,7 +24,11 @@ it('finishes only running finite time-based animations', () => {
     { ...animation(), playbackRate: 0 },
     { ...animation(), currentTime: { value: 50, unit: 'percent' } },
   ];
-  vi.stubGlobal('document', { documentElement: {}, getAnimations: () => [...skipped, popup] });
+  vi.stubGlobal('document', {
+    documentElement: {},
+    querySelectorAll: () => [],
+    getAnimations: () => [...skipped, popup],
+  });
 
   finishAnimations();
 
@@ -37,7 +41,7 @@ it('finishes only running finite time-based animations', () => {
 it('includes descendants when scoped to an element', () => {
   const child = animation();
   const getAnimations = vi.fn(() => [child]);
-  finishAnimations({ getAnimations } as unknown as Element);
+  finishAnimations({ getAnimations, querySelectorAll: () => [] } as unknown as Element);
 
   expect(getAnimations).toHaveBeenCalledWith({ subtree: true });
   expect(child.finish).toHaveBeenCalledOnce();

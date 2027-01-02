@@ -123,7 +123,7 @@ finishAnimations(dialog);
 await expect(dialog).toHaveStyle({ opacity: '1' });
 ```
 
-Pass an element to include it and its descendants, or call `finishAnimations()` to cover the whole document, including portals. The helper finishes currently running, finite time-based animations. It skips paused, infinite, and scroll-driven animations and doesn't wait for new animations to start.
+Pass an element to include it and its descendants, including nested open shadow roots, or call `finishAnimations()` to cover the whole document, including portals. The helper finishes currently running, finite time-based animations. It skips paused, infinite, and scroll-driven animations and doesn't wait for new animations to start.
 
 ### Asserting with `expect`
 

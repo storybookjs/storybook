@@ -2,7 +2,7 @@ import type React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { expect, within } from 'storybook/test';
+import { expect, finishAnimations, within } from 'storybook/test';
 import { keyframes, styled } from 'storybook/theming/emotion';
 
 import { isTestEnvironment } from './modules/preview-web/render/animation-utils.ts';
@@ -188,5 +188,41 @@ export const TransitionAfterPlay: Story = {
     const button = within(canvasElement).getByRole<HTMLButtonElement>('button');
     button.disabled = false;
     expect(getComputedStyle(button).opacity).toBe('1');
+  },
+};
+
+export const FinishDuringPlay: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement }) => {
+    const host = document.createElement('div');
+    const outside = document.createElement('div');
+    canvasElement.append(host, outside);
+    const inner = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).append(inner);
+    const popup = document.createElement('div');
+    inner.attachShadow({ mode: 'open' }).append(popup);
+
+    const fade = (element: Element) =>
+      element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60000, fill: 'both' });
+
+    try {
+      fade(popup);
+      const sibling = fade(outside);
+      finishAnimations(host);
+      const opacity = getComputedStyle(popup).opacity;
+      const siblingState = sibling.playState;
+
+      fade(popup);
+      finishAnimations();
+      const documentOpacity = getComputedStyle(popup).opacity;
+
+      await expect(opacity).toBe('1');
+      await expect(siblingState).toBe('running');
+      await expect(documentOpacity).toBe('1');
+      await expect(sibling.playState).toBe('finished');
+    } finally {
+      host.remove();
+      outside.remove();
+    }
   },
 };

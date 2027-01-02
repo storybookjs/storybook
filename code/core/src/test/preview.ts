@@ -143,18 +143,16 @@ export const enhanceContext: LoaderFunction = async (context) => {
   } catch {}
 };
 
-interface TestParameters {
-  test?: {
-    /** Ignore unhandled errors during test execution */
-    dangerouslyIgnoreUnhandledErrors?: boolean;
-
-    /** Whether to throw exceptions coming from the play function */
-    throwPlayFunctionExceptions?: boolean;
-  };
-}
-
 export interface TestTypes {
-  parameters: TestParameters;
+  parameters: {
+    test?: {
+      /** Ignore unhandled errors during test execution */
+      dangerouslyIgnoreUnhandledErrors?: boolean;
+
+      /** Whether to throw exceptions coming from the play function */
+      throwPlayFunctionExceptions?: boolean;
+    };
+  };
 }
 
 export default () =>

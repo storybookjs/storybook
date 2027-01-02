@@ -4,6 +4,7 @@ import React, { useContext } from 'react';
 import type {
   ModuleExport,
   ModuleExports,
+  Parameters,
   PreparedStory,
   Renderer,
   StoryId,
@@ -78,7 +79,7 @@ export const getStoryProps = <TFramework extends Renderer>(
   story: PreparedStory<TFramework>,
   context: DocsContextProps<TFramework>
 ): PureStoryProps => {
-  const { parameters = {} } = story || {};
+  const parameters: Parameters = story?.parameters ?? {};
   const { docs = {} } = parameters;
   const storyParameters = (docs.story || {}) as StoryParameters & { iframeHeight?: string };
 

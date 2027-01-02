@@ -151,7 +151,8 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
       mount: null!,
     });
 
-    context.parameters.__isPortableStory = true;
+    const parameters: Parameters = context.parameters;
+    parameters.__isPortableStory = true;
 
     context.context = context;
 

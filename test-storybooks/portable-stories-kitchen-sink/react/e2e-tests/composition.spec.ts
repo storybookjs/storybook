@@ -12,6 +12,30 @@ test.describe('composition', () => {
     );
   });
 
+  for (const { version, storyId } of [
+    { version: '7.6.18', storyId: 'components-button--primary' },
+    { version: '8.0.0', storyId: 'blocks-examples-button--primary' },
+  ]) {
+    test(`syncs args both ways between Controls and Storybook ${version}`, async ({ page }) => {
+      const refId = `storybook@${version}`;
+      await page.goto(`${STORYBOOK_URL}/?path=/story/${refId}_${storyId}`);
+      const button = page
+        .frameLocator(`iframe[title="storybook-ref-${refId}"]`)
+        .getByRole('button');
+      await expect(button).toHaveText('Primary', { timeout: 15000 });
+
+      const sbPage = new SbPage(page, expect);
+      await sbPage.viewAddonPanel('Controls');
+      const label = sbPage.panelContent().locator('textarea[name=label]');
+      await expect(label).toHaveValue('Primary');
+      await label.fill('Save');
+      await expect(button).toHaveText('Save');
+
+      await button.click();
+      await expect(label).toHaveValue('Save clicked');
+    });
+  }
+
   test('should filter and render composed stories', async ({ page }) => {
     await page.goto(STORYBOOK_URL);
     const sbPage = new SbPage(page, expect);

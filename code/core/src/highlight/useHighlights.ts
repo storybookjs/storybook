@@ -203,6 +203,12 @@ export const useHighlights = (channel: Channel) => {
     }
 
     const onClick = (event: MouseEvent) => {
+      // A menu action can scroll the page before the next frame.
+      const menuAtClick = document.getElementById(menuId);
+      if (menuAtClick && event.composedPath().includes(menuAtClick)) {
+        return;
+      }
+
       // The menu may get repositioned, so we wait for the next frame before checking its position
       requestAnimationFrame(() => {
         const menu = document.getElementById(menuId);

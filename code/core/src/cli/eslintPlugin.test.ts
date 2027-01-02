@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as find from 'empathic/find';
 import { dedent } from 'ts-dedent';
+import { getProjectRoot } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import type { PackageJsonWithDepsAndDevDeps } from '../common/index.ts';
@@ -66,14 +67,17 @@ describe('extractEslintInfo', () => {
     ];
     const findFirst = (names: string[]) =>
       dirs.flatMap((dir) => names.map((name) => join(dir, name))).find((f) => files.includes(f));
-    vi.mocked(find).up.mockImplementation((name) => findFirst([name]));
     vi.mocked(find).any.mockImplementation(findFirst);
 
     expect(findEslintFile(dirs[0])).toBe(join('repo', 'packages', 'app', 'eslint.config.js'));
+    expect(vi.mocked(find).any).toHaveBeenCalledWith(expect.any(Array), {
+      cwd: dirs[0],
+      last: getProjectRoot(),
+    });
   });
 
   it('should return undefined if no ESLint config file is found', async () => {
-    vi.mocked(find).up.mockImplementation(() => undefined);
+    vi.mocked(find).any.mockImplementation(() => undefined);
 
     const result = findEslintFile(process.cwd());
     expect(result).toBeUndefined();
@@ -93,7 +97,7 @@ describe('extractEslintInfo', () => {
     mockPackageManager.getAllDependencies.mockReturnValue({});
     mockPackageManager.primaryPackageJson.packageJson = { dependencies: {}, devDependencies: {} };
 
-    vi.mocked(find).up.mockImplementation(() => undefined);
+    vi.mocked(find).any.mockImplementation(() => undefined);
 
     const result = await extractEslintInfo(mockPackageManager as any);
 

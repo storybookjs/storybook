@@ -153,6 +153,18 @@ export const Selectable = meta.story({
   },
 });
 
+const clickAt = (element: Element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return userEvent.pointer({
+    target: element,
+    coords: {
+      pageX: left + width / 2 + window.scrollX,
+      pageY: top + height / 2 + window.scrollY,
+    },
+    keys: '[MouseLeft]',
+  });
+};
+
 export const Menu = meta.story({
   parameters: {
     highlights: [
@@ -192,17 +204,6 @@ export const Menu = meta.story({
   play: async ({ canvasElement }) => {
     const onMenuClick = fn();
     addons.getChannel().on(HIGHLIGHT_MENU_CLICK, onMenuClick);
-    const clickAt = (element: Element) => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      return userEvent.pointer({
-        target: element,
-        coords: {
-          pageX: left + width / 2 + window.scrollX,
-          pageY: top + height / 2 + window.scrollY,
-        },
-        keys: '[MouseLeft]',
-      });
-    };
 
     await new Promise((resolve) => setTimeout(resolve, 200));
     await clickAt(canvasElement.querySelector('#inner')!);
@@ -223,6 +224,56 @@ export const Menu = meta.story({
       'color-contrast',
       expect.objectContaining({ selectors: ['div'] })
     );
+  },
+});
+
+export const FixedMenuScroll = meta.story({
+  parameters: {
+    highlights: [
+      {
+        selectors: ['#fixed-target'],
+        options: { menu: [[{ id: 'scroll', title: 'Scroll down', clickable: true }]] },
+      },
+    ],
+  },
+  render: () => (
+    <div style={{ height: 'calc(100vh + 300px)' }}>
+      <button id="fixed-target" type="button" style={{ position: 'fixed', top: 50, left: 150 }}>
+        Open menu
+      </button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const channel = addons.getChannel();
+    const scrollDown = () => window.scrollTo({ top: 200, behavior: 'instant' });
+    const { scrollX, scrollY } = window;
+    channel.on(HIGHLIGHT_MENU_CLICK, scrollDown);
+    try {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      await waitFor(() =>
+        expect(document.querySelector('[data-highlight-dimensions]')).toBeVisible()
+      );
+      await clickAt(within(canvasElement).getByRole('button', { name: 'Open menu' }));
+
+      const action = await within(document.body).findByRole('button', { name: 'Scroll down' });
+      const menu = document.getElementById('storybook-highlights-menu')!;
+      // The menu is repositioned on the frame after it opens.
+      await new Promise(requestAnimationFrame);
+      await clickAt(action);
+      await new Promise(requestAnimationFrame);
+      await expect(window.scrollY).toBeGreaterThan(0);
+      await expect(menu).toBeVisible();
+
+      await userEvent.pointer({
+        target: canvasElement,
+        coords: { pageX: 5, pageY: window.scrollY + 5 },
+        keys: '[MouseLeft]',
+      });
+      await waitFor(() => expect(menu).not.toBeVisible());
+    } finally {
+      channel.off(HIGHLIGHT_MENU_CLICK, scrollDown);
+      window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+    }
   },
 });
 

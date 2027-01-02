@@ -803,3 +803,31 @@ describe('buildDocgenPayloads', () => {
     }
   );
 });
+
+describe('extractArgTypesFromComponentMeta JSDoc tags', () => {
+  it('surfaces per-prop @param tags in the args table', () => {
+    const argTypes = extractArgTypesFromComponentMeta({
+      exportName: 'TsJsdoc',
+      filePath: '/TsJsdoc.tsx',
+      props: {
+        case1: {
+          name: 'case1',
+          required: true,
+          description: 'This is case 1.',
+          defaultValue: null,
+          type: { name: '(event: SyntheticEvent) => void' },
+          jsDocTags: {
+            param: ["event - React's original event."],
+            returns: [''],
+          },
+        },
+      },
+    });
+
+    expect(argTypes?.case1.description).toBe('This is case 1.');
+    expect(argTypes?.case1.table?.jsDocTags?.params).toEqual([
+      { name: 'event', description: "React's original event." },
+    ]);
+    expect(argTypes?.case1.table?.jsDocTags?.returns).toEqual({ description: null });
+  });
+});

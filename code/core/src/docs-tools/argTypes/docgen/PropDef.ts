@@ -12,6 +12,7 @@ export interface JsDocReturns {
 export interface JsDocTags {
   params?: JsDocParam[] | null;
   returns?: JsDocReturns | null;
+  deprecated?: string | null;
 }
 
 export interface PropSummaryValue {

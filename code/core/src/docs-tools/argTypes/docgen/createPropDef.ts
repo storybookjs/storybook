@@ -1,7 +1,7 @@
 import { convert } from '../convert/index.ts';
 import type { JsDocParsingResult } from '../jsdocParser.ts';
 import { createSummaryValue } from '../utils.ts';
-import type { JsDocParam, PropDefaultValue } from './PropDef.ts';
+import type { JsDocParam, JsDocTags, PropDefaultValue } from './PropDef.ts';
 import { createFlowPropDef } from './flow/createPropDef.ts';
 import { createTsPropDef } from './typeScript/createPropDef.ts';
 import type { DocgenInfo, DocgenPropDefaultValue, DocgenType, PropDef } from './types.ts';
@@ -86,7 +86,51 @@ function createBasicPropDef(name: string, type: DocgenType, docgenInfo: DocgenIn
   };
 }
 
-function applyJsDocResult(propDef: PropDef, jsDocParsingResult?: JsDocParsingResult): PropDef {
+/**
+ * Converts pre-extracted JSDoc block tags (raw tag text keyed by tag name, as
+ * produced by server-side docgen) into the shape the args table renders.
+ * TypeScript strips the `{type}` part, so a `@param` value looks like
+ * `event - React's original event.`
+ */
+function parsePreExtractedJsDocTags(
+  jsDocTags: Record<string, string[]> | undefined
+): JsDocTags | undefined {
+  if (!jsDocTags) {
+    return undefined;
+  }
+
+  const params = ['param', 'arg', 'argument']
+    .flatMap((tag) => jsDocTags[tag] ?? [])
+    .flatMap((value): JsDocParam[] => {
+      const match = value.trim().match(/^(\S+)(?:\s+-?\s*([\s\S]*))?$/);
+      if (!match || match[1] === '-') {
+        return [];
+      }
+      const description = match[2]?.trim();
+      return [{ name: match[1].replace(/[\.-]$/, ''), description: description || null }];
+    });
+
+  const returns = jsDocTags.returns?.[0] ?? jsDocTags.return?.[0];
+  const deprecated = jsDocTags.deprecated?.[0]?.trim();
+
+  const value: JsDocTags = {
+    ...(params.length > 0 ? { params } : {}),
+    ...(returns !== undefined ? { returns: { description: returns.trim() || null } } : {}),
+    ...(deprecated ? { deprecated } : {}),
+  };
+
+  return Object.keys(value).length > 0 ? value : undefined;
+}
+
+function applyJsDocResult(
+  propDef: PropDef,
+  jsDocParsingResult?: JsDocParsingResult,
+  docgenInfo?: DocgenInfo
+): PropDef {
+  // Tags parsed from a raw JSDoc description win; pre-extracted tags fill the
+  // gaps for docgen engines that strip tags from the description.
+  const preExtracted = parsePreExtractedJsDocTags(docgenInfo?.jsDocTags);
+
   if (jsDocParsingResult?.includesJsDoc) {
     const { description, extractedTags } = jsDocParsingResult;
 
@@ -94,17 +138,24 @@ function applyJsDocResult(propDef: PropDef, jsDocParsingResult?: JsDocParsingRes
       propDef.description = jsDocParsingResult.description;
     }
 
-    const value = {
-      ...extractedTags,
-      params: extractedTags?.params?.map((x): JsDocParam => ({
-        name: x.getPrettyName(),
-        description: x.description,
-      })),
+    const value: JsDocTags & { ignore?: boolean } = {
+      params:
+        extractedTags?.params?.map((x): JsDocParam => ({
+          name: x.getPrettyName(),
+          description: x.description,
+        })) ??
+        preExtracted?.params ??
+        null,
+      deprecated: extractedTags?.deprecated ?? preExtracted?.deprecated ?? null,
+      returns: extractedTags?.returns ?? preExtracted?.returns ?? null,
+      ignore: extractedTags?.ignore ?? false,
     };
 
     if (Object.values(value).filter(Boolean).length > 0) {
       propDef.jsDocTags = value;
     }
+  } else if (preExtracted) {
+    propDef.jsDocTags = preExtracted;
   }
 
   return propDef;
@@ -114,27 +165,27 @@ export const javaScriptFactory: PropDefFactory = (propName, docgenInfo, jsDocPar
   const propDef = createBasicPropDef(propName, docgenInfo.type, docgenInfo);
   propDef.sbType = convert(docgenInfo);
 
-  return applyJsDocResult(propDef, jsDocParsingResult);
+  return applyJsDocResult(propDef, jsDocParsingResult, docgenInfo);
 };
 
 export const tsFactory: PropDefFactory = (propName, docgenInfo, jsDocParsingResult) => {
   const propDef = createTsPropDef(propName, docgenInfo);
   propDef.sbType = convert(docgenInfo);
 
-  return applyJsDocResult(propDef, jsDocParsingResult);
+  return applyJsDocResult(propDef, jsDocParsingResult, docgenInfo);
 };
 
 export const flowFactory: PropDefFactory = (propName, docgenInfo, jsDocParsingResult) => {
   const propDef = createFlowPropDef(propName, docgenInfo);
   propDef.sbType = convert(docgenInfo);
 
-  return applyJsDocResult(propDef, jsDocParsingResult);
+  return applyJsDocResult(propDef, jsDocParsingResult, docgenInfo);
 };
 
 export const unknownFactory: PropDefFactory = (propName, docgenInfo, jsDocParsingResult) => {
   const propDef = createBasicPropDef(propName, { name: 'unknown' }, docgenInfo);
 
-  return applyJsDocResult(propDef, jsDocParsingResult);
+  return applyJsDocResult(propDef, jsDocParsingResult, docgenInfo);
 };
 
 export const getPropDefFactory = (typeSystem: TypeSystem): PropDefFactory => {

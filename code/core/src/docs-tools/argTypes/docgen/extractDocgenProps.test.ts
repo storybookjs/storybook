@@ -228,6 +228,28 @@ TypeSystems.forEach((x) => {
       expect(propDef.jsDocTags?.params?.[1].description).toBeNull();
     });
 
+    it('should provide pre-extracted JSDoc tags when the description has none', () => {
+      const component = createComponent({
+        ...createFuncType(x),
+        description: 'This is case 1.',
+        jsDocTags: {
+          param: ["event - React's original event.", 'count - How many.'],
+          returns: [''],
+          deprecated: ['Use other.'],
+        },
+      });
+
+      const { propDef } = extractComponentProps(component, DOCGEN_SECTION)[0];
+
+      expect(propDef.description).toBe('This is case 1.');
+      expect(propDef.jsDocTags?.params).toEqual([
+        { name: 'event', description: "React's original event." },
+        { name: 'count', description: 'How many.' },
+      ]);
+      expect(propDef.jsDocTags?.returns).toEqual({ description: null });
+      expect(propDef.jsDocTags?.deprecated).toBe('Use other.');
+    });
+
     it("should not return 'null' default value", () => {
       const component = createComponent({
         ...createStringType(x),

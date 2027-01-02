@@ -107,6 +107,24 @@ describe('multi-project automigrations', () => {
       expect(results[2].reports.every((report) => report.status === 'not_applicable')).toBe(true);
     });
 
+    it('gives each check the other projects of the run', async () => {
+      const fix1 = createMockFix('fix1', { needsFix: true });
+
+      const project1 = createMockProject('/project1/.storybook');
+      const project2 = createMockProject('/project2/.storybook');
+
+      await collectAutomigrationsAcrossProjects({
+        fixes: [fix1],
+        projects: [project1, project2],
+        taskLog: taskLogMock,
+      });
+
+      const otherProjectsOf = (call: number) =>
+        vi.mocked(fix1.check!).mock.calls[call][0].otherProjects?.map(({ configDir }) => configDir);
+      expect(otherProjectsOf(0)).toEqual(['/project2/.storybook']);
+      expect(otherProjectsOf(1)).toEqual(['/project1/.storybook']);
+    });
+
     it('should deduplicate automigrations across projects', async () => {
       const fix1 = createMockFix('fix1', { needsFix: true });
 

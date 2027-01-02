@@ -106,6 +106,17 @@ export async function collectAutomigrationsAcrossProjects(
             previewConfigPath: project.previewConfigPath,
             mainConfigPath: project.mainConfigPath,
             storiesPaths: project.storiesPaths,
+            otherProjects: projects
+              .filter((other) => other !== project)
+              .map(
+                ({ configDir, mainConfig, mainConfigPath, previewConfigPath, storiesPaths }) => ({
+                  configDir,
+                  mainConfig,
+                  mainConfigPath,
+                  previewConfigPath,
+                  storiesPaths,
+                })
+              ),
           })
         );
       } catch (error) {

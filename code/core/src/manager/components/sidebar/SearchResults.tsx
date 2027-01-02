@@ -56,6 +56,15 @@ const ResultRow = styled.li<{ isHighlighted: boolean }>(({ theme, isHighlighted 
     background: transparentize(0.93, theme.color.secondary),
     outline: 'none',
   },
+
+  ...(isHighlighted && {
+    '@media (forced-colors: active)': {
+      '&, &:hover': {
+        outline: '2px solid Highlight',
+        outlineOffset: -2,
+      },
+    },
+  }),
 }));
 
 const IconWrapper = styled.div({

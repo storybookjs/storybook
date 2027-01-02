@@ -86,6 +86,9 @@ export function setProjectAnnotations<TRenderer extends Renderer = Renderer>(
 
 const cleanups: CleanupCallback[] = [];
 
+/** For each mounted story context, waits for its pending re-renders and throws the first that failed. */
+const settlers = new WeakMap<StoryContext<any>, () => Promise<void>>();
+
 export function composeStory<TRenderer extends Renderer = Renderer, TArgs extends Args = Args>(
   storyAnnotations: LegacyStoryAnnotationsOrFn<TRenderer>,
   componentAnnotations: ComponentAnnotations<TRenderer, TArgs>,
@@ -157,12 +160,16 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     context.context = context;
 
     if (story.renderToCanvas) {
-      const renderOnce = async (forceRemount: boolean) => {
+      // `hooks` is loosely typed (`unknown`) on the portable story context.
+      const hooks = context.hooks as HooksContext<TRenderer>;
+      let teardown: CleanupCallback | undefined;
+
+      const render = async (forceRemount: boolean) => {
         // TODO: Consolidate this renderContext with Context in SB 10.0
         // Change renderToCanvas function to only use the context object
         // and to make the renderContext an internal implementation detail
         // wasn't possible so far because showError and showException are not part of the story context (yet)
-        const unmount = await story.renderToCanvas?.(
+        const renderTeardown = await story.renderToCanvas?.(
           {
             componentId: story.componentId,
             title: story.title,
@@ -183,21 +190,10 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
           } as RenderContext<TRenderer>,
           context.canvasElement
         );
-        return unmount;
-      };
-
-      context.renderToCanvas = async () => {
-        const unmount = await renderOnce(true);
-        if (unmount) {
-          cleanups.push(unmount);
+        // Like `StoryRender`, keep the teardown of the latest render.
+        if (renderTeardown) {
+          teardown = renderTeardown;
         }
-        // `hooks` is loosely typed (`unknown`) on the portable story context.
-        const hooks = context.hooks as HooksContext<TRenderer>;
-        // Register the hook teardown BEFORE flushing so a throwing effect can't skip it: `clean()`
-        // runs the effect destroy fns on the next run/explicit cleanup (mirroring
-        // `StoryStore.cleanupStory`), so the applied effects survive through play + the a11y
-        // `afterEach` of this run.
-        cleanups.push(() => hooks.clean());
         // In the browser (PreviewWeb) path, preview-api `useEffect` callbacks registered during
         // render are flushed when `StoryRender` emits `STORY_RENDERED`, whose listener also detaches
         // the hooks context. The portable path never emits that event, so invoke the same listener
@@ -205,22 +201,78 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
         // DOM): it triggers the effects (e.g. `@storybook/addon-themes` setting `data-theme` on
         // `<html>`), clears the current context, and removes the now-stale render listener.
         hooks.renderListener(context.id);
+      };
 
-        // A preview-api state update made outside a render (e.g. a `useState` setter called from a
-        // click in `play`) emits `FORCE_RE_RENDER`, which `Preview` answers by rendering the story
-        // again. Do the same here, one render at a time, without remounting.
-        const channel = addons.getChannel();
-        const rerender = async () => {
-          await renderOnce(false);
-          hooks.renderListener(context.id);
-        };
-        let rerendering = Promise.resolve();
-        const onForceReRender = () => {
-          // a failed render still lets the next one run
-          rerendering = rerendering.then(rerender, rerender);
-        };
-        channel.on(FORCE_RE_RENDER, onForceReRender);
-        cleanups.push(() => channel.removeListener(FORCE_RE_RENDER, onForceReRender));
+      // One render queue per mounted story context. A preview-api state update made outside a
+      // render (a `useState` setter called from `play`, or from an effect during the flush above)
+      // emits `FORCE_RE_RENDER`, which `Preview` answers by rendering the story again. Updates that
+      // arrive while a render runs are coalesced into one render after it, as `StoryRender` does.
+      let queued: { forceRemount: boolean } | undefined;
+      let running: Promise<void> | undefined;
+      let stopped = false;
+      let rerenderError: { error: unknown } | undefined;
+
+      const schedule = (forceRemount: boolean) => {
+        queued = { forceRemount: forceRemount || !!queued?.forceRemount };
+        running ??= (async () => {
+          try {
+            // let updates made in the same task join this render
+            await Promise.resolve();
+            while (queued && !stopped) {
+              const next = queued;
+              queued = undefined;
+              try {
+                await render(next.forceRemount);
+              } catch (error) {
+                rerenderError ??= { error };
+              }
+            }
+          } finally {
+            running = undefined;
+          }
+        })();
+        return running;
+      };
+
+      // Waits for renders still running, then throws the first one that failed.
+      const settle = async () => {
+        await running;
+        if (rerenderError) {
+          const { error } = rerenderError;
+          rerenderError = undefined;
+          throw error;
+        }
+      };
+      settlers.set(context, settle);
+
+      let subscribed = false;
+      const onForceReRender = () => {
+        schedule(false);
+      };
+
+      context.renderToCanvas = async () => {
+        if (!subscribed) {
+          subscribed = true;
+          const channel = addons.getChannel();
+          // Subscribe before the first render, so an update that an effect makes while it is
+          // flushed is not lost: it waits in the queue behind that render.
+          channel.on(FORCE_RE_RENDER, onForceReRender);
+          // Cleanups run in reverse. The hook teardown is registered BEFORE flushing so a throwing
+          // effect can't skip it: `clean()` runs the effect destroy fns on the next run/explicit
+          // cleanup (mirroring `StoryStore.cleanupStory`), so the applied effects survive through
+          // play + the a11y `afterEach` of this run. Queued renders are dropped and a running one is
+          // awaited first, so no render of this story writes to the canvas after its cleanup.
+          cleanups.push(() => teardown?.());
+          cleanups.push(() => hooks.clean());
+          cleanups.push(async () => {
+            stopped = true;
+            queued = undefined;
+            channel.removeListener(FORCE_RE_RENDER, onForceReRender);
+            await running;
+          });
+        }
+        await schedule(true);
+        await settle();
       };
     }
 
@@ -376,6 +428,10 @@ async function runStory<TRenderer extends Renderer>(
     }
     await playFunction(hookContext);
   }
+
+  // A state update at the end of `play` re-renders the story; `afterEach` sees that render, and a
+  // failed one fails the run.
+  await settlers.get(context)?.();
 
   let cleanUp: CleanupCallback | undefined;
   if (isTestEnvironment()) {

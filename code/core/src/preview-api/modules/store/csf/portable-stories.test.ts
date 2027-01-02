@@ -1,11 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ProjectAnnotations } from 'storybook/internal/csf';
 import { ArgTypesRemovedFromStoryContextError } from 'storybook/internal/preview-errors';
 
 import { mockChannel } from '../../../../channels/mock-channel.ts';
-import { addons, useState } from '../../../addons.ts';
+import { addons, useEffect, useState } from '../../../addons.ts';
 import type {
   ComponentAnnotations as Meta,
   Store_CSFExports,
@@ -204,40 +204,6 @@ describe('composeStory', () => {
         },
       })
     );
-  });
-
-  it('renders the story again, without remounting, when a preview-api state setter runs in play', async () => {
-    addons.setChannel(mockChannel());
-    const rendered: { open: boolean; forceRemount: boolean }[] = [];
-    let setOpen: (open: boolean) => void = () => {};
-    const Story: Story = {
-      render: () => {
-        const [open, set] = useState(false);
-        setOpen = set;
-        return open;
-      },
-      play: async () => {
-        setOpen(true);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(rendered.at(-1)?.open).toBe(true);
-      },
-    };
-
-    const composedStory = composeStory(Story, meta, {
-      mount: (context) => async () => {
-        await context.renderToCanvas();
-        return context.canvas;
-      },
-      renderToCanvas: ({ storyFn, forceRemount }) => {
-        rendered.push({ open: storyFn() as unknown as boolean, forceRemount });
-      },
-    });
-    await composedStory.run({ canvasElement: {} });
-
-    expect(rendered).toEqual([
-      { open: false, forceRemount: true },
-      { open: true, forceRemount: false },
-    ]);
   });
 
   it('hides argTypes from the play function and the render function', async () => {
@@ -614,6 +580,169 @@ describe('setProjectAnnotations', () => {
 
     expect(() => setProjectAnnotations({})).toThrow(
       'setProjectAnnotations() was called from a Vitest setup file'
+    );
+  });
+});
+
+describe('preview-api state updates in composed stories', () => {
+  const meta: Meta = { title: 'Button' };
+  let previousChannel: ReturnType<typeof addons.getChannel> | undefined;
+  beforeEach(() => {
+    previousChannel = addons.hasChannel() ? addons.getChannel() : undefined;
+    addons.setChannel(mockChannel());
+  });
+  afterEach(() => {
+    if (previousChannel) {
+      addons.setChannel(previousChannel);
+    }
+  });
+
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // An async renderer that records each render, as real renderers finish in a later task.
+  const recordingAnnotations = (
+    rendered: { value: unknown; forceRemount: boolean }[],
+    options: { onRender?: (value: unknown) => void; events?: string[] } = {}
+  ) => ({
+    mount: (context: any) => async () => {
+      await context.renderToCanvas();
+      return context.canvas;
+    },
+    renderToCanvas: async ({ storyFn, forceRemount }: any) => {
+      options.events?.push('render start');
+      await tick();
+      const value = storyFn();
+      options.onRender?.(value);
+      rendered.push({ value, forceRemount });
+      options.events?.push('render end');
+      return () => {
+        options.events?.push('teardown');
+      };
+    },
+  });
+
+  it('renders the story again, without remounting, when a state setter runs in play', async () => {
+    const rendered: { value: unknown; forceRemount: boolean }[] = [];
+    let setOpen: (open: boolean) => void = () => {};
+    const Story: Story = {
+      render: () => {
+        const [open, set] = useState(false);
+        setOpen = set;
+        return open;
+      },
+      play: async () => {
+        setOpen(true);
+        await vi.waitFor(() => expect(rendered.at(-1)?.value).toBe(true));
+      },
+    };
+
+    await composeStory(Story, meta, recordingAnnotations(rendered)).run({ canvasElement: {} });
+
+    expect(rendered).toEqual([
+      { value: false, forceRemount: true },
+      { value: true, forceRemount: false },
+    ]);
+  });
+
+  it('renders the state that an effect sets during the first render', async () => {
+    const rendered: { value: unknown; forceRemount: boolean }[] = [];
+    const Story: Story = {
+      render: () => {
+        const [open, setOpen] = useState(false);
+        useEffect(() => setOpen(true), []);
+        return open;
+      },
+    };
+
+    await composeStory(Story, meta, recordingAnnotations(rendered)).run({ canvasElement: {} });
+
+    expect(rendered).toEqual([
+      { value: false, forceRemount: true },
+      { value: true, forceRemount: false },
+    ]);
+  });
+
+  it('keeps one render queue across two mounts and renders updates made together once', async () => {
+    const rendered: { value: unknown; forceRemount: boolean }[] = [];
+    let setCount: (count: number) => void = () => {};
+    const Story: Story = {
+      render: () => {
+        const [count, set] = useState(0);
+        setCount = set;
+        return count;
+      },
+      play: async ({ mount }) => {
+        await mount();
+        await mount();
+        setCount(1);
+        setCount(2);
+        setCount(3);
+      },
+    };
+
+    await composeStory(Story, meta, recordingAnnotations(rendered)).run({ canvasElement: {} });
+
+    expect(rendered).toEqual([
+      { value: 0, forceRemount: true },
+      { value: 0, forceRemount: true },
+      { value: 3, forceRemount: false },
+    ]);
+  });
+
+  it('finishes a running render before the next run tears the story down', async () => {
+    const rendered: { value: unknown; forceRemount: boolean }[] = [];
+    const events: string[] = [];
+    let setOpen: (open: boolean) => void = () => {};
+    const Story: Story = {
+      render: () => {
+        const [open, set] = useState(false);
+        setOpen = set;
+        return open;
+      },
+      play: async ({ mount }) => {
+        await mount();
+        setOpen(true);
+      },
+    };
+    const annotations = recordingAnnotations(rendered, { events });
+
+    // `play` does not wait for the render that its update starts
+    await composeStory(Story, meta, annotations).play!({ canvasElement: {} });
+    await composeStory({ render: () => null }, meta, annotations).run({ canvasElement: {} });
+
+    expect(events.slice(0, 5)).toEqual([
+      'render start',
+      'render end',
+      'render start',
+      'render end',
+      'teardown',
+    ]);
+    expect(rendered[1]).toEqual({ value: true, forceRemount: false });
+  });
+
+  it('fails the run when a re-render throws', async () => {
+    const rendered: { value: unknown; forceRemount: boolean }[] = [];
+    let setOpen: (open: boolean) => void = () => {};
+    const Story: Story = {
+      render: () => {
+        const [open, set] = useState(false);
+        setOpen = set;
+        return open;
+      },
+      play: async () => {
+        setOpen(true);
+      },
+    };
+    const annotations = recordingAnnotations(rendered, {
+      onRender: (value) => {
+        if (value === true) {
+          throw new Error('Error in the second render');
+        }
+      },
+    });
+
+    await expect(composeStory(Story, meta, annotations).run({ canvasElement: {} })).rejects.toThrow(
+      'Error in the second render'
     );
   });
 });

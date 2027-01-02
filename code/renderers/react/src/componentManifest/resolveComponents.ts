@@ -12,7 +12,9 @@ import {
   type ComponentImportRef,
   type ESTreeNode,
   type ImportRef,
+  type StoryArgsResolver,
   type StoryReferences,
+  authoredSource,
   collectImportBindings,
   createStoryArgsResolver,
   extractStoryJSDocInfo,
@@ -20,7 +22,6 @@ import {
   resolveComponentImport,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
-
 import type { StoryDoc } from 'storybook/internal/types';
 
 import { getCodeSnippet } from './generateCodeSnippet.ts';
@@ -331,6 +332,46 @@ export interface ExtractedStorySnippets {
   imports: ImportRef[];
 }
 
+interface StorySnippetResult {
+  snippet?: string;
+  template?: StoryDoc['template'];
+  warning?: string;
+  imports: ImportRef[];
+}
+
+function authoredOrFallback(
+  csf: ParsedCsf,
+  storyExport: string,
+  componentName: string | undefined,
+  resolver: StoryArgsResolver,
+  withTemplate: boolean
+): StorySnippetResult {
+  const resolved = resolver.resolve(storyExport);
+  const authored = authoredSource(resolved, resolver.ctx);
+  if (authored.kind === 'code') {
+    return { snippet: authored.code, imports: [] };
+  }
+  if (authored.kind === 'disabled') {
+    return { imports: [] };
+  }
+  const { snippet, template, imports, unresolved } = getCodeSnippet(
+    csf,
+    storyExport,
+    componentName,
+    resolver,
+    resolved
+  );
+  const warning = unresolvedWarning(
+    authored.kind === 'unresolvable' ? [authored.source, ...unresolved] : unresolved
+  );
+  return {
+    snippet,
+    ...(withTemplate && { template }),
+    ...(warning ? { warning } : {}),
+    imports,
+  };
+}
+
 /**
  * Extract per-story code snippets + JSDoc metadata from a parsed CSF file.
  *
@@ -359,19 +400,18 @@ export function extractStorySnippets(
           csf.editor
         );
         const {
+          imports: needs,
           snippet,
           template,
-          imports: needs,
-          unresolved,
-        } = getCodeSnippet(csf, storyExport, componentName, resolver);
+          warning,
+        } = authoredOrFallback(csf, storyExport, componentName, resolver, withTemplate);
         imports.push(...needs);
-        const warning = unresolvedWarning(unresolved);
 
         return {
           id: story.id,
           name,
-          snippet,
-          ...(withTemplate && { template }),
+          ...(snippet !== undefined ? { snippet } : {}),
+          ...(template !== undefined ? { template } : {}),
           description,
           summary,
           ...(warning ? { warning } : {}),

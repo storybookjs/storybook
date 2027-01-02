@@ -2,12 +2,18 @@ import { utimesSync, writeFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadCsf } from 'storybook/internal/csf-tools';
+
 import { dedent } from 'ts-dedent';
 
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './componentMeta/test-helpers.ts';
 import { type ComponentRef, type DocgenEngine, getComponents } from './getComponentImports.ts';
 import { invalidateParser } from './reactDocgenTypescript.ts';
-import { resolvePrimaryComponent, resolveStoryFileComponents } from './resolveComponents.ts';
+import {
+  extractStorySnippets,
+  resolvePrimaryComponent,
+  resolveStoryFileComponents,
+} from './resolveComponents.ts';
 import { invalidateCache } from './utils.ts';
 
 vi.mock('./getComponentImports.ts', { spy: true });
@@ -620,5 +626,126 @@ describe('resolvePrimaryComponent', () => {
     expect(getComponents).toHaveBeenCalled();
     expect(component).toEqual((await full()).component);
     expect(component?.jsDoc?.description).toBe('A button for the main action in a view.');
+  });
+});
+
+describe('extractStorySnippets', () => {
+  const extract = (source: string, withTemplate = false) => {
+    const csf = loadCsf(source, { makeTitle: () => 'Example/Button' }).parse();
+    return extractStorySnippets(csf, 'Button', undefined, undefined, withTemplate);
+  };
+
+  it('uses story-level parameters.docs.source.code over the generated snippet', () => {
+    const { stories, imports } = extract(
+      dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        import _Demo01 from './demo01';
+
+        export default { title: 'Example/Button', component: Button };
+
+        /** Renders the real demo snippet. */
+        export const Demo01 = {
+          render: () => <_Demo01 />,
+          parameters: {
+            docs: {
+              source: {
+                code: '<Button label="From demo01" />',
+              },
+            },
+          },
+        };
+      `,
+      true
+    );
+
+    expect(stories).toEqual([
+      {
+        id: 'example-button--demo-01',
+        name: 'Demo 01',
+        snippet: '<Button label="From demo01" />',
+        description: 'Renders the real demo snippet.',
+        summary: undefined,
+      },
+    ]);
+    expect(imports).toEqual([]);
+  });
+
+  it('inherits meta-level parameters.docs.source.code and lets stories override or disable it', () => {
+    const { stories } = extract(
+      dedent`
+        import React from 'react';
+        import { Button } from './Button';
+
+        export default {
+          title: 'Example/Button',
+          component: Button,
+          parameters: {
+            docs: {
+              source: {
+                code: '<Button label="From meta" />',
+              },
+            },
+          },
+        };
+
+        export const Inherited = {};
+        export const Overridden = {
+          parameters: {
+            docs: {
+              source: {
+                code: \`<Button label="From story" />\`,
+              },
+            },
+          },
+        };
+        export const Disabled = {
+          parameters: {
+            docs: {
+              source: {
+                code: null,
+              },
+            },
+          },
+        };
+      `,
+      true
+    );
+
+    expect(stories.map(({ name, snippet, template }) => ({ name, snippet, template }))).toEqual([
+      { name: 'Inherited', snippet: '<Button label="From meta" />', template: undefined },
+      { name: 'Overridden', snippet: '<Button label="From story" />', template: undefined },
+      { name: 'Disabled', snippet: undefined, template: undefined },
+    ]);
+  });
+
+  it('warns and falls back to the derived snippet when parameters.docs.source.code is not statically resolvable', () => {
+    const { stories } = extract(
+      dedent`
+        import React from 'react';
+        import { Button } from './Button';
+
+        declare function computeCode(): string;
+
+        export default { title: 'Example/Button', component: Button };
+
+        export const Dynamic = {
+          args: { label: 'Click' },
+          parameters: {
+            docs: {
+              source: {
+                code: computeCode(),
+              },
+            },
+          },
+        };
+      `,
+      true
+    );
+
+    expect(stories).toHaveLength(1);
+    expect(stories[0]?.snippet).toContain('<Button label="Click" />');
+    expect(stories[0]?.template).toBeDefined();
+    expect(stories[0]?.warning).toContain('`computeCode()`');
   });
 });

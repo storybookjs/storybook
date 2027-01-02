@@ -5,6 +5,7 @@ import {
   type FunctionNode,
   type ImportRef,
   type RenderResolution,
+  type ResolvedStoryArgs,
   type StoryArgsResolver,
   textOf,
   collectImportBindings,
@@ -70,9 +71,10 @@ export function getCodeSnippet(
   csf: CsfFile,
   storyName: string,
   componentName?: string,
-  resolver: StoryArgsResolver = createStoryArgsResolver(csf)
+  resolver: StoryArgsResolver = createStoryArgsResolver(csf),
+  resolved: ResolvedStoryArgs = resolver.resolve(storyName)
 ): CodeSnippet {
-  const { args, imports, unresolved } = resolver.resolve(storyName);
+  const { args, imports, unresolved } = resolved;
   const importedBind = importedBoundStory(csf, storyName, args);
   // All code the snippet prints, so none of it is read as a mark.
   const sources = [csf.editor.code, ...Object.values(args).map(detachedTextOf)];

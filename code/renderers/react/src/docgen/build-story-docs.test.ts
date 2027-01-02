@@ -299,6 +299,63 @@ describe('buildStoryDocsPayload', () => {
     );
   });
 
+  it('returns parameters.docs.source.code as written and keeps payload.import when meta sets code: null', async () => {
+    tempDir = createTempDir('story-docs-authored-source');
+    const files = writeFiles(tempDir, {
+      'package.json': JSON.stringify({ name: 'my-lib' }),
+      'Button.tsx': dedent`
+        import React from 'react';
+        export const Button = (_props: { label?: string }) => <button />;
+      `,
+      'Authored.stories.tsx': dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Primary = {
+          parameters: {
+            docs: {
+              source: {
+                code: '<Button label="Custom" />',
+              },
+            },
+          },
+        };
+      `,
+      'HiddenSource.stories.tsx': dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        export default {
+          component: Button,
+          title: 'Actions/Button',
+          parameters: {
+            docs: {
+              source: {
+                code: null,
+              },
+            },
+          },
+        };
+        export const Primary = { args: { label: 'Hidden' } };
+      `,
+    });
+
+    const authoredPayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['Authored.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(authoredPayload!.import).toBe(`import { Button } from 'my-lib';`);
+    expect(authoredPayload!.stories['actions-button--primary']?.snippet).toBe(
+      '<Button label="Custom" />'
+    );
+
+    const hiddenPayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['HiddenSource.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(hiddenPayload!.import).toBe(`import { Button } from 'my-lib';`);
+    expect(hiddenPayload!.stories['actions-button--primary']?.snippet).toBeUndefined();
+  });
+
   it('returns undefined when the story file is missing', async () => {
     tempDir = createTempDir('story-docs-build');
 

@@ -10,7 +10,7 @@ import { shortcutToHumanString, useStorybookState } from 'storybook/manager-api'
 import { styled, useTheme } from 'storybook/theming/emotion';
 
 import { getStatus } from '../../utils/status.tsx';
-import { isBranch, type TreeEntry } from '../../utils/tree.ts';
+import { isBranch, isStoryRow, type TreeEntry } from '../../utils/tree.ts';
 import {
   ContextMenu,
   hasContextMenu,
@@ -18,6 +18,7 @@ import {
   type ContextMenuTrigger,
 } from './ContextMenu.tsx';
 
+import { DEFAULT_REF_ID } from './Sidebar.tsx';
 import { CollapseIcon } from './CollapseIcon.tsx';
 import { IndentLines, useSelectionLineLevel } from './TreeIndentLines.tsx';
 import { ContextMenuStoreContext } from './ContextMenuStore.tsx';
@@ -160,7 +161,86 @@ const StyledLabel = styled.span(({ theme }) => ({
   fontSize: theme.typography.size.s2,
 }));
 
+const LeafLink = styled.a({
+  color: 'inherit',
+  textDecoration: 'none',
+  // Include the icon and empty row space without wrapping the row's menu button in a link.
+  '&::after': { content: '""', position: 'absolute', inset: 0 },
+});
+
+const isBrowserLinkPress = (event: React.MouseEvent) =>
+  event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+const keepBrowserPress = (event: React.MouseEvent) => {
+  if (isBrowserLinkPress(event)) {
+    event.stopPropagation();
+  }
+};
+
+const handleLeafMouseDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  if (isBrowserLinkPress(event)) {
+    event.stopPropagation();
+    return;
+  }
+
+  // Keep ordinary pointer focus on the tree row without suppressing its selection handling.
+  event.preventDefault();
+  event.currentTarget.closest<HTMLElement>('[data-item-id]')?.focus({ preventScroll: true });
+};
+
+const handleLeafClick = (event: React.MouseEvent) => {
+  if (isBrowserLinkPress(event)) {
+    event.stopPropagation();
+  } else {
+    // The tree handles ordinary selection, including closing the mobile drawer.
+    event.preventDefault();
+  }
+};
+
+// Keep URL-state subscriptions in the link, so status, menu and label rows can stay memoized.
+function StoryLink({
+  api,
+  refId,
+  storyId,
+  viewMode,
+  children,
+}: {
+  api: API;
+  refId?: string;
+  storyId: string;
+  viewMode: 'story' | 'docs';
+  children: React.ReactNode;
+}) {
+  const { customQueryParams, refs } = useStorybookState();
+
+  // An unloaded ref cannot produce a valid link.
+  if (refId && !refs?.[refId]) {
+    return children;
+  }
+
+  // The manager builder inherits globals and only the current story's args. Forward the other
+  // custom preview params too, as normal manager navigation does.
+  const { args: _args, globals: _globals, ...queryParams } = customQueryParams ?? {};
+  const { managerHref: href } = api.getStoryHrefs(storyId, { refId, viewMode, queryParams });
+
+  return (
+    <LeafLink
+      href={href}
+      tabIndex={-1}
+      // This native link is a pointer target, not another stop in react-aria's row arrow navigation.
+      data-react-aria-prevent-focus
+      onPointerDown={keepBrowserPress}
+      onMouseDown={handleLeafMouseDown}
+      onClick={handleLeafClick}
+    >
+      {children}
+    </LeafLink>
+  );
+}
+
 const MenuTriggerContainer = styled.span({
+  // Interactive siblings sit above the leaf link's row-sized overlay.
+  position: 'relative',
   margin: -2,
 });
 
@@ -290,6 +370,7 @@ function CustomRowLabel({
 interface TreeRowContentProps extends Pick<
   TreeNodeProps,
   | 'item'
+  | 'refId'
   | 'api'
   | 'labelContext'
   | 'onSelectStoryId'
@@ -317,6 +398,7 @@ interface TreeRowContentProps extends Pick<
 // are unchanged, so a tree state change (selection, focus) costs the rows little.
 const TreeRowContent = React.memo<TreeRowContentProps>(function TreeRowContent({
   item,
+  refId,
   api,
   labelContext,
   onSelectStoryId,
@@ -365,6 +447,13 @@ const TreeRowContent = React.memo<TreeRowContentProps>(function TreeRowContent({
     [openContextMenu, closeContextMenu, item.id]
   );
 
+  const label = item.renderLabel ? (
+    <CustomRowLabel item={item} api={api} labelContext={labelContext} />
+  ) : (
+    item.name
+  );
+  const storyId = isStoryRow(item) ? item.storyRowOf : item.id;
+
   return (
     <>
       <RowFocusReporter
@@ -377,10 +466,17 @@ const TreeRowContent = React.memo<TreeRowContentProps>(function TreeRowContent({
       <StyledContent>
         {leadingIcon}
         <StyledLabel>
-          {item.renderLabel ? (
-            <CustomRowLabel item={item} api={api} labelContext={labelContext} />
+          {(item.type === 'story' || item.type === 'docs') && !isBranch(item) ? (
+            <StoryLink
+              api={api}
+              refId={refId === DEFAULT_REF_ID ? undefined : refId}
+              storyId={storyId}
+              viewMode={item.type}
+            >
+              {label}
+            </StoryLink>
           ) : (
-            item.name
+            label
           )}
         </StyledLabel>
         {renderContextMenu && (
@@ -570,6 +666,7 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
         {({ isFocused, isFocusVisible }) => (
           <TreeRowContent
             item={item}
+            refId={refId}
             api={api}
             labelContext={labelContext}
             onSelectStoryId={onSelectStoryId}

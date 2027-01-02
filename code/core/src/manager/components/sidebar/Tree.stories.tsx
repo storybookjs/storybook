@@ -64,6 +64,12 @@ const managerContext: any = {
           },
         }) satisfies Addon_Collection<Addon_TestProviderType>
     ),
+    getStoryHrefs: (
+      storyId: string,
+      { refId, viewMode }: { refId?: string; viewMode: string }
+    ) => ({
+      managerHref: `?path=/${viewMode}/${refId ? `${refId}_` : ''}${storyId}`,
+    }),
     getData: fn().mockName('api::getData'),
     resolveLeafEntry: fn().mockName('api::resolveLeafEntry'),
   },

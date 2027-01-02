@@ -179,3 +179,117 @@ If server-side docgen does not generate the expected types, you can use the lega
 If you're still encountering issues, we recommend reaching out to the community using the default communication channels (e.g., [GitHub discussions](https://github.com/storybookjs/storybook/discussions/new?category=help)).
 
 </If>
+
+### Type errors when generating declaration files
+
+When you generate TypeScript declaration files (`.d.ts`) for a project that includes Storybook stories, you may see errors such as:
+
+```text
+TS2742: The inferred type of 'meta' cannot be named without a reference to ...
+TS2883: The inferred type of 'meta' cannot be named without a reference to '...' from '...'. This is likely not portable. A type annotation is necessary.
+TS4023: Exported variable 'meta' has or is using name ... but cannot be named.
+```
+
+Storybook's types can reference internal module paths that aren't portable in declaration output. You'll hit this most often with `satisfies`-based CSF 3 stories, [CSF 4 factories](../../writing-stories/csf/index.mdx) (`definePreview`), and TypeScript's [`isolatedDeclarations`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-5.html#isolated-declarations) option, which requires explicit type annotations on every export.
+
+Because stories are development-time files that consumers of your package don't import, we recommend excluding them from the build that emits declarations. Your editor and type-checking still cover your stories.
+
+TypeScript's `exclude` only filters initial entry files, not imports. Make sure no remaining file in your declaration build imports an excluded story (for example, colocated test files that import stories), or TypeScript will pull that story back into the build and report the same errors.
+
+#### Option 1: Separate build config
+
+Turn off `declaration` (and `isolatedDeclarations`, if you use it) in your base `tsconfig.json` so story type-checking doesn't hit `TS5069`. Then enable declaration emit in a dedicated `tsconfig.build.json` with `"noEmit": false` and `"emitDeclarationOnly": true` (so Vite-style configs using `noEmit` with `allowImportingTsExtensions` don't hit `TS5096`), and `"include": ["src"]` (because `exclude` replaces rather than merges with the base config's `exclude`):
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "declaration": false,
+    "isolatedDeclarations": false
+  }
+}
+```
+
+```json title="tsconfig.build.json"
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true
+  },
+  "include": ["src"],
+  "exclude": ["**/*.stories.*", "**/*.story.*", "**/*.test.*", "**/*.spec.*"]
+}
+```
+
+If your project uses `isolatedDeclarations`, also add `"isolatedDeclarations": true` to `tsconfig.build.json`.
+
+Run your declaration build with that config:
+
+```sh
+tsc -p tsconfig.build.json
+```
+
+#### Option 2: Project references
+
+If you use TypeScript project references, keep stories and tests in a separate non-composite config that references your declaration-emitting project. Move your existing `compilerOptions` (except `noEmit`) into `tsconfig.build.json` (or a shared base config it extends). Keep `"emitDeclarationOnly": true` in `tsconfig.build.json` so `allowImportingTsExtensions` doesn't fail with `TS5096`, and set `"emitDeclarationOnly": false` in `tsconfig.storybook.json` so it doesn't inherit it with `"declaration": false` (`TS5069`). Keep `tsconfig.storybook.json` as `"composite": false` (because composite projects can't disable declaration emit), and reference it only from a solution-style root config (`"files": []`) rather than from a project that has its own files (`TS6310`). Including it in the root `references` lets both `tsc -b` and your editor discover `tsconfig.storybook.json` and preserve your compiler settings in story files:
+
+```json title="tsconfig.json"
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.build.json" },
+    { "path": "./tsconfig.storybook.json" }
+  ]
+}
+```
+
+```json title="tsconfig.build.json"
+{
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true
+  },
+  "include": ["src"],
+  "exclude": ["**/*.stories.*", "**/*.story.*", "**/*.test.*", "**/*.spec.*"]
+}
+```
+
+```json title="tsconfig.storybook.json"
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
+    "isolatedDeclarations": false
+  },
+  "include": [
+    "src/**/*.stories.*",
+    "src/**/*.story.*",
+    "src/**/*.test.*",
+    "src/**/*.spec.*",
+    ".storybook/**/*"
+  ],
+  "exclude": [],
+  "references": [{ "path": "./tsconfig.build.json" }]
+}
+```
+
+Build declarations for your app or library code and type-check your stories and tests with:
+
+```sh
+tsc -b
+```
+
+You can also type-check stories and tests on their own with `tsc --noEmit -p tsconfig.storybook.json`.
+
+Adjust the `include` and `exclude` patterns to match your project layout. Don't end `include` patterns with `/**` (such as `.storybook/**`), because TypeScript rejects them (`TS5010`). End them with `/**/*` instead (such as `.storybook/**/*`).
+
+<Callout variant="info" icon="ℹ️">
+
+If you manage a large monorepo where another project with its own files must reference a project containing stories inside a single `composite: true` graph, a `composite: false` / `noEmit: true` config cannot be referenced by it (`TS6306` / `TS6310`). Follow [storybookjs/storybook#33770](https://github.com/storybookjs/storybook/issues/33770) for ongoing discussion of monorepo-friendly options.
+
+</Callout>

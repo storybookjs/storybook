@@ -183,7 +183,8 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
 // Returns the test excludes for the given story globs.
 //
 // Setting `test.exclude` replaces Vitest's default, so this starts from that default when the user
-// set none. Without it, Vitest collects stories inside `node_modules`.
+// set none. Without it, Vitest collects stories inside `node_modules`. As in the story index, that
+// is only wanted when a story glob contains `node_modules`.
 //
 // Vitest matches excludes against paths relative to its root, and `**` never matches a `..`
 // segment. So `**/node_modules/**` does not apply to story globs outside the root, such as
@@ -192,7 +193,10 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
 // a glob, so it matches every directory below them, as it does inside the root. Globs on another
 // drive (Windows) are out of scope: their relative path is absolute, so they get no rebased excludes.
 const getTestExclude = (userExclude: string[] | undefined, includeStories: string[]) => {
-  const exclude = userExclude ?? defaultExclude;
+  const listsNodeModules = includeStories.some((story) => story.includes('node_modules'));
+  const exclude =
+    userExclude ??
+    defaultExclude.filter((pattern) => !listsNodeModules || !pattern.includes('node_modules'));
 
   const parentPrefixes = new Set(
     includeStories.flatMap((story) => story.match(/^(?:\.\.\/)+/) ?? [])

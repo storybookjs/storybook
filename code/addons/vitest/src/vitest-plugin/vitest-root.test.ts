@@ -144,6 +144,16 @@ describe('test exclude', () => {
     expect(test.exclude).toEqual([...defaultExclude, '**/*.mdx']);
   });
 
+  // Storybook indexes stories in `node_modules` only when the story glob itself names it.
+  it('does not exclude node_modules when a story glob lists it', async () => {
+    useStories(['../stories/**/*.stories.tsx', '../node_modules/@my/ds/**/*.stories.js']);
+
+    const { test } = await getPluginConfig(PACKAGE_ROOT);
+
+    expect(match(['node_modules/@my/ds/Button.stories.js'], test.exclude!)).toEqual([]);
+    expect(test.exclude).toContain('**/.git/**');
+  });
+
   it("uses the user's exclude instead of Vitest's default", async () => {
     const { test } = await getPluginConfig(PACKAGE_ROOT, { exclude: ['**/legacy/**'] });
 

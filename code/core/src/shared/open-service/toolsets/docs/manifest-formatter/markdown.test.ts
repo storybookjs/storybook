@@ -932,6 +932,75 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
   });
 
   describe('props section', () => {
+    it('should format multiline descriptions from reactDocgen with JSDoc line prefixes', () => {
+      const manifest: ComponentManifest = {
+        id: 'button',
+        name: 'Button',
+        path: 'src/components/Button.tsx',
+        reactDocgen: {
+          props: {
+            label: {
+              description: 'Primary button text.\nShown inside the button element.',
+              type: { name: 'string' },
+              required: true,
+            },
+          },
+        },
+      };
+
+      expect(formatComponentManifest(manifest)).toMatchInlineSnapshot(`
+        "# Button
+
+        ID: button
+
+        ## Props
+
+        \`\`\`
+        export interface Props {
+          /**
+           * Primary button text.
+           * Shown inside the button element.
+           */
+          label: string;
+        }
+        \`\`\`"
+      `);
+    });
+
+    it('should omit empty prop docblocks when reactDocgen description is empty', () => {
+      const manifest: ComponentManifest = {
+        id: 'button',
+        name: 'Button',
+        path: 'src/components/Button.tsx',
+        reactDocgen: {
+          props: {
+            label: {
+              description: '',
+              type: { name: 'string' },
+              required: false,
+            },
+          },
+        },
+      };
+
+      const result = formatComponentManifest(manifest);
+
+      expect(result).not.toContain('/**');
+      expect(result).toMatchInlineSnapshot(`
+        "# Button
+
+        ID: button
+
+        ## Props
+
+        \`\`\`
+        export interface Props {
+          label?: string;
+        }
+        \`\`\`"
+      `);
+    });
+
     it('should format props from reactDocgenTypescript', () => {
       const manifest: ComponentManifest = {
         id: 'button',
@@ -1035,6 +1104,84 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
           variant?: "primary" | "secondary" = "primary";
           /** Click handler */
           onClick: (event: MouseEvent) => void;
+        }
+        \`\`\`"
+      `);
+    });
+
+    it('renders per-prop @example and other JSDoc tags from reactComponentMeta without duplicating @default', () => {
+      const manifest: ComponentManifest = {
+        id: 'stack',
+        name: 'Stack',
+        path: 'src/Stack.tsx',
+        reactComponentMeta: {
+          displayName: 'Stack',
+          filePath: 'src/Stack.tsx',
+          description: '',
+          exportName: 'Stack',
+          props: {
+            gap: {
+              name: 'gap',
+              description: 'Space between children, from the spacing scale.',
+              jsDocTags: {
+                example: ['"4"', '{ initial: "2", md: "4" }'],
+                default: ['"0"'],
+              },
+              type: { name: 'string | Record<string, string>' },
+              defaultValue: { value: '"0"' },
+              required: false,
+            },
+            direction: {
+              name: 'direction',
+              description: '',
+              jsDocTags: {
+                example: ['"column"'],
+              },
+              type: { name: 'enum', raw: '"row" | "column"' },
+              defaultValue: { value: '"row"' },
+              required: false,
+            },
+            spacing: {
+              name: 'spacing',
+              description: 'Legacy spacing.',
+              jsDocTags: {
+                deprecated: ['Use gap instead.'],
+                example: ['```tsx\n<Stack gap="4" />\n```'],
+              },
+              type: { name: 'string' },
+              defaultValue: null,
+              required: false,
+            },
+          },
+        },
+      };
+
+      expect(formatComponentManifest(manifest)).toMatchInlineSnapshot(`
+        "# Stack
+
+        ID: stack
+
+        ## Props
+
+        \`\`\`
+        export interface Props {
+          /**
+           * Space between children, from the spacing scale.
+           * @example "4"
+           * @example { initial: "2", md: "4" }
+           */
+          gap?: string | Record<string, string> = "0";
+          /** @example "column" */
+          direction?: "row" | "column" = "row";
+          /**
+           * Legacy spacing.
+           * @deprecated Use gap instead.
+           * @example
+           * \`\`\`tsx
+           * <Stack gap="4" />
+           * \`\`\`
+           */
+          spacing?: string;
         }
         \`\`\`"
       `);

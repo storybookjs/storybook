@@ -1,18 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ComponentsManifestForRenderer } from './render-components-manifest.ts';
-import {
-  parseReactComponentMeta,
-  parseReactDocgenTypescript,
-  renderComponentsManifest,
-} from './render-components-manifest.ts';
+import { renderComponentsManifest } from './render-components-manifest.ts';
 
 type RendererComponent = ComponentsManifestForRenderer['components'][string];
-
-const parseDocgenTypescript = (input: unknown) =>
-  parseReactDocgenTypescript(input as Parameters<typeof parseReactDocgenTypescript>[0]);
-const parseComponentMeta = (input: unknown) =>
-  parseReactComponentMeta(input as Parameters<typeof parseReactComponentMeta>[0]);
 
 const component = (overrides: Partial<RendererComponent> = {}): RendererComponent => ({
   id: 'component',
@@ -173,6 +164,41 @@ describe('renderComponentsManifest component API panel', () => {
     expect(html).toContain('label: string');
     expect(html).not.toContain('API description');
   });
+
+  it('renders per-prop JSDoc @example tags from reactComponentMeta in the API block', () => {
+    const html = renderComponentsManifest({
+      v: 1,
+      components: {
+        stack: component({
+          id: 'stack',
+          name: 'Stack',
+          reactComponentMeta: {
+            exportName: 'Stack',
+            filePath: '/repo/Stack.tsx',
+            description: '',
+            props: {
+              gap: {
+                name: 'gap',
+                description: 'Space between children.',
+                jsDocTags: {
+                  example: ['"4"', '{ initial: "2", md: "4" }'],
+                  default: ['"0"'],
+                },
+                required: false,
+                type: { name: 'string' },
+                defaultValue: { value: '"0"' },
+              },
+            },
+          },
+        } as Partial<RendererComponent>),
+      },
+    });
+
+    expect(html).toContain('Space between children.');
+    expect(html).toContain('@example &quot;4&quot;');
+    expect(html).toContain('@example { initial: &quot;2&quot;, md: &quot;4&quot; }');
+    expect(html).not.toContain('@default');
+  });
 });
 
 describe('renderComponentsManifest snippet warnings', () => {
@@ -224,107 +250,5 @@ describe('renderComponentsManifest snippet warnings', () => {
 
     expect(html).not.toContain('incomplete example');
     expect(html).not.toContain('incomplete snippets');
-  });
-});
-
-describe.each([
-  ['parseReactDocgenTypescript (copy)', parseDocgenTypescript],
-  ['parseReactComponentMeta (copy)', parseComponentMeta],
-])('%s named-alias enums (#35778)', (_parserName, parse) => {
-  it('renders the full union for a named-alias enum whose raw is only the alias name', () => {
-    const result = parse({
-      displayName: 'Button',
-      filePath: 'src/Button.tsx',
-      description: '',
-      methods: [],
-      props: {
-        size: {
-          name: 'size',
-          description: 'Visual size',
-          type: {
-            name: 'enum',
-            raw: 'Size',
-            value: [{ value: '"small"' }, { value: '"medium"' }, { value: '"large"' }],
-          },
-          defaultValue: null,
-          required: false,
-        },
-      },
-    });
-    expect(result.props.size!.type).toBe('"small" | "medium" | "large"');
-  });
-
-  it('joins inline union members back to the exact string raw already holds', () => {
-    const raw = '"primary" | "secondary" | "danger"';
-    const result = parse({
-      displayName: 'Button',
-      filePath: 'src/Button.tsx',
-      description: '',
-      methods: [],
-      props: {
-        variant: {
-          name: 'variant',
-          description: 'The variant',
-          type: {
-            name: 'enum',
-            raw,
-            value: [{ value: '"primary"' }, { value: '"secondary"' }, { value: '"danger"' }],
-          },
-          defaultValue: null,
-          required: false,
-        },
-      },
-    });
-    // Byte-identical to the previous `raw` output for inline unions.
-    expect(result.props.variant!.type).toBe(raw);
-  });
-
-  it.each([
-    { name: 'an inline union', raw: 'boolean | null', members: ['true', 'false', 'null'] },
-    { name: 'a named alias', raw: 'Enabled', members: ['null', 'false', 'true'] },
-  ])('spells a nullable boolean from $name as boolean | null', ({ raw, members }) => {
-    const result = parse({
-      displayName: 'Button',
-      filePath: 'src/Button.tsx',
-      description: '',
-      methods: [],
-      props: {
-        active: {
-          name: 'active',
-          description: '',
-          type: { name: 'enum', raw, value: members.map((value) => ({ value })) },
-          defaultValue: null,
-          required: false,
-        },
-      },
-    });
-    expect(result.props.active!.type).toBe('boolean | null');
-  });
-
-  it('keeps flat type.name for non-enum props', () => {
-    const result = parse({
-      displayName: 'Button',
-      filePath: 'src/Button.tsx',
-      description: '',
-      methods: [],
-      props: {
-        label: {
-          name: 'label',
-          description: 'The label',
-          type: { name: 'string' },
-          defaultValue: null,
-          required: true,
-        },
-        onClick: {
-          name: 'onClick',
-          description: 'Click handler',
-          type: { name: '(event: MouseEvent) => void' },
-          defaultValue: null,
-          required: true,
-        },
-      },
-    });
-    expect(result.props.label!.type).toBe('string');
-    expect(result.props.onClick!.type).toBe('(event: MouseEvent) => void');
   });
 });

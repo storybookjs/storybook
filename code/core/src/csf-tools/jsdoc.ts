@@ -219,17 +219,27 @@ export function extractDeclarationJSDocInfo(docblocks: Docblock[], lineEnding = 
   const withLineEnding = (text: string) =>
     lineEnding === '\n' ? text : text.replaceAll('\n', lineEnding);
   const descriptions = new Set<string>();
-  const tags: JsDocTagMap = {};
+  // Use Map so tag names like `constructor` or `__proto__` cannot collide with Object.prototype.
+  const tags = new Map<string, string[]>();
   for (const docblock of docblocks) {
     const parsed = parseDocblock(docblock);
     if (parsed.description) {
       descriptions.add(withLineEnding(parsed.description));
     }
     for (const [name, value] of parsed.tags) {
-      (tags[name] ??= []).push(withLineEnding(value));
+      const normalizedValue = withLineEnding(value);
+      const existing = tags.get(name);
+      if (existing) {
+        existing.push(normalizedValue);
+      } else {
+        tags.set(name, [normalizedValue]);
+      }
     }
   }
-  return { description: [...descriptions].join('\n'), tags };
+  return {
+    description: [...descriptions].join('\n'),
+    tags: Object.fromEntries(tags) as JsDocTagMap,
+  };
 }
 
 /**

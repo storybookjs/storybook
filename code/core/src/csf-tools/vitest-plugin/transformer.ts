@@ -166,6 +166,13 @@ export async function vitestTransform({
   // Filter out stories based on the passed tags filter
   const validStories: (typeof parsed)['_storyStatements'] = {};
   Object.keys(parsed._stories).forEach((key) => {
+    const unresolved = parsed._unresolvedStoryTags[key];
+    if (unresolved && (tagsFilter.include.length > 0 || tagsFilter.exclude.length > 0)) {
+      const { start } = locationOf(parsed.editor.code, unresolved.start, unresolved.start);
+      throw new Error(
+        `[Storybook]: Could not read the tags that story "${key}" inherits in "${fileName}" (line ${start.line}, col ${start.column}), so it cannot be determined whether the story matches the test tags filter. Define its parent's tags inline or in a local constant in the same file.`
+      );
+    }
     const finalTags = combineTags(
       'test',
       'dev',

@@ -107,14 +107,70 @@ function resolveTags(tags: Node, program: E.Program) {
   return parseTags(tags.type === 'Identifier' ? findVarInitialization(tags.name, program) : tags);
 }
 
-// The tags of a parent story. A parent that isn't exported isn't indexed on its own, so tags that
-// aren't static don't fail the file: the story inherits none of them.
-function inheritedTags(tags: Node, program: E.Program) {
-  try {
-    return resolveTags(tags, program);
-  } catch {
-    return [];
+// Follow local variables, function declarations and TS wrappers to the value an expression names.
+function resolveLocalValue(
+  node: Node | null | undefined,
+  program: E.Program,
+  seen = new Set<string>()
+): Node | null {
+  const value = node ? unwrapExpression(node) : null;
+  if (!value) {
+    return null;
   }
+  if (value.type !== 'Identifier') {
+    return value;
+  }
+  if (seen.has(value.name)) {
+    return null;
+  }
+  const nextSeen = new Set(seen);
+  nextSeen.add(value.name);
+  const variable = findVarInitialization(value.name, program);
+  if (variable) {
+    return resolveLocalValue(variable, program, nextSeen);
+  }
+  for (const statement of program.body) {
+    const declaration =
+      statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    if (declaration?.type === 'FunctionDeclaration' && declaration.id?.name === value.name) {
+      return resolveLocalValue(declaration, program, nextSeen);
+    }
+  }
+  return null;
+}
+
+type TagResolution = { tags: Tag[]; unresolved?: Node };
+
+// Reads the string literals of a tag array and keeps the ones it can read when an element or spread
+// cannot be resolved statically.
+function readTagList(tags: Node, program: E.Program, seen = new Set<Node>()): TagResolution {
+  const array = resolveLocalValue(tags, program);
+  if (array?.type !== 'ArrayExpression' || seen.has(array)) {
+    return { tags: [], unresolved: tags };
+  }
+  const nextSeen = new Set(seen);
+  nextSeen.add(array);
+  const resolved: Tag[] = [];
+  let unresolved: Node | undefined;
+  for (const element of array.elements) {
+    if (!element) {
+      unresolved ??= tags;
+      continue;
+    }
+    if (element.type === 'SpreadElement') {
+      const spread = readTagList(element.argument, program, nextSeen);
+      resolved.push(...spread.tags);
+      unresolved ??= spread.unresolved;
+      continue;
+    }
+    const value = resolveLocalValue(element, program);
+    if (isStringLiteral(value)) {
+      resolved.push(value.value as Tag);
+    } else {
+      unresolved ??= element;
+    }
+  }
+  return unresolved ? { tags: resolved, unresolved } : { tags: resolved };
 }
 
 // The tags a `Story.extend()` call inherits from its chain of parent stories, and whether one of
@@ -123,12 +179,13 @@ function extendedStoryTags(
   call: CsfFactoryCall,
   program: E.Program,
   visited = new Set<string>()
-): { tags: string[]; play: boolean } {
+): { tags: Tag[]; play: boolean; unresolved?: Node } {
   if (call.callee.property.name !== 'extend') {
     return { tags: [], play: false };
   }
   // Follow `const Alias = Story` to the story
-  let parentName = csfFactoryReceiver(call).name;
+  const receiver = csfFactoryReceiver(call);
+  let parentName = receiver.name;
   let parent: Node | null = null;
   while (!visited.has(parentName)) {
     visited.add(parentName);
@@ -140,51 +197,60 @@ function extendedStoryTags(
     parentName = parent.name;
   }
   if (!isCsfFactoryCall(parent)) {
-    return { tags: [], play: false };
+    return { tags: [], play: false, unresolved: receiver };
   }
   const inherited = extendedStoryTags(parent, program, visited);
-  const config = parent.arguments[0] && unwrapExpression(parent.arguments[0]);
-  const annotations = config?.type === 'ObjectExpression' ? config.properties : [];
+  const configNode = parent.arguments[0];
+  const config = configNode && resolveLocalValue(configNode, program);
+  if (!configNode) {
+    return inherited;
+  }
+  if (isFunction(config)) {
+    return inherited;
+  }
+  if (config?.type !== 'ObjectExpression') {
+    return { ...inherited, unresolved: inherited.unresolved ?? configNode };
+  }
+  const annotations = config.properties;
   const tags = annotations.find(
     (property): property is E.ObjectProperty =>
       property.type === 'Property' && staticKey(property) === 'tags' && !property.method
   );
+  const tagsResolved = tags ? readTagList(tags.value, program) : { tags: [] };
+  const unresolved =
+    inherited.unresolved ??
+    tagsResolved.unresolved ??
+    (annotations.some((property) => property.type === 'SpreadElement') ? configNode : undefined);
   return {
-    tags: [...inherited.tags, ...(tags ? inheritedTags(tags.value, program) : [])],
+    tags: [...inherited.tags, ...tagsResolved.tags],
     play:
       inherited.play ||
       annotations.some(
         (property) => property.type === 'Property' && staticKey(property) === 'play'
       ),
+    ...(unresolved ? { unresolved } : {}),
   };
 }
 
-function parseTestTags(optionsNode: Node | null | undefined, program: E.Program) {
+function parseTestTags(optionsNode: Node | null | undefined, program: E.Program): TagResolution {
   if (!optionsNode) {
-    return [] as string[];
+    return { tags: [] };
   }
-
-  let node: Node | null = optionsNode;
-  if (node.type === 'Identifier') {
-    node = findVarInitialization(node.name, program);
+  const options = resolveLocalValue(optionsNode, program);
+  if (options?.type !== 'ObjectExpression') {
+    return { tags: [], unresolved: optionsNode };
   }
-
-  if (node?.type === 'ObjectExpression') {
-    const tagsProp = node.properties.find(
-      (property): property is E.ObjectProperty =>
-        property.type === 'Property' && staticKey(property) === 'tags' && !property.method
-    );
-
-    if (tagsProp) {
-      let tagsNode: Node | null = tagsProp.value;
-      if (tagsNode.type === 'Identifier') {
-        tagsNode = findVarInitialization(tagsNode.name, program);
-      }
-      return parseTags(tagsNode);
-    }
+  const tagsProp = options.properties.find(
+    (property): property is E.ObjectProperty =>
+      property.type === 'Property' && staticKey(property) === 'tags' && !property.method
+  );
+  const hasSpread = options.properties.some((property) => property.type === 'SpreadElement');
+  if (!tagsProp) {
+    return hasSpread ? { tags: [], unresolved: optionsNode } : { tags: [] };
   }
-
-  return [] as string[];
+  const resolved = readTagList(tagsProp.value, program);
+  const unresolved = resolved.unresolved ?? (hasSpread ? optionsNode : undefined);
+  return unresolved ? { tags: resolved.tags, unresolved } : { tags: resolved.tags };
 }
 
 /** Anything an error can point at: a node with a location, or nothing. */
@@ -392,6 +458,9 @@ export class CsfFile {
   _storyAnnotations: Record<string, Record<string, Node>> = {};
 
   _storyFactoryCalls: Record<string, CsfFactoryCall> = {};
+
+  // Parent-chain nodes whose tags could not be read statically, by story export name.
+  _unresolvedStoryTags: Record<string, Node> = {};
 
   _templates: Record<string, Node> = {};
 
@@ -652,6 +721,7 @@ export class CsfFile {
     this._metaNodeIsSynthetic = undefined;
     this._storyAnnotations = {};
     this._storyFactoryCalls = {};
+    this._unresolvedStoryTags = {};
     this._templates = {};
     this._namedExportsOrder = undefined;
     this.imports = [];
@@ -1089,7 +1159,12 @@ export class CsfFile {
       const testFunction =
         expression.arguments.length === 2 ? expression.arguments[1] : expression.arguments[2];
       const testArguments = expression.arguments.length === 2 ? null : expression.arguments[1];
-      const tags = parseTestTags(testArguments, this.program);
+      const { tags, unresolved } = parseTestTags(testArguments, this.program);
+      if (unresolved) {
+        logger.warn(
+          `Could not read the tags of test "${testName}" on story "${exportName}", so its tags may be missing from the index. Define its options and tags inline or in a local constant: ${formatLocation(this._loc(unresolved), this._options.fileName)}`
+        );
+      }
 
       this._tests.push({
         function: testFunction,
@@ -1245,7 +1320,13 @@ export class CsfFile {
         const factoryCall = this._storyFactoryCalls[key];
         const inherited = factoryCall
           ? extendedStoryTags(factoryCall, this.program)
-          : { tags: [], play: false };
+          : { tags: [] as Tag[], play: false };
+        if (inherited.unresolved) {
+          this._unresolvedStoryTags[key] = inherited.unresolved;
+          logger.warn(
+            `Could not read the tags that story "${key}" inherits, so its tags may be missing from the index. Define its parent's tags inline or in a local constant: ${formatLocation(this._loc(inherited.unresolved), this._options.fileName)}`
+          );
+        }
         if (tags || inherited.tags.length > 0) {
           acc[key].tags = [...inherited.tags, ...(tags ? resolveTags(tags, this.program) : [])];
         }

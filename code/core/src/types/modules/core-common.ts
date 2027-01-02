@@ -728,6 +728,14 @@ export interface StorybookFeatures {
    * @experimental
    */
   experimentalChunkedPreviewRuntime?: boolean;
+
+  /**
+   * Isolate stylesheets imported by story files so styles from one story file do not bleed into
+   * other story files when navigating or preloading in the preview.
+   *
+   * @default true
+   */
+  isolateStoryStyles?: boolean;
 }
 
 export interface SecurityConfig {

@@ -86,7 +86,7 @@ export {
   pauseAnimations,
   waitForAnimations,
 } from './preview-web.ts';
-export type { SelectionStore, View } from './preview-web.ts';
+export type { SelectionStore, View, StoryStylesProvider } from './preview-web.ts';
 
 /** OPEN SERVICE API (preview leaf — register only; types on `storybook/open-service`) */
 export { getService, registerService } from '../shared/open-service/preview.ts';

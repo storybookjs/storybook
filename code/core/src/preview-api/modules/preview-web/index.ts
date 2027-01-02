@@ -12,6 +12,8 @@ export type { View } from './View.ts';
 export { WebView } from './WebView.ts';
 
 export { simulatePageLoad, simulateDOMContentLoaded } from './simulate-pageload.ts';
+export { StylesheetManager } from './StylesheetManager.ts';
+export type { StoryStylesProvider } from './StylesheetManager.ts';
 
 export { DocsContext } from './docs-context/DocsContext.ts';
 export type { DocsContextProps } from './docs-context/DocsContextProps.ts';

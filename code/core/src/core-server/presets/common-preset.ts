@@ -255,6 +255,7 @@ export const features: PresetProperty<'features'> = async (existing, options) =>
   docgenServer: await options.presets.apply('isDocgenProviderEnabled', false),
   highlight: true,
   interactions: true,
+  isolateStoryStyles: true,
   measure: true,
   outline: true,
   menuOnboardingChecklist: true,

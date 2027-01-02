@@ -47,6 +47,7 @@ import { isEqual } from 'es-toolkit/predicate';
 
 import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
 import { addons } from '../addons/index.ts';
+import { StylesheetManager } from './StylesheetManager.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
@@ -81,6 +82,8 @@ export class Preview<TRenderer extends Renderer> {
   protected resolveStoreInitializationPromise!: () => void;
 
   protected rejectStoreInitializationPromise!: (err: Error) => void;
+
+  protected stylesheetManager = new StylesheetManager();
 
   constructor(
     public importFn: ModuleImportFn,
@@ -238,6 +241,7 @@ export class Preview<TRenderer extends Renderer> {
     delete this.projectAnnotationsBeforeInitialization; // to avoid confusion
 
     this.setInitialGlobals();
+    this.stylesheetManager.captureBaseline();
 
     this.resolveStoreInitializationPromise();
   }
@@ -279,6 +283,7 @@ export class Preview<TRenderer extends Renderer> {
       }
 
       this.storyStoreValue.setProjectAnnotations(projectAnnotations);
+      this.stylesheetManager.captureBaseline();
       this.emitGlobals();
     });
   }
@@ -454,7 +459,11 @@ export class Preview<TRenderer extends Renderer> {
   }
 
   async onStoryHotUpdated() {
-    await Promise.all(this.storyRenders.map((r) => r.cancelPlayFunction()));
+    this.stylesheetManager.invalidate();
+    await Promise.all([
+      ...this.storyRenders.map((r) => r.cancelPlayFunction()),
+      this.stylesheetManager.refreshActiveImportPaths(),
+    ]);
   }
 
   // Used by docs to render a story to a given element
